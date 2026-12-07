@@ -15,6 +15,8 @@ afterEach(() => {
 
 describe("useOpenSeatMarks", () => {
   it("keeps the previous poll so a seat taken before its time shows for one poll", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-17T08:00:00.000Z"));
     const open = [station({ open_seat_until: "2026-11-17T08:01:00.000Z" })];
     const { result, rerender } = renderHook(
       ({ stations, polledAt }: { stations: MapStation[]; polledAt: number }) =>
