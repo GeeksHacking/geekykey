@@ -129,6 +129,8 @@ describe("the open seat card (FRO-179)", () => {
   });
 
   it("announces the taker when the seat is taken", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-17T08:00:00.000Z"));
     const api = createMockClient({ latencyMs: [0, 0], storage: null });
     api.mock.setSession(SEEDED_PARTICIPANT_ID);
     const { Providers } = createTestProviders(api);
