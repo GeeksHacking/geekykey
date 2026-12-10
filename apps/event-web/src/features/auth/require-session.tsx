@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/layout/error-state";
 import { FullPageLoading } from "@/components/layout/full-page-loading";
-import { isSafeReturnTo } from "@/features/auth/paths";
+import { isSafeReturnTo } from "@/lib/return-path";
 import { useSession } from "@/lib/session";
 
 /** Gate for any screen that needs a signed-in user. Sends anonymous visitors to /login and back again after. */

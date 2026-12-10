@@ -1,7 +1,6 @@
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
-import { fakeGoogle } from "@geekykey/firebase-login/testing";
 import { onTestFinished, test, vi } from "vitest";
 import { fakeLimiter } from "../test-support/fake-limiter.ts";
 import { fakeServices } from "../test-support/fake-services.ts";
@@ -13,8 +12,6 @@ import { loadConfig } from "./config.ts";
 // connection. The Worker finds the owner and hands the half to each Event
 // Service that takes meetings (11.10).
 
-const google = await fakeGoogle(env.FIREBASE_PROJECT_ID);
-
 const UID = "04A1B2C3D4E5F6";
 const OWN_UID = "04FFFFFFFFFFFF";
 
@@ -25,6 +22,7 @@ function harness({
 }: { claimsDeadlineMs?: number; eventServices?: object[] } = {}) {
   const config = loadConfig({
     ...env,
+    DEV_AUTH_ENABLED: true,
     ...(eventServices && { EVENT_SERVICES: eventServices }),
     EVENT_SERVICE_KEY_BINGO: "b".repeat(64),
     EVENT_SERVICE_KEY_TEA: "c".repeat(64),
@@ -32,7 +30,6 @@ function harness({
   const fake = fakeServices(config);
   const app = createApp(config, {
     send: fake.send,
-    googleKeys: google.keys,
     claimsDeadlineMs,
     stationSockets: fakeStationSockets(),
     stationLimit: env.STATION_LIMIT,
@@ -47,12 +44,12 @@ function harness({
   fake.owners.set(UID, "owner");
   fake.kinds.set(UID, "B");
 
-  /** The gk_session cookie a Firebase login as `userId` sets. */
+  /** The gk_session cookie a dev-login as `userId` sets. */
   async function logIn(userId: string): Promise<string> {
-    const res = await app.request("/auth/firebase", {
+    const res = await app.request("/auth/dev-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id_token: await google.signIdToken({ sub: userId }) }),
+      body: JSON.stringify({ user_id: userId }),
     });
     assert.equal(res.status, 204);
     return (res.headers.get("Set-Cookie") ?? "").split(";")[0]!;

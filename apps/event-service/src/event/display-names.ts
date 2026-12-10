@@ -8,11 +8,11 @@ import { users } from "./schema.ts";
 /*
   The name the event shows for a user, on the passport, the scan log and the
   export. It comes from their login until they set one themselves, and from
-  then on a login never replaces it (the API agreement's 7.2 and 8.7). A login
+  then on a login never replaces it (the API agreement's 7.4 and 8.7). A login
   with no name, such as a guest's, gives a new user DEFAULT_DISPLAY_NAME.
 */
 
-/** A new user's name when their login has none (the API agreement's 7.2). */
+/** A new user's name when their login has none (the API agreement's 7.4). */
 export const DEFAULT_DISPLAY_NAME = "Guest";
 
 /** The longest name a user can set, in Unicode code points (the API agreement's 8.7). */
@@ -47,20 +47,6 @@ export async function ownNameOf(db: Db | Tx, userId: string): Promise<string | n
     .from(users)
     .where(eq(users.id, userId));
   return user !== undefined && hasName(user) ? user.displayName : null;
-}
-
-/**
- * The name the user's login gave them, which a login link to the GeekyKey
- * screens carries (the API agreement's 8.12): their name while it still came
- * from a login, or null once they set their own, while they have the default,
- * as a guest does, or when they have never logged in to this Event Service.
- */
-export async function loginNameOf(db: Db, userId: string): Promise<string | null> {
-  const [user] = await db
-    .select({ displayName: users.displayName, nameSetAt: users.nameSetAt })
-    .from(users)
-    .where(eq(users.id, userId));
-  return user !== undefined && user.nameSetAt === null && hasName(user) ? user.displayName : null;
 }
 
 /**
@@ -110,7 +96,11 @@ export function forTheScreen(text: string): string | null {
  * new user DEFAULT_DISPLAY_NAME. Neither replaces a name the user set. One
  * statement, so two logins at once can't both try to create the row.
  */
-export async function saveLogin(db: Db, userId: string, loginName: string | null): Promise<void> {
+export async function saveLogin(
+  db: Db | Tx,
+  userId: string,
+  loginName: string | null,
+): Promise<void> {
   await db
     .insert(users)
     .values({ id: userId, displayName: loginName ?? DEFAULT_DISPLAY_NAME })

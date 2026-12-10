@@ -38,7 +38,7 @@ const DEFAULT_ANSWER: Answer = {
   body: "{}",
 };
 
-/** A stand-in on this machine, on a free port, for the Event Service or for Firebase. */
+/** A stand-in on this machine, on a free port, for the Event Service. */
 export async function startFakeService(): Promise<FakeService> {
   const received: Received[] = [];
   let answer = DEFAULT_ANSWER;

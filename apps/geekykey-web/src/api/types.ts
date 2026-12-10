@@ -3,7 +3,7 @@
   shape for the GeekyKey Service. Never add a field the agreement does not have;
   propose a change to the agreement instead.
 
-  Sections 8.2 to 8.6 and 8.8 of the agreement are the endpoints here, and the token
+  Sections 8.2 to 8.5 and 8.8 of the agreement are the endpoints here, and the token
   kinds screen's two, which are section 10 (BAC-139). A
   GeekyKey admin's other job is releasing someone else's token, which is 8.3 with
   `owner_id`. The Event Service's shapes (agreement 8.1, 9.x)
@@ -96,18 +96,6 @@ export interface EventServiceLink {
   url: string;
 }
 
-/** POST /api/v1/login-links on the GeekyKey Service (agreement 8.6). */
-export interface LoginLink {
-  /**
-   * The event's screens, with the link in the address. The screens open it as it
-   * is and never build one, so the event's address and the fragment's name belong
-   * to the GeekyKey Service.
-   */
-  url: string;
-  /** When the link stops working. It works once, for 60 seconds. */
-  expires_at: string;
-}
-
 /** One token on the list of token kinds, and its kind (BAC-139). */
 export interface TokenKind {
   uid: string;
@@ -147,7 +135,6 @@ export type ErrorCode =
   | "token_claimed"
   | "validation_failed"
   | "unauthenticated"
-  // Agreement 0.4 section 7.2: POST /auth/firebase, on both services.
   | "invalid_token"
   | "forbidden"
   | "not_found"

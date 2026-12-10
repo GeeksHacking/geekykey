@@ -23,7 +23,6 @@ function settings(changes: Record<string, unknown> = {}): Record<string, unknown
     MAX_TOKENS_PER_USER: 3,
     MAX_TAPS_PER_REQUEST: 500,
     TAP_DEADLINE_MS: 4000,
-    FIREBASE_PROJECT_ID: "geekykey-b035a",
     SESSION_SECRET,
     CLAIMS_STAND_IN_KEY,
     EVENT_SERVICE_KEY_SHOWCASE,
@@ -75,7 +74,7 @@ test("wrangler.jsonc's settings, with the secrets, start the Worker", () => {
         // Connections by phone (the API agreement's 8.8).
         meetings: true,
         // Its login links log a user in on the GeekyKey screens (7.5).
-        loginLinksToGeekykey: true,
+        portalSignIn: false,
         key: EVENT_SERVICE_KEY_SHOWCASE,
       },
     ],
@@ -83,7 +82,6 @@ test("wrangler.jsonc's settings, with the secrets, start the Worker", () => {
       url: "https://event-api.geekshacking.com/claims-stand-in/v1",
       key: CLAIMS_STAND_IN_KEY,
     },
-    // Adam's Firebase UID.
     geekykeyAdmins: ["qxcUTVjDfgaK7FL1R3UAJmPW9Up2"],
     tokenKindViewers: [
       "qxcUTVjDfgaK7FL1R3UAJmPW9Up2",
@@ -96,7 +94,7 @@ test("wrangler.jsonc's settings, with the secrets, start the Worker", () => {
     devAuthEnabled: false,
     sessionSecret: SESSION_SECRET,
     sessionCookieSecure: true,
-    firebaseProjectId: "geekykey-b035a",
+    portal: undefined,
   });
 });
 
@@ -156,19 +154,6 @@ test("an Event Service takes meetings only when its entry says so", () => {
   const meeting = loadConfig(settings({ EVENT_SERVICES: [{ ...showcase, meetings: true }] }));
   assert.equal(meeting.eventServices[0]!.meetings, true);
   assertRefused({ EVENT_SERVICES: [{ ...showcase, meetings: "true" }] }, "EVENT_SERVICES");
-});
-
-test("an Event Service's login links log a user in here only when its entry says so", () => {
-  const showcase = { id: "showcase", name: "Capstone Showcase", url: "https://event.test" };
-  assert.equal(loadConfig(settings()).eventServices[0]!.loginLinksToGeekykey, false);
-  const trusted = loadConfig(
-    settings({ EVENT_SERVICES: [{ ...showcase, login_links_to_geekykey: true }] }),
-  );
-  assert.equal(trusted.eventServices[0]!.loginLinksToGeekykey, true);
-  assertRefused(
-    { EVENT_SERVICES: [{ ...showcase, login_links_to_geekykey: "true" }] },
-    "EVENT_SERVICES",
-  );
 });
 
 test("a public address is checked like the others, and loses its / at the end", () => {
@@ -282,12 +267,6 @@ test("a missing or malformed setting stops the Worker, and says which", () => {
     ["TAP_DEADLINE_MS", -1],
     ["DEV_AUTH_ENABLED", "yes"],
     ["DEV_AUTH_ENABLED", 1],
-    ["FIREBASE_PROJECT_ID", undefined],
-    ["FIREBASE_PROJECT_ID", ""],
-    // Not a Firebase project ID: upper case, too short, or ending in a hyphen.
-    ["FIREBASE_PROJECT_ID", "GeekyKey-b035a"],
-    ["FIREBASE_PROJECT_ID", "gk"],
-    ["FIREBASE_PROJECT_ID", "geekykey-"],
   ] as const) {
     assertRefused({ [name]: value }, name);
   }

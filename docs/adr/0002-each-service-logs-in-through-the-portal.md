@@ -1,5 +1,7 @@
 # Each service logs users in through the Portal itself
 
+> Superseded for GeeksHacking-run events by [ADR 0010](0010-geekykey-signs-portal-users-in-to-events.md).
+
 > **Narrowed on 8 Oct 2026** by [ADR 0004](0004-the-showcase-logs-in-through-firebase.md): at the
 > showcase the login is Firebase's, not the Portal's. Each service still logs users in itself.
 

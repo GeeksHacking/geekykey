@@ -112,6 +112,11 @@ it locally. It usually writes the missing migration: look it over and commit it.
 nothing, you probably renamed something, so run `db:generate` and answer its question about the
 rename.
 
+## Portal sign-in
+
+Set `EVENT_ID` and `GEEKYKEY_PUBLIC_URL` to enable browser sign-in through GeekyKey. The Event
+Service keeps its own sessions and organizer list. See [Portal sign-in setup](../../docs/portal-sign-in.md).
+
 ## Settings
 
 Every setting is an environment variable, read once at start-up. `src/config.ts` explains each one
@@ -130,7 +135,6 @@ secrets ([docs/operations.md](../../docs/operations.md#secrets)).
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                               | The database's `mysql://` address. Required. It connects over TLS, checking the certificate and name, unless the host is on your laptop                                                                              |
 | `SESSION_SECRET`, `CLAIMS_STAND_IN_KEY`, `EVENT_SERVICE_KEY` | Required unless dev sign-in is on, which gives them built-in values. Each key is 64 hex characters                                                                                                                   |
-| `FIREBASE_PROJECT_ID`                                        | The Firebase project whose ID tokens `POST /auth/firebase` accepts: `geekykey-b035a`. Always required                                                                                                                |
 | `GEEKYKEY_SERVICE_URL`                                       | The GeekyKey Service's address for station messages. Optional: unset or empty turns messages off. Use `https://`, or `http://` to this machine. Trailing slashes are removed. Local runs use `http://localhost:8000` |
 | `DEV_AUTH_ENABLED`                                           | `true` adds `POST /auth/dev-login`, which signs in a seeded user without a real login. Never on in production                                                                                                        |
 | `ORGANIZERS`                                                 | User IDs who are organizers, separated by commas. Everyone else is a participant. With dev sign-in on, unset means `dev-organizer-1`                                                                                 |
@@ -183,7 +187,6 @@ docker run --rm --publish 8001:8000 \
   --env SESSION_SECRET=any-16-characters-or-more \
   --env CLAIMS_STAND_IN_KEY=$(openssl rand -hex 32) \
   --env EVENT_SERVICE_KEY=$(openssl rand -hex 32) \
-  --env FIREBASE_PROJECT_ID=geekykey-b035a \
   geekykey-event-service
 ```
 

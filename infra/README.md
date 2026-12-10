@@ -29,8 +29,8 @@ Two steps aren't on Google Cloud. [Step 12](#12-the-geekykey-services-build-on-c
 is how Cloudflare builds and deploys the GeekyKey Service (`apps/geekykey-service`), a Worker
 the Event Service's hand-offs come from. [Step 13](#13-the-screens-builds-on-cloudflare) does
 the same for the two Workers that serve the screens. They're here so the one runbook has
-every service. [Step 14](#14-firebases-login-settings) is the login settings in the Firebase
-console, for the same Google Cloud project.
+every service. [Step 14](#14-firebase-login-at-the-showcase) records the showcase settings.
+See [Portal sign-in setup](../docs/portal-sign-in.md) for the next deployment.
 
 ## What lives where
 
@@ -78,7 +78,7 @@ works in the web console, so his steps say where each one is there too.
 | [11. The secret values](#11-the-secret-values) | Adam | 9 Oct 2026. `app-secrets`: 14 Oct 2026 |
 | [12. The GeekyKey Service's build on Cloudflare](#12-the-geekykey-services-build-on-cloudflare) | Julian, in the Cloudflare dashboard (BAC-44) | 19 Oct 2026 |
 | [13. The screens' builds on Cloudflare](#13-the-screens-builds-on-cloudflare) | Julian, in the Cloudflare dashboard (BAC-56) | Not yet |
-| [14. Firebase's login settings](#14-firebases-login-settings) | Adam, in the Firebase console (BAC-58) | Each setting has its date in the step's own table |
+| [14. Firebase login at the showcase](#14-firebase-login-at-the-showcase) | Adam, in the Firebase console (BAC-58) | Each setting has its date in the step's own table |
 
 When you run a step, put the date in the table, or for step 14 in that step's own table.
 Change any command you ran differently so it says what you actually ran.
@@ -685,7 +685,7 @@ paths aren't on the Connect form. They appear under Settings, then Builds, once 
 | Root directory | `apps/geekykey-service` | Where its `wrangler.jsonc` is, and where both commands run |
 | Build command | `cd ../.. && pnpm install --frozen-lockfile --filter @geekykey/geekykey-service...` | Installs from the repo's root, where the lockfile is, only what this Worker needs (the trailing `...` takes in the packages it bundles), and fails rather than change the lockfile, as CI does |
 | Deploy command | `pnpm exec wrangler deploy` | The Wrangler version in its `package.json` |
-| Build watch paths, include | `apps/geekykey-service/*`, `packages/handoff/*`, `packages/firebase-login/*`, `packages/login-link/*`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Its own code, the three packages it bundles, and its dependencies. A merge touching none of them doesn't rebuild it |
+| Build watch paths, include | `apps/geekykey-service/*`, `packages/handoff/*`, `packages/login-link/*`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Its own code, the packages it bundles, and its dependencies. A merge touching none of them doesn't rebuild it |
 | Build watch paths, exclude | None | |
 | Build variable `NODE_VERSION` | `24.22.1` | The Node the rest of the repo pins, in `.mise.toml` |
 | Build variable `PNPM_VERSION` | `12.5.1` | The pnpm in the root `package.json`, so the build installs as CI and our laptops do. The build image's own is 10.11.1 |
@@ -725,8 +725,8 @@ here is copied from Google Cloud.
 
 | Worker | Its address | What it does |
 |---|---|---|
-| `event-web` | `event.geekshacking.com` | Serves the Event screens, and passes the browser's `/api/*` and `/auth/*` requests on to the Event Service at `event-api.geekshacking.com`, and Firebase's sign-in pages on to Firebase |
-| `geekykey-web` | `key.geekshacking.com` | Serves the GeekyKey screens, including the token page at `key.geekshacking.com/t/<UID>`, which is written on every token. It passes `/api/*` and `/auth/*` on to `geekykey-service` (step 12) inside Cloudflare, and Firebase's sign-in pages on to Firebase |
+| `event-web` | `event.geekshacking.com` | Serves the Event screens, and passes the browser's `/api/*` and `/auth/*` requests on to the Event Service at `event-api.geekshacking.com` |
+| `geekykey-web` | `key.geekshacking.com` | Serves the GeekyKey screens, including the token page at `key.geekshacking.com/t/<UID>`, which is written on every token. It passes `/api/*` and `/auth/*` on to `geekykey-service` (step 12) inside Cloudflare |
 
 Do steps 13.1 to 13.3 for `event-web`, then again for `geekykey-web`, then step 13.4 once.
 
@@ -759,12 +759,8 @@ Both Workers take the same build variables:
 | `SKIP_DEPENDENCY_INSTALL` | `1` | The build command does the one install |
 | `WRANGLER_SEND_METRICS` | `false` | Wrangler sends anonymous usage data unless told not to |
 | `VITE_LIVE_API` | `1` | The screens call their service. Without it, every page shows made-up data |
-| `VITE_FIREBASE_API_KEY` | `AIzaSyDw6Xhurpkj5pFu-qmxjkySBPZm2K8Xhpc` | Firebase's web config, from section 7.2 of the API agreement. None of the three is secret, since each one ends up in the page anyway |
-| `VITE_FIREBASE_PROJECT_ID` | `geekykey-b035a` | The same |
-| `VITE_FIREBASE_APP_ID` | `1:468223998400:web:19878ad2672a1c7116b025` | The same |
 
-Both Workers used to take `VITE_FIREBASE_AUTH_DOMAIN` too. Since FRO-72 the screens use their
-own address, and the build ignores that variable, so delete it whenever it suits you.
+Set `VITE_GEEKYKEY_PUBLIC_URL` on the Event screens to the GeekyKey screen origin.
 
 ### 13.2 Finish the build settings, and build again
 
@@ -827,9 +823,9 @@ from 13.4 passed the same day, and a pull request put both addresses in the Work
 Adam ran both build commands and a `wrangler deploy --dry-run` in a clean copy of the repo
 on 20 Oct 2026, with Wrangler 4.151.1. Both passed.
 
-## 14. Firebase's login settings
+## 14. Firebase login at the showcase
 
-Both services log users in with Firebase ID tokens from `geekykey-b035a`
+The historical showcase revision logs users in with Firebase ID tokens from `geekykey-b035a`
 ([ADR 0004](../docs/adr/0004-the-showcase-logs-in-through-firebase.md)), and the GeekyKey
 screens let someone log in as a guest
 ([ADR 0005](../docs/adr/0005-guests-reach-the-passport-through-a-login-link.md)). Adam sets
@@ -884,15 +880,7 @@ print(json.dumps({
 `subtype` is `IDENTITY_PLATFORM` once the project is upgraded. `quota.signUpQuotaConfig`
 holds the scheduled quota's number, start and length, and is absent when none is scheduled.
 
-**After the showcase.** Guests and login links end with Firebase's login (ADR 0005). To undo
-the guest settings:
-
-1. Turn Anonymous sign-in off, on the Sign-in method tab. Nobody can log in as a new guest
-   from then on.
-2. Leave automatic clean-up on. It deletes the last guests once they are 30 days old, so
-   from about 18 Dec 2026 none are left. After that it does nothing, and it can be turned
-   off or left.
-3. The sign-up quota needs nothing. It goes back to 100 an hour when its window ends.
+Keep these settings for the deployed showcase revision until the Portal cutover is approved.
 
 ## Day to day
 

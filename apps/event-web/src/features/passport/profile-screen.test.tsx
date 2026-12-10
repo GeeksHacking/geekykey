@@ -12,7 +12,6 @@ const state = vi.hoisted(() => ({ me: null as MeResponse | null }));
 
 vi.mock("@/lib/session", () => ({
   useMe: () => ({ me: state.me, refresh: async () => {} }),
-  useSession: () => ({ consumeLoginLinkArrival: () => false }),
 }));
 
 const answersGame: MeResponse["questions"] = [

@@ -5,7 +5,6 @@ import {
   parseEventGroup,
   parseEventStationBoardResponse,
   parseAcceptConnectionRequestResponse,
-  parseGeekykeyLoginLinkResponse,
   parsePlayReactionResponse,
   parseConnectionChallenge,
   parseConnectionRule,
@@ -18,6 +17,7 @@ import {
   parseMapRelayResponse,
   parseMapHintHuntResponse,
   parseMeResponse,
+  parseLoginLinkResponse,
   parseMyGroupResponse,
   parseUpdateMeResponse,
   parseSetStationPassportResponse,
@@ -128,17 +128,10 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
       await send("/auth/dev-login", postJson({ user_id: userId }));
     },
 
-    // Agreement 7.2. The ID token comes from Firebase's web SDK, and the service sets its
-    // own cookie, so there is nothing for the screens to keep.
-    firebaseLogin: async (idToken) => {
-      await send("/auth/firebase", postJson({ id_token: idToken }));
-    },
-
     // Agreement 7.4. The link comes from the address the GeekyKey screens opened, and the
-    // service sets its own cookie, as for 7.2.
-    loginLink: async (link) => {
-      await send("/auth/login-link", postJson({ login_link: link }));
-    },
+    // service sets its own cookie and returns the requested local path.
+    loginLink: (link) =>
+      sendJson("/auth/login-link", postJson({ login_link: link })).then(parseLoginLinkResponse),
 
     logout: async () => {
       await send("/auth/logout", { method: "POST" });
@@ -221,10 +214,6 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
         `/api/v1/me/connections/${encodeURIComponent(connectionId)}/reaction`,
         postJson(play),
       ).then(parsePlayReactionResponse),
-
-    // BAC-157, agreement 0.14, 8.12. No body: the link names the session's user.
-    createGeekykeyLoginLink: () =>
-      sendJson("/api/v1/login-links", { method: "POST" }).then(parseGeekykeyLoginLinkResponse),
 
     // Agreement 9.10. Not under /admin, because a map screen isn't an organizer.
     map: () => sendJson("/api/v1/map").then(parseMapResponse),
@@ -319,19 +308,8 @@ const ERROR_CODES: ReadonlySet<ErrorCode> = new Set([
   "internal_error",
 ]);
 
-/**
- * The codes an endpoint's status means, where the status alone would say the wrong thing.
- *
- * Agreement 7.2's login answers 401 invalid_token and 503 login_unavailable, and neither is
- * the code the status gives everywhere else: a 401 is unauthenticated, which reads as a lost
- * session, and a 503 is a service that did not answer. The table says so for what a body the
- * client cannot read cannot say. Agreement 7.4's login link answers 401 invalid_login_link
- * for the same reason: a link that fails leaves the session as it was. A body it can read
- * wins: it is the service's own answer, and the Worker in front of the screens answers 503 service_unavailable under /api and
- * /auth (agreement 2).
- */
+/** A bare 401 on link redemption leaves any existing Event session valid. */
 const ENDPOINT_CODES: Record<string, Record<number, ErrorCode>> = {
-  "/auth/firebase": { 401: "invalid_token", 503: "login_unavailable" },
   "/auth/login-link": { 401: "invalid_login_link" },
 };
 

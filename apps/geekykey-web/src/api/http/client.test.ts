@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, AUTH_ERROR_EVENT } from "@/api/errors";
+import { ApiError } from "@/api/errors";
 import type { ErrorCode } from "@/api/types";
 import { createHttpClient } from "@/api/http/client";
 
@@ -90,7 +90,6 @@ describe("geekykey-web http client", () => {
   });
 
   it("turns a login_unavailable body into that code", async () => {
-    // Agreement 0.4 section 7.2, POST /auth/firebase: Google's keys could not be fetched.
     stubFetch(() => json({ error: "login_unavailable" }, 503));
     const api = createHttpClient();
 
@@ -102,7 +101,6 @@ describe("geekykey-web http client", () => {
   });
 
   it("turns an invalid_token body into that code", async () => {
-    // Agreement 0.4 section 7.2: the Firebase ID token cannot be trusted.
     stubFetch(() => json({ error: "invalid_token" }, 401));
     const api = createHttpClient();
 
@@ -156,109 +154,6 @@ describe("geekykey-web http client", () => {
       status: 409,
       code: "token_taken",
     });
-  });
-
-  it("gives a 401 on the login invalid_token, not a lost session", async () => {
-    // Agreement 7.2: the login answers 401 invalid_token. Every other 401 is
-    // unauthenticated, which the session provider reads as a signed-out user.
-    stubFetch(() => new Response("not json", { status: 401 }));
-    const api = createHttpClient();
-
-    await expect(api.firebaseLogin("id-token")).rejects.toMatchObject({
-      name: "ApiError",
-      status: 401,
-      code: "invalid_token",
-    });
-  });
-
-  it("gives a 503 on the login login_unavailable, not the claims stand-in", async () => {
-    // Agreement 7.2: the login answers 503 login_unavailable, so Google's keys could not be
-    // fetched and the token may be fine.
-    stubFetch(() => new Response("not json", { status: 503 }));
-    const api = createHttpClient();
-
-    await expect(api.firebaseLogin("id-token")).rejects.toMatchObject({
-      name: "ApiError",
-      status: 503,
-      code: "login_unavailable",
-    });
-  });
-
-  it("keeps the code a readable body on the login says", async () => {
-    // The Worker in front of the screens answers 503 service_unavailable under /api and
-    // /auth (agreement 2), and the service's own codes are the truth, so a body the client
-    // can read wins over the endpoint's table.
-    stubFetch(() => json({ error: "unauthenticated" }, 401));
-    const api = createHttpClient();
-
-    await expect(api.firebaseLogin("id-token")).rejects.toMatchObject({
-      name: "ApiError",
-      status: 401,
-      code: "unauthenticated",
-    });
-  });
-
-  it("does not publish the auth error for a refused token", async () => {
-    // publishAuthError fires on unauthenticated and forbidden, and the session provider
-    // reads it as a signed-out user. A refused token is a failed sign-in, not a lost
-    // session, so the person stays signed in and can try again.
-    const seen: unknown[] = [];
-    const listener = (event: Event) => seen.push((event as CustomEvent).detail);
-    window.addEventListener(AUTH_ERROR_EVENT, listener);
-    try {
-      stubFetch(() => new Response("not json", { status: 401 }));
-      await createHttpClient()
-        .firebaseLogin("id-token")
-        .catch(() => undefined);
-    } finally {
-      window.removeEventListener(AUTH_ERROR_EVENT, listener);
-    }
-
-    expect(seen).toEqual([]);
-  });
-
-  it("posts the event id for a login link, and returns the answer", async () => {
-    // Agreement 8.6: My tokens sends the event's id and nothing else, because it
-    // shows several tokens and no single one made the link.
-    const { calls } = stubFetch(() =>
-      json({
-        url: "https://event.geekshacking.com/#login=eyJ2IjoxfQ.c2ln",
-        expires_at: "2026-10-10T08:31:00.000Z",
-      }),
-    );
-    const api = createHttpClient();
-
-    const link = await api.createLoginLink("showcase");
-
-    expect(calls[0]?.url).toBe("/api/v1/login-links");
-    expect(calls[0]?.init?.method).toBe("POST");
-    expect(calls[0]?.init?.body).toBe(JSON.stringify({ event_id: "showcase" }));
-    expect(link.url).toBe("https://event.geekshacking.com/#login=eyJ2IjoxfQ.c2ln");
-  });
-
-  it("sends the token's uid when the token page names it, so the link carries its kind", async () => {
-    // Agreement 8.6: the token page sends its token's uid, and the link carries that
-    // token's kind (11.9), while the user owns it.
-    const { calls } = stubFetch(() =>
-      json({
-        url: "https://event.geekshacking.com/#login=eyJ2IjoxfQ.c2ln",
-        expires_at: "2026-10-10T08:31:00.000Z",
-      }),
-    );
-    const api = createHttpClient();
-
-    await api.createLoginLink("showcase", "04A1B2C3D4E5F6");
-
-    expect(calls[0]?.init?.body).toBe(
-      JSON.stringify({ event_id: "showcase", uid: "04A1B2C3D4E5F6" }),
-    );
-  });
-
-  it("turns an answer that is not a login link into a NetworkError", async () => {
-    stubFetch(() => json({ url: "https://event.geekshacking.com/#login=eyJ2IjoxfQ.c2ln" }));
-    const api = createHttpClient();
-
-    await expect(api.createLoginLink("showcase")).rejects.toMatchObject({ name: "NetworkError" });
   });
 
   it("posts the meeting to the token's path with no body", async () => {
@@ -415,18 +310,6 @@ describe("the error statuses and bodies", () => {
       .catch((reason: unknown) => reason)) as ApiError;
 
     expect(error.issues).toEqual([{ path: ["uid", 3], message: "bad" }]);
-  });
-
-  it("posts the login link to the auth route", async () => {
-    const { calls } = stubFetch(() => new Response(null, { status: 204 }));
-
-    await createHttpClient().loginLink("https://event.geekshacking.com/#login=abc");
-
-    expect(calls[0]?.url).toBe("/auth/login-link");
-    expect(calls[0]?.init?.method).toBe("POST");
-    expect(calls[0]?.init?.body).toBe(
-      JSON.stringify({ login_link: "https://event.geekshacking.com/#login=abc" }),
-    );
   });
 });
 

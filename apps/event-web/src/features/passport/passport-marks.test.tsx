@@ -17,8 +17,8 @@ import { makeMe } from "@/test/make-me";
 const state = vi.hoisted(() => ({ me: null as MeResponse | null }));
 
 vi.mock("@/lib/session", () => ({
+  useSession: () => ({}),
   useMe: () => ({ me: state.me, refresh: async () => {} }),
-  useSession: () => ({ consumeLoginLinkArrival: () => false }),
 }));
 
 /* Home's "See all" is a router link, and these tests render the screen without a router (FRO-182). */

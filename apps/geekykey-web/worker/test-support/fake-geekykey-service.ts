@@ -29,6 +29,7 @@ export default {
         path: url.pathname + url.search,
         body: await request.text(),
         cookie: request.headers.get("Cookie"),
+        origin: request.headers.get("Origin"),
         contentType: request.headers.get("Content-Type"),
       },
       { headers: { "Cache-Control": "no-store" } },

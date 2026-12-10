@@ -1,31 +1,21 @@
 import { z } from "zod";
 
-/** How long a link works after it's made (the API agreement's 8.6). */
+/** How long a link works after it's made (the API agreement's 11.9). */
 const LIFETIME_SECONDS = 60;
-
-/**
- * HKDF's `info` for each way's login link key (the API agreement's 11.9): one
- * for links to an event's screens, which the GeekyKey Service makes, and one
- * for links to the GeekyKey screens, which an Event Service makes (BAC-157).
- * Two keys, so a link made for one service never logs anyone in on the other.
- */
-const KEY_INFO = {
-  event: "geekykey login link",
-  geekykey: "geekykey login link to geekykey",
-} as const;
-
-/** Which screens a link logs a user in to. */
-export type LoginLinkTo = keyof typeof KEY_INFO;
 
 /** The longest name a link carries, in Unicode code points (the API agreement's 11.9). */
 export const LOGIN_LINK_NAME_MAX = 100;
 
-/** The most characters in a token's kind, as in the hand-off (the API agreement's 11.2 and 11.9). */
-export const LOGIN_LINK_KIND_MAX = 32;
+export const LOGIN_TRANSACTION_SECONDS = 10 * 60;
+export const LOGIN_LAUNCH_SECONDS = 60;
+export const loginKind = z.string().min(1).max(32);
+export const loginTransactionId = z.string().regex(/^[0-9a-f]{32}$/);
+export const eventIdSchema = z.string().regex(/^[a-z0-9_]+$/);
 
 /** The payload's rules (the API agreement's 11.9). */
 const payloadSchema = z.object({
-  v: z.literal(1),
+  v: z.literal(2),
+  aud: eventIdSchema,
   // 1 to 128 characters, as in the hand-off (11.2).
   sub: z.string().min(1).max(128),
   // Spread, not .length, which counts UTF-16 units and so would count an emoji twice.
@@ -34,9 +24,10 @@ const payloadSchema = z.object({
     .refine((name) => [...name].length <= LOGIN_LINK_NAME_MAX)
     .nullable(),
   exp: z.int(),
-  jti: z.string().regex(/^[0-9a-f]{32}$/),
-  // Left out by a GeekyKey Service from before kinds, which reads as none.
-  kind: z.string().min(1).max(LOGIN_LINK_KIND_MAX).nullable().optional(),
+  jti: loginTransactionId,
+  launch: loginTransactionId.optional(),
+  kind: loginKind.optional(),
+  join_group: z.literal(true).optional(),
 });
 
 /** base64url without padding: what each part of a link is written in. */
@@ -46,18 +37,13 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
 export interface LoginLink {
   /** `sub`: the user ID, the same in both services. */
   userId: string;
-  /** `name`: the name from the user's login, or null when it had none, as a guest's has none. */
+  /** The Portal profile name, or null when the Portal supplied none. */
   name: string | null;
-  /**
-   * `kind`: the kind of the token whose page made the link (ADR 0006), or null
-   * when it has none, the user doesn't own it, or the link came from no token's page.
-   */
-  kind: string | null;
-  /**
-   * `jti`: 32 lower-case hex characters, which the Event Service keeps so the link works
-   * once, whichever service it logs the user in on.
-   */
+  /** The event's browser login transaction. The Event Service redeems it once. */
   jti: string;
+  launch?: string;
+  kind?: string;
+  joinGroup?: true;
   /** `exp`: when it stops working. */
   expiresAt: Date;
 }
@@ -69,14 +55,14 @@ export interface MadeLoginLink {
 }
 
 export interface LoginLinks {
-  /**
-   * A new link for `userId`, which works once, for 60 seconds from `now`.
-   * `kind` is null unless given.
-   */
+  /** A new link that works for this transaction for up to 60 seconds. */
   make(user: {
     userId: string;
     name: string | null;
-    kind?: string | null;
+    transactionId: string;
+    launch?: string;
+    kind?: string;
+    joinGroup?: true;
     now?: Date;
   }): Promise<MadeLoginLink>;
   /**
@@ -87,27 +73,26 @@ export interface LoginLinks {
   read(link: string, now?: Date): Promise<LoginLink | null>;
 }
 
-/**
- * Login links for one Event Service, signed with the key HKDF derives from
- * its Event Service key (the API agreement's 11.9). By default they log a
- * user in to the event's screens: the GeekyKey Service makes them, and the
- * Event Service reads them. With `to: "geekykey"` they log a user in to the
- * GeekyKey screens: the Event Service makes them, and the GeekyKey Service
- * reads them (BAC-157).
- */
-export function loginLinks(
-  eventServiceKey: string,
-  { to = "event" }: { to?: LoginLinkTo } = {},
-): LoginLinks {
-  // Derived once, on first use.
-  const key = loginLinkKey(eventServiceKey, KEY_INFO[to]);
+/** GeekyKey issues these links, and the named Event Service redeems them (agreement 11.9). */
+export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks {
+  const key = loginLinkKey(eventServiceKey, "geekykey login link v2");
 
   return {
-    async make({ userId, name, kind = null, now = new Date() }) {
+    async make({ userId, name, transactionId, launch, kind, joinGroup, now = new Date() }) {
       const exp = Math.floor(now.getTime() / 1000) + LIFETIME_SECONDS;
       // Cut by code points, so a name is never cut through the middle of one.
       const cutName = name === null ? null : [...name].slice(0, LOGIN_LINK_NAME_MAX).join("");
-      const payload = { v: 1, sub: userId, name: cutName, exp, jti: randomJti(), kind };
+      const payload = {
+        v: 2,
+        aud: eventId,
+        sub: userId,
+        name: cutName,
+        exp,
+        jti: transactionId,
+        launch,
+        kind,
+        join_group: joinGroup,
+      };
       const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
       const signature = await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(body));
       return {
@@ -118,7 +103,8 @@ export function loginLinks(
 
     async read(link, now = new Date()) {
       const parts = link.split(".");
-      if (parts.length !== 2 || !parts.every((part) => BASE64URL.test(part))) return null;
+      if (link.length > 4096 || parts.length !== 2 || !parts.every((part) => BASE64URL.test(part)))
+        return null;
       const [body, signature] = parts as [string, string];
       const signatureBytes = fromBase64Url(signature);
       if (signatureBytes === null) return null;
@@ -145,9 +131,18 @@ export function loginLinks(
       }
       const payload = payloadSchema.safeParse(json);
       if (!payload.success) return null;
-      const { sub, name, exp, jti, kind = null } = payload.data;
-      if (exp * 1000 <= now.getTime()) return null;
-      return { userId: sub, name, kind, jti, expiresAt: new Date(exp * 1000) };
+      const { aud, sub, name, exp, jti, launch, kind, join_group } = payload.data;
+      if (aud !== eventId || exp * 1000 <= now.getTime() || (!launch && (kind || join_group)))
+        return null;
+      return {
+        userId: sub,
+        name,
+        jti,
+        expiresAt: new Date(exp * 1000),
+        ...(launch && { launch }),
+        ...(kind && { kind }),
+        ...(join_group && { joinGroup: join_group }),
+      };
     },
   };
 }
@@ -174,7 +169,7 @@ async function loginLinkKey(eventServiceKey: string, info: string) {
 }
 
 /** 16 random bytes as 32 lower-case hex characters. */
-function randomJti(): string {
+export function newLoginTransactionId(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");

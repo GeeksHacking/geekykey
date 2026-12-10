@@ -17,8 +17,6 @@ import { DashboardScreen } from "@/features/passport/dashboard-screen";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { createTestProviders } from "@/test/providers";
 
-vi.mock("@/lib/firebase", () => ({ signOutOfFirebase: vi.fn() }));
-
 function guestOf(api: MockApiClient) {
   const guest = api.mock.data.users.find(({ id }) => id === SEEDED_GUEST_ID);
   if (!guest) throw new Error("The fixtures have no guest");
@@ -65,12 +63,13 @@ function renderEvent(
   noQuestions = false,
   setup?: (api: MockApiClient) => void,
   dashboard = false,
+  loginLink?: "guest",
 ) {
   const api = createMockClient({ latencyMs: [0, 0], storage: null });
   api.mock.setSession(organizer ? SEEDED_ORGANIZER_ID : SEEDED_GUEST_ID);
   if (noQuestions) api.mock.data.questions = null;
   setup?.(api);
-  const { Providers } = createTestProviders(api, { session: true });
+  const { Providers } = createTestProviders(api, { session: true, loginLink });
   const root = createRootRoute({
     component: () => (
       <RequireSession>
@@ -82,7 +81,7 @@ function renderEvent(
   });
   const router = createRouter({
     routeTree: root,
-    history: createMemoryHistory({ initialEntries: ["/passport"] }),
+    history: createMemoryHistory({ initialEntries: [loginLink ? "/" : "/passport"] }),
   });
   const view = render(
     <Providers>
@@ -302,4 +301,32 @@ it("an older connection does not stop someone filling missing answers in setup",
     screen.getByRole("button", { name: "Something that makes everyday life easier" }),
   );
   expect(await screen.findByText("Dashboard and group card")).toBeInTheDocument();
+});
+
+it("a token launch joins only after required participant setup", async () => {
+  let joins = 0;
+  const { user, api } = renderEvent(
+    false,
+    true,
+    (client) => {
+      const original = client.joinGroups.bind(client);
+      client.joinGroups = () => {
+        joins += 1;
+        return original();
+      };
+    },
+    true,
+    "guest",
+  );
+
+  await screen.findByRole("heading", { name: "What should we call you?" });
+  expect(joins).toBe(0);
+  await user.type(screen.getByRole("textbox"), "Token visitor");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("heading", { name: "Your bio" });
+  expect(joins).toBe(0);
+  await user.click(screen.getByRole("button", { name: "Skip" }));
+  expect(await screen.findByText("You're waiting for a group.")).toBeInTheDocument();
+  expect(joins).toBe(1);
+  expect((await api.myGroup()).status).toBe("waiting");
 });

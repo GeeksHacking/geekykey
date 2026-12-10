@@ -16,7 +16,11 @@ const UID = "04E45150324189";
 const PATH = "/api/v1/token-writer/tokens";
 
 function harness(hash: unknown = HASH, writerLimit = fakeLimiter(60), claimsDeadlineMs = 4000) {
-  const config = loadConfig({ ...env, ...(hash === null ? {} : { TOKEN_WRITER_KEY_HASH: hash }) });
+  const config = loadConfig({
+    ...env,
+    DEV_AUTH_ENABLED: true,
+    ...(hash === null ? {} : { TOKEN_WRITER_KEY_HASH: hash }),
+  });
   const fake = fakeServices(config);
   const userLimit = fakeLimiter(60);
   const stationLimit = fakeLimiter(60);
@@ -221,7 +225,7 @@ test("a session alone cannot upload, and the writer key grants no user or statio
     body: "bad",
   });
   assert.equal(sessionOnly.status, 401);
-  const login = await app.request("/auth/firebase", {
+  const login = await app.request("/auth/dev-login", {
     method: "POST",
     headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
     body: "{}",

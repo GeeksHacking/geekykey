@@ -201,9 +201,7 @@ describe("My tokens", () => {
     renderHome();
 
     // The button is named after the event, as agreement 8.4 says.
-    expect(
-      await screen.findByRole("button", { name: "Open Capstone Showcase" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Open Capstone Showcase" })).toBeInTheDocument();
   });
 
   it("shows no button when /me lists no events", async () => {
@@ -213,29 +211,17 @@ describe("My tokens", () => {
     renderHome();
 
     expect(await screen.findByText(OLDEST)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
   });
 
   it("opens the event's screens when the button is pressed", async () => {
     api.mock.setSession(SEEDED_PARTICIPANT_ID);
     renderHome();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Open Capstone Showcase" }));
-
-    await waitFor(() =>
-      expect(location.assign).toHaveBeenCalledWith("http://localhost:5173/#login=mock"),
+    expect(await screen.findByRole("link", { name: "Open Capstone Showcase" })).toHaveAttribute(
+      "href",
+      "https://event.geekshacking.com/auth/login",
     );
-  });
-
-  it("asks for the link without a token, since it shows several", async () => {
-    // Agreement 8.6: My tokens sends no uid, because no single token made the link.
-    const create = vi.spyOn(api, "createLoginLink");
-    api.mock.setSession(SEEDED_PARTICIPANT_ID);
-    renderHome();
-
-    await userEvent.click(await screen.findByRole("button", { name: "Open Capstone Showcase" }));
-
-    await waitFor(() => expect(create).toHaveBeenCalledWith("showcase", undefined));
   });
 
   it("lists the signed-in user's tokens oldest claim first, as on the token page", async () => {
@@ -258,7 +244,7 @@ describe("My tokens", () => {
     const sentence = await screen.findByText(
       "You haven't claimed a token yet. Tap one with your phone to open its page, or use 'Claim a token manually' below.",
     );
-    const event = screen.getByRole("button", { name: "Open Capstone Showcase" });
+    const event = screen.getByRole("link", { name: "Open Capstone Showcase" });
     const disclosure = screen.getByRole("button", { name: "Claim a token manually" });
     // The sentence says "below", so the disclosure follows it, and the event sits between.
     expect(follows(sentence, event)).toBe(true);
@@ -272,10 +258,9 @@ describe("My tokens", () => {
     renderHome();
     await screen.findByText(/You haven't claimed a token yet\./);
 
-    await userEvent.click(screen.getByRole("button", { name: "Open Capstone Showcase" }));
-
-    await waitFor(() =>
-      expect(location.assign).toHaveBeenCalledWith("http://localhost:5173/#login=mock"),
+    expect(screen.getByRole("link", { name: "Open Capstone Showcase" })).toHaveAttribute(
+      "href",
+      "https://event.geekshacking.com/auth/login",
     );
   });
 
@@ -284,7 +269,7 @@ describe("My tokens", () => {
     renderHome();
 
     const newest = await screen.findByText(NEWEST);
-    const event = screen.getByRole("button", { name: "Open Capstone Showcase" });
+    const event = screen.getByRole("link", { name: "Open Capstone Showcase" });
     const disclosure = screen.getByRole("button", { name: "Claim a token manually" });
     expect(follows(newest, event)).toBe(true);
     expect(follows(event, disclosure)).toBe(true);

@@ -8,7 +8,6 @@ import type { MeResponse } from "@/api/types";
 import { RoundPollingContext } from "@/lib/round-polling";
 import { SeatPollingContext } from "@/lib/seat-polling";
 import { mePollInterval } from "@/lib/me-poll-interval";
-import { clearArrivedByLoginLink, markArrivedByLoginLink } from "@/lib/login-link-arrival";
 import { SessionContext, type SessionStatus } from "@/lib/session";
 
 /*
@@ -23,7 +22,6 @@ import { SessionContext, type SessionStatus } from "@/lib/session";
   lib/login-link.ts. The first /me sends it before it reads, so nothing reads the
   session the browser had before the link replaces it (agreement 7.4).
 
-  Firebase is imported where it's used, so the pages that never sign out don't load it.
 */
 export function SessionProvider({
   children,
@@ -42,10 +40,16 @@ export function SessionProvider({
   }>();
   // A link works once, so it is sent once, however often /me is read afterwards.
   const unsentLoginLink = useRef(loginLink);
-  // Read once by the dashboard, so a link that lands there joins the participant once.
-  const loginLinkAccepted = useRef(false);
-  const [loginLinkArrival, setLoginLinkArrival] = useState(false);
   const [loginLinkError, setLoginLinkError] = useState<unknown>();
+  const pendingGroupJoin = useRef<string | null>(null);
+  const [groupJoinFor, setGroupJoinFor] = useState<string | null>(null);
+
+  const takeGroupJoin = useCallback(() => {
+    if (!pendingGroupJoin.current) return false;
+    pendingGroupJoin.current = null;
+    setGroupJoinFor(null);
+    return true;
+  }, []);
 
   const me = useQuery({
     queryKey: queryKeys.me,
@@ -54,10 +58,15 @@ export function SessionProvider({
       if (link !== undefined) {
         unsentLoginLink.current = undefined;
         try {
-          await api.loginLink(link);
-          markArrivedByLoginLink();
-          loginLinkAccepted.current = true;
-          setLoginLinkArrival(true);
+          const { return_to: returnTo, join_group_for: joinFor } = await api.loginLink(link);
+          pendingGroupJoin.current = joinFor;
+          setGroupJoinFor(joinFor);
+          if (
+            window.location.pathname + window.location.search + window.location.hash !==
+            returnTo
+          ) {
+            window.location.replace(returnTo);
+          }
         } catch (error) {
           // The session the browser had carries on underneath, so /me is read as usual.
           setLoginLinkError(error);
@@ -78,20 +87,10 @@ export function SessionProvider({
   });
 
   const clearIdentityQueries = useCallback(() => {
+    takeGroupJoin();
     // A shared browser must not show the previous account's stations, taps, or stats.
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" });
-  }, [queryClient]);
-
-  /**
-   * Answers true once after a login link signed someone in, then false, so the dashboard joins
-   * the participant once however often the card polls or remounts.
-   */
-  const consumeLoginLinkArrival = useCallback(() => {
-    const accepted = loginLinkAccepted.current;
-    loginLinkAccepted.current = false;
-    if (accepted) setLoginLinkArrival(false);
-    return accepted;
-  }, []);
+  }, [queryClient, takeGroupJoin]);
 
   /**
    * Every write of the session goes through here. A poll asked for before the write answers
@@ -121,15 +120,12 @@ export function SessionProvider({
   }, [clearIdentityQueries, settleSession]);
 
   const clearForSignIn = useCallback(() => {
-    clearArrivedByLoginLink();
     // Drop a pre-login poll so its late response cannot overwrite the new identity, and
     // clear the session before the request so a failed sign-in cannot leave the old
     // account visible.
     settleSession(null);
     setAuthorizationFailure(undefined);
     setLoginLinkError(undefined);
-    loginLinkAccepted.current = false;
-    setLoginLinkArrival(false);
     clearIdentityQueries();
   }, [clearIdentityQueries, settleSession]);
 
@@ -146,48 +142,17 @@ export function SessionProvider({
     onError: () => settleSession(null),
   });
 
-  // Agreement 7.2: the screens sign in with the ID token Firebase's web SDK gave them, and
-  // the service sets its own cookie. The screens read GET /api/v1/me as usual afterwards.
-  // FRO-59's returning-user sign-in comes through here too, so there is one path to the
-  // service.
-  const signInWithFirebase = useMutation({
-    mutationFn: async (idToken: string) => {
-      await api.firebaseLogin(idToken);
-      return api.me();
-    },
-    onMutate: clearForSignIn,
-    onSuccess: (data) => settleSession(data),
-    onError: () => settleSession(null),
-  });
-
   const signOut = useMutation({
-    mutationFn: async () => {
-      // Agreement 7.3: the screens also sign out of Firebase, so a shared device does not
-      // stay signed in to Firebase. Firebase goes first, because agreement 7.2 has the
-      // screens sign a returning user in again whenever Firebase still has them, and a
-      // sign-out that left it signed in would sign the same person straight back in. Its
-      // failure is logged and not fatal: the service's cookie is the session, and the user
-      // has to see that failing.
-      try {
-        const { signOutOfFirebase } = await import("@/lib/firebase");
-        await signOutOfFirebase();
-      } catch (error) {
-        console.error("Signing out of Firebase failed", error);
-      }
-      return api.logout();
-    },
+    mutationFn: () => api.logout(),
     onMutate: () => {
       // Drop a poll that could otherwise restore the old identity after logout starts, and
       // hide cached identity data even if the network request later fails.
       settleSession(null);
       setAuthorizationFailure(undefined);
       setLoginLinkError(undefined);
-      loginLinkAccepted.current = false;
-      setLoginLinkArrival(false);
       clearIdentityQueries();
     },
     onSuccess: () => {
-      clearArrivedByLoginLink();
       settleSession(null);
       clearIdentityQueries();
     },
@@ -211,7 +176,7 @@ export function SessionProvider({
   // hands the null session to React on a later tick than the mutation promise, and a screen mounted
   // in that gap must not redirect or render the previous user.
   const status: SessionStatus =
-    me.isPending || signIn.isPending || signInWithFirebase.isPending || signOut.isPending
+    me.isPending || signIn.isPending || signOut.isPending
       ? "loading"
       : me.isError && me.data === undefined
         ? "error"
@@ -223,14 +188,13 @@ export function SessionProvider({
     () => ({
       status,
       me: me.data ?? null,
-      error: me.error ?? signIn.error ?? signInWithFirebase.error ?? signOut.error,
+      error: me.error ?? signIn.error ?? signOut.error,
       authorizationError,
       loginLinkError,
-      loginLinkArrival,
-      consumeLoginLinkArrival,
+      groupJoinFor,
+      takeGroupJoin,
       refresh,
       signIn: signIn.mutateAsync,
-      signInWithFirebase: signInWithFirebase.mutateAsync,
       signOut: signOut.mutateAsync,
     }),
     [
@@ -239,12 +203,10 @@ export function SessionProvider({
       me.error,
       authorizationError,
       loginLinkError,
-      loginLinkArrival,
-      consumeLoginLinkArrival,
+      groupJoinFor,
+      takeGroupJoin,
       signIn.error,
       signIn.mutateAsync,
-      signInWithFirebase.error,
-      signInWithFirebase.mutateAsync,
       signOut.error,
       signOut.mutateAsync,
       refresh,

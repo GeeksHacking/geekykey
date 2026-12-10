@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { ApiProvider } from "@/api/provider";
 import { createMockClient } from "@/api/mock/client";
@@ -10,25 +10,6 @@ import { createQueryClient } from "@/lib/query-client";
 import { SessionProvider } from "@/lib/session-provider";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { routeTree } from "@/routeTree.gen";
-
-vi.mock("@firebase/app", () => ({ initializeApp: vi.fn(() => ({ name: "app" })) }));
-vi.mock("@firebase/auth", () => ({
-  getAuth: vi.fn(() => ({ name: "auth" })),
-  GoogleAuthProvider: vi.fn(),
-  OAuthProvider: vi.fn(),
-  signInWithPopup: vi.fn(),
-  signOut: vi.fn(),
-}));
-
-/*
-  The Firebase sign-in is the only way in now, so the module is mocked to hand back a token
-  and the real sign-in path runs: the screen, the session and the service's own answer.
-*/
-vi.mock("@/lib/firebase", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/firebase")>()),
-  signInWithGoogle: vi.fn(async () => "id-token"),
-  hasFirebaseConfig: () => true,
-}));
 
 /*
   The /login route's own rule, driven through the real route tree.
@@ -66,7 +47,7 @@ function renderLoginAt(query: string) {
  */
 async function signInAt(query: string) {
   const { router } = renderLoginAt(query);
-  const button = await screen.findByRole("button", { name: "Continue with Google" });
+  const button = await screen.findByRole("button", { name: "Use this account" });
   await waitFor(() => expect(router.state.status).toBe("idle"));
   const before = {
     browserUrl: router.state.location.href,

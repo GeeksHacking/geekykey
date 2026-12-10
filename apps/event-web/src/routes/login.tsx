@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { LoginScreen } from "@/features/auth/login-screen";
-import { isSafeReturnTo } from "@/features/auth/paths";
+import { isSafeReturnTo } from "@/lib/return-path";
 
 export const Route = createFileRoute("/login")({
   // An unsafe return_to is dropped here rather than at the point of use, so nothing

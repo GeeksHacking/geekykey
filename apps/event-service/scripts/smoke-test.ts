@@ -33,7 +33,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { createConnection } from "mysql2/promise";
-import { loginLinks } from "@geekykey/login-link";
 import { tokenKinds } from "../src/claims-stand-in/schema.ts";
 import { setConnectAcross, setShowcase } from "../src/event/event-settings.ts";
 import { stations, taps } from "../src/event/schema.ts";
@@ -86,18 +85,17 @@ before(async () => {
     uid: claimedUid,
   });
 
-  // As on Cloud Run, with dev sign-in off.
+  // The station smoke test uses seeded users through local dev sign-in.
   eventService = start("event-service", "node", ["src/server.ts"], {
     cwd: join(appsDir, "event-service"),
     env: {
       ...process.env,
-      DEV_AUTH_ENABLED: "false",
+      DEV_AUTH_ENABLED: "true",
       PORT: String(EVENT_SERVICE_PORT),
       DATABASE_URL: localDatabaseUrl("geekykey_test"),
       SESSION_SECRET: randomKey(),
       CLAIMS_STAND_IN_KEY: claimsStandInKey,
       EVENT_SERVICE_KEY: eventServiceKey,
-      FIREBASE_PROJECT_ID: "geekykey-b035a",
     },
   });
 
@@ -108,14 +106,13 @@ before(async () => {
     SESSION_SECRET: randomKey(),
     CLAIMS_STAND_IN_KEY: claimsStandInKey,
     EVENT_SERVICE_KEY_SHOWCASE: eventServiceKey,
-    // As in wrangler.jsonc: it takes meetings, and its login links log a user in here.
+    // As in wrangler.jsonc, this event takes meetings.
     EVENT_SERVICES: JSON.stringify([
       {
         id: "showcase",
         name: "Capstone Showcase",
         url: eventServiceUrl,
         meetings: true,
-        login_links_to_geekykey: true,
       },
     ]),
     CLAIMS_STAND_IN_URL: `${eventServiceUrl}/claims-stand-in/v1`,
@@ -141,6 +138,8 @@ before(async () => {
       "127.0.0.1",
       "--port",
       String(WORKER_PORT),
+      "--var",
+      "DEV_AUTH_ENABLED:true",
       "--env-file",
       envFile,
       "--show-interactive-dev-session=false",
@@ -311,22 +310,11 @@ async function postAsStation(path: string, body: unknown): Promise<unknown> {
   return JSON.parse(text);
 }
 
-/**
- * Logs `userId` in on both services the way a phone does, and gives back the
- * two session cookies. The first login link is made here, as the GeekyKey
- * Service makes it (8.6), since the smoke test holds the Event Service key;
- * the Event Service then makes the link back to the GeekyKey Service (8.12),
- * which marks it used there (7.5).
- */
 async function logIn(userId: string): Promise<{ eventCookie: string; workerCookie: string }> {
-  const { link } = await loginLinks(eventServiceKey).make({ userId, name: null });
-  const eventCookie = await sessionCookie(`${eventServiceUrl}/auth/login-link`, {
-    login_link: link,
-  });
-  const { login_link } = (await sendJson(`${eventServiceUrl}/api/v1/login-links`, eventCookie, {
-    status: 201,
-  })) as { login_link: string };
-  const workerCookie = await sessionCookie(`${workerUrl}/auth/login-link`, { login_link });
+  const [eventCookie, workerCookie] = await Promise.all([
+    sessionCookie(`${eventServiceUrl}/auth/dev-login`, { user_id: userId }),
+    sessionCookie(`${workerUrl}/auth/dev-login`, { user_id: userId }),
+  ]);
   return { eventCookie, workerCookie };
 }
 

@@ -27,17 +27,7 @@ export interface SessionState {
   refresh: () => Promise<void>;
   /** Dev-login with a user ID. Resolves with the fresh /me payload. */
   signIn: (userId: string) => Promise<MeResponse>;
-  /**
-   * Sign in with the ID token Firebase's web SDK gave the screens (agreement 7.2).
-   * Resolves with the fresh /me payload.
-   */
-  signInWithFirebase: (idToken: string) => Promise<MeResponse>;
   signOut: () => Promise<void>;
-  /**
-   * Why the login link the page arrived with logged nobody in (agreement 7.5), or undefined
-   * when there was none, it worked, or someone has signed in or out since.
-   */
-  loginLinkError?: unknown;
 }
 
 export const SessionContext = createContext<SessionState | null>(null);

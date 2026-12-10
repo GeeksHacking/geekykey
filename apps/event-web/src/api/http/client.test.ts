@@ -382,89 +382,6 @@ describe("HTTP client transport", () => {
     expect(error.status).toBe(503);
   });
 
-  it("gives a 401 on the login invalid_token, not a lost session", async () => {
-    // Agreement 7.2: the login answers 401 invalid_token. Every other 401 is
-    // unauthenticated, which the session provider reads as a signed-out user.
-    fetchMock.mockResolvedValue(new Response("not json", { status: 401 }));
-
-    const error = await apiError(createHttpClient().firebaseLogin("id-token"));
-    expect(error.code).toBe("invalid_token");
-    expect(error.status).toBe(401);
-  });
-
-  it("gives a 503 on the login login_unavailable, not a service that did not answer", async () => {
-    // Agreement 7.2: the login answers 503 login_unavailable, so Google's keys could not be
-    // fetched and the token may be fine.
-    fetchMock.mockResolvedValue(new Response("not json", { status: 503 }));
-
-    const error = await apiError(createHttpClient().firebaseLogin("id-token"));
-    expect(error.code).toBe("login_unavailable");
-    expect(error.status).toBe(503);
-  });
-
-  it("keeps the code a readable body on the login says", async () => {
-    // The Worker in front of the screens answers 503 service_unavailable under /api and
-    // /auth (agreement 2), and the service's own codes are the truth, so a body the client
-    // can read wins over the endpoint's table.
-    fetchMock.mockResolvedValue(response({ error: "unauthenticated" }, 401));
-
-    const error = await apiError(createHttpClient().firebaseLogin("id-token"));
-    expect(error.code).toBe("unauthenticated");
-    expect(error.status).toBe(401);
-  });
-
-  it("does not publish the auth error for a refused token", async () => {
-    // publishAuthError fires on unauthenticated and forbidden, and the session provider
-    // reads it as a signed-out user. A refused token is a failed sign-in, not a lost
-    // session, so the person stays signed in and can try again.
-    const seen: unknown[] = [];
-    const listener = (event: Event) => seen.push((event as CustomEvent).detail);
-    window.addEventListener(AUTH_ERROR_EVENT, listener);
-    try {
-      fetchMock.mockResolvedValue(new Response("not json", { status: 401 }));
-      await apiError(createHttpClient().firebaseLogin("id-token"));
-    } finally {
-      window.removeEventListener(AUTH_ERROR_EVENT, listener);
-    }
-
-    expect(seen).toEqual([]);
-  });
-
-  it("sends the login link as agreement 7.4's JSON body", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-
-    await createHttpClient().loginLink("eyJ2IjoxfQ.c2ln");
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/auth/login-link",
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ login_link: "eyJ2IjoxfQ.c2ln" }),
-        credentials: "include",
-      }),
-    );
-  });
-
-  it("gives a 401 on the login link invalid_login_link, not a lost session", async () => {
-    // Agreement 7.4: a link that fails leaves the existing session as it was. Read as
-    // unauthenticated, the session provider would sign the person out.
-    const seen: unknown[] = [];
-    const listener = (event: Event) => seen.push((event as CustomEvent).detail);
-    window.addEventListener(AUTH_ERROR_EVENT, listener);
-    try {
-      fetchMock.mockResolvedValue(new Response("not json", { status: 401 }));
-      const error = await apiError(createHttpClient().loginLink("eyJ2IjoxfQ.c2ln"));
-
-      expect(error.code).toBe("invalid_login_link");
-      expect(error.status).toBe(401);
-    } finally {
-      window.removeEventListener(AUTH_ERROR_EVENT, listener);
-    }
-
-    expect(seen).toEqual([]);
-  });
-
   it("sends the name as agreement 8.7's PATCH and answers the user it gets back", async () => {
     const user = {
       id: "dev-user-1",
@@ -640,6 +557,19 @@ describe("HTTP client transport", () => {
       .me()
       .catch((reason: unknown) => reason);
     expect(error).toBeInstanceOf(NetworkError);
+  });
+
+  it("redeems an event login link and reads its local return path", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ return_to: "/passport?stamp=1#latest", join_group_for: null }),
+        { status: 200 },
+      ),
+    );
+    await expect(createHttpClient().loginLink("signed-link")).resolves.toEqual({
+      return_to: "/passport?stamp=1#latest",
+      join_group_for: null,
+    });
   });
 
   it("turns malformed successful JSON into a NetworkError", async () => {

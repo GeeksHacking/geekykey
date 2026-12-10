@@ -1,7 +1,6 @@
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
-import { fakeGoogle } from "@geekykey/firebase-login/testing";
 import { onTestFinished, test, vi } from "vitest";
 import { fakeLimiter } from "../test-support/fake-limiter.ts";
 import { fakeServices } from "../test-support/fake-services.ts";
@@ -15,8 +14,6 @@ import { loadConfig } from "./config.ts";
 // Claim and My tokens' claim-by-code form call: the first claim wins, and a
 // user holds at most 3 tokens.
 
-const google = await fakeGoogle(env.FIREBASE_PROJECT_ID);
-
 /**
  * The Worker as production starts it, with wrangler.jsonc's settings,
  * `admin-1` as its one GeekyKey admin, and its services faked, and a way to
@@ -24,11 +21,10 @@ const google = await fakeGoogle(env.FIREBASE_PROJECT_ID);
  * the token page would.
  */
 function harness({ claimsDeadlineMs = 4000 } = {}) {
-  const config = loadConfig({ ...env, GEEKYKEY_ADMINS: ["admin-1"] });
+  const config = loadConfig({ ...env, DEV_AUTH_ENABLED: true, GEEKYKEY_ADMINS: ["admin-1"] });
   const fake = fakeServices(config);
   const app = createApp(config, {
     send: fake.send,
-    googleKeys: google.keys,
     claimsDeadlineMs,
     stationSockets: fakeStationSockets(),
     stationLimit: env.STATION_LIMIT,
@@ -37,12 +33,12 @@ function harness({ claimsDeadlineMs = 4000 } = {}) {
     tokenLimit: fakeLimiter(20),
   });
 
-  /** The gk_session cookie a Firebase login as `userId` sets, as the browser sends it back. */
+  /** The gk_session cookie a dev-login as `userId` sets, as the browser sends it back. */
   async function logIn(userId: string): Promise<string> {
-    const res = await app.request("/auth/firebase", {
+    const res = await app.request("/auth/dev-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id_token: await google.signIdToken({ sub: userId }) }),
+      body: JSON.stringify({ user_id: userId }),
     });
     assert.equal(res.status, 204);
     // Only the name=value pair travels back.
@@ -86,7 +82,7 @@ test("without a session, the lookup answers unauthenticated and asks the stand-i
 
 test("a token nobody has claimed is nobody's, and only its owner was asked for", async () => {
   const { fake, logIn, lookUp } = harness();
-  const res = await lookUp("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  const res = await lookUp("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await res.json(), {
@@ -107,12 +103,12 @@ test("a token nobody has claimed is nobody's, and only its owner was asked for",
 
 test("the owner's own token is theirs, with when they claimed it", async () => {
   const { fake, logIn, lookUp } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
-  fake.tokens.set("firebase-uid-1", [
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
+  fake.tokens.set("user-1", [
     { uid: "DEADBEEF", claimed_at: "2026-11-18T05:00:00.000Z" },
     { uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" },
   ]);
-  const res = await lookUp("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  const res = await lookUp("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     token: {
@@ -127,15 +123,15 @@ test("the owner's own token is theirs, with when they claimed it", async () => {
     fake.sent.map(({ method, url }) => [method, url]),
     [
       ["POST", `${env.CLAIMS_STAND_IN_URL}/owners`],
-      ["GET", `${env.CLAIMS_STAND_IN_URL}/users/firebase-uid-1/tokens`],
+      ["GET", `${env.CLAIMS_STAND_IN_URL}/users/user-1/tokens`],
     ],
   );
 });
 
 test("someone else's token is someone else's, and a user isn't told whose", async () => {
   const { fake, logIn, lookUp } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-2");
-  const res = await lookUp("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  fake.owners.set("04A1B2C3D4E5F6", "user-2");
+  const res = await lookUp("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     token: { uid: "04A1B2C3D4E5F6", owner: "someone_else", claimed_at: null, owner_id: null },
@@ -146,7 +142,7 @@ test("someone else's token is someone else's, and a user isn't told whose", asyn
 
 test("a GeekyKey admin is told whose it is, to release it with", async () => {
   const { fake, logIn, lookUp } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-2");
+  fake.owners.set("04A1B2C3D4E5F6", "user-2");
   const res = await lookUp("04A1B2C3D4E5F6", await logIn("admin-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
@@ -154,15 +150,15 @@ test("a GeekyKey admin is told whose it is, to release it with", async () => {
       uid: "04A1B2C3D4E5F6",
       owner: "someone_else",
       claimed_at: null,
-      owner_id: "firebase-uid-2",
+      owner_id: "user-2",
     },
   });
 });
 
 test("a UID in any separator style is the same token, and the stand-in is asked for it normalised", async () => {
   const { fake, logIn, lookUp } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-2");
-  const cookie = await logIn("firebase-uid-1");
+  fake.owners.set("04A1B2C3D4E5F6", "user-2");
+  const cookie = await logIn("user-1");
   // Colons, spaces, dashes and slashes, as readers commonly write a UID, in either case. A space
   // and a slash are percent-encoded, as the screens send them (the agreement's Token UID).
   for (const uid of [
@@ -189,7 +185,7 @@ test("a UID in any separator style is the same token, and the stand-in is asked 
 
 test("a UID that isn't 4 to 10 hex bytes fails validation, and the stand-in isn't asked", async () => {
   const { fake, logIn, lookUp } = harness();
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
   const bad = {
     "3 bytes": "04A1B2",
     "11 bytes": "04A1B2C3D4E5F6A7B8C9D0",
@@ -230,7 +226,7 @@ const late = (ms: number, answer: () => Response) => async () => {
 
 test("a stand-in that doesn't answer within the deadline gets claims_unavailable, and is logged", async () => {
   const { fake, logIn, lookUp } = harness({ claimsDeadlineMs: 200 });
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
   const logged = loggedErrors();
   fake.answers.owners = late(1000, () => Response.json({ owners: [] }));
   const startedAt = Date.now();
@@ -242,18 +238,18 @@ test("a stand-in that doesn't answer within the deadline gets claims_unavailable
   assert.ok(took < 600, `took ${took} ms, not cut short at the deadline`);
   assert.deepEqual(
     logged().map(({ message, user_id, reason }) => [message, user_id, reason]),
-    [["claims_unavailable", "firebase-uid-1", "timeout"]],
+    [["claims_unavailable", "user-1", "timeout"]],
   );
 });
 
 test("the owner's two calls share one deadline", async () => {
   const { fake, logIn, lookUp } = harness({ claimsDeadlineMs: 300 });
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
   const logged = loggedErrors();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
   // Each is within 300 ms on its own, but not both together.
   const answer = (body: unknown) => late(200, () => Response.json(body));
-  fake.answers.owners = answer({ owners: [{ uid: "04A1B2C3D4E5F6", user_id: "firebase-uid-1" }] });
+  fake.answers.owners = answer({ owners: [{ uid: "04A1B2C3D4E5F6", user_id: "user-1" }] });
   fake.answers.tokens = answer({
     tokens: [{ uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" }],
   });
@@ -274,12 +270,11 @@ test("a stand-in that answers with a body that doesn't fit gets claims_unavailab
       owners: async () => Response.json({ owners: [{ uid: "04A1B2C3D4E5F6" }] }),
     },
     "the owner's tokens without when": {
-      owners: async () =>
-        Response.json({ owners: [{ uid: "04A1B2C3D4E5F6", user_id: "firebase-uid-1" }] }),
+      owners: async () => Response.json({ owners: [{ uid: "04A1B2C3D4E5F6", user_id: "user-1" }] }),
       tokens: async () => Response.json({ tokens: [{ uid: "04A1B2C3D4E5F6" }] }),
     },
   };
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
   for (const [what, answers] of Object.entries(wrong)) {
     fake.answers = answers;
     const res = await lookUp("04A1B2C3D4E5F6", cookie);
@@ -298,8 +293,8 @@ test("a stand-in that answers with a body that doesn't fit gets claims_unavailab
 test("an owner whose token was released between the two calls sees it as nobody's", async () => {
   const { fake, logIn, lookUp } = harness();
   // The stand-in still had them as owner, then their own tokens no longer list it.
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
-  const res = await lookUp("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
+  const res = await lookUp("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     token: { uid: "04A1B2C3D4E5F6", owner: "nobody", claimed_at: null, owner_id: null },
@@ -318,20 +313,20 @@ test("without a session, a claim answers unauthenticated and asks the stand-in n
 test("a token nobody has claimed is claimed, 201, with when", async () => {
   const { fake, logIn, claim } = harness();
   fake.now = "2026-11-18T06:00:00.000Z";
-  const res = await claim("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  const res = await claim("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 201);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await res.json(), {
     token: { uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T06:00:00.000Z" },
   });
-  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "firebase-uid-1");
+  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "user-1");
   // The user's own tokens for the checks, then the claim, with the key.
   assert.deepEqual(
     fake.sent.map(({ method, url, authorization, body }) => [method, url, authorization, body]),
     [
       [
         "GET",
-        `${env.CLAIMS_STAND_IN_URL}/users/firebase-uid-1/tokens`,
+        `${env.CLAIMS_STAND_IN_URL}/users/user-1/tokens`,
         `Bearer ${env.CLAIMS_STAND_IN_KEY}`,
         undefined,
       ],
@@ -339,7 +334,7 @@ test("a token nobody has claimed is claimed, 201, with when", async () => {
         "POST",
         `${env.CLAIMS_STAND_IN_URL}/tokens/04A1B2C3D4E5F6/claim`,
         `Bearer ${env.CLAIMS_STAND_IN_KEY}`,
-        { user_id: "firebase-uid-1" },
+        { user_id: "user-1" },
       ],
     ],
   );
@@ -347,18 +342,16 @@ test("a token nobody has claimed is claimed, 201, with when", async () => {
 
 test("a token already among the user's answers 200 with when they claimed it, and isn't claimed again", async () => {
   const { fake, logIn, claim } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
-  fake.tokens.set("firebase-uid-1", [
-    { uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" },
-  ]);
-  const res = await claim("04:a1:b2:c3:d4:e5:f6", await logIn("firebase-uid-1"));
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
+  fake.tokens.set("user-1", [{ uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" }]);
+  const res = await claim("04:a1:b2:c3:d4:e5:f6", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     token: { uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" },
   });
   assert.deepEqual(
     fake.sent.map(({ method, url }) => [method, url]),
-    [["GET", `${env.CLAIMS_STAND_IN_URL}/users/firebase-uid-1/tokens`]],
+    [["GET", `${env.CLAIMS_STAND_IN_URL}/users/user-1/tokens`]],
   );
 });
 
@@ -368,7 +361,7 @@ test("a claim beaten by another claim of the user's own answers 200, already you
   // a second claim of the user's, from another tab, raced this one.
   fake.answers.claim = async () =>
     Response.json({ result: "already_yours", claimed_at: "2026-11-18T05:59:59.000Z" });
-  const res = await claim("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  const res = await claim("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     token: { uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:59:59.000Z" },
@@ -387,22 +380,22 @@ function holdingThree(fake: ReturnType<typeof harness>["fake"], userId: string) 
 
 test("a user holding 3 can't claim a 4th, and the stand-in isn't asked to", async () => {
   const { fake, logIn, claim } = harness();
-  holdingThree(fake, "firebase-uid-1");
-  const res = await claim("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  holdingThree(fake, "user-1");
+  const res = await claim("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 409);
   assert.deepEqual(await res.json(), { error: "token_limit_reached" });
   assert.equal(fake.owners.get("04A1B2C3D4E5F6"), undefined);
   assert.deepEqual(
     fake.sent.map(({ method, url }) => [method, url]),
-    [["GET", `${env.CLAIMS_STAND_IN_URL}/users/firebase-uid-1/tokens`]],
+    [["GET", `${env.CLAIMS_STAND_IN_URL}/users/user-1/tokens`]],
   );
 });
 
 test("a user holding 3 hears about the limit even for someone else's token", async () => {
   const { fake, logIn, claim } = harness();
-  holdingThree(fake, "firebase-uid-1");
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-2");
-  const res = await claim("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  holdingThree(fake, "user-1");
+  fake.owners.set("04A1B2C3D4E5F6", "user-2");
+  const res = await claim("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 409);
   assert.deepEqual(await res.json(), { error: "token_limit_reached" });
 });
@@ -417,8 +410,8 @@ test("a GeekyKey admin holding 3 can't claim a 4th either", async () => {
 
 test("a user holding 3 who claims one of their own gets 200, whatever the count", async () => {
   const { fake, logIn, claim } = harness();
-  holdingThree(fake, "firebase-uid-1");
-  const res = await claim("22222222", await logIn("firebase-uid-1"));
+  holdingThree(fake, "user-1");
+  const res = await claim("22222222", await logIn("user-1"));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), {
     token: { uid: "22222222", claimed_at: "2026-11-18T05:01:00.000Z" },
@@ -427,17 +420,17 @@ test("a user holding 3 who claims one of their own gets 200, whatever the count"
 
 test("someone else's token is token_taken, and stays theirs", async () => {
   const { fake, logIn, claim } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-2");
-  const res = await claim("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  fake.owners.set("04A1B2C3D4E5F6", "user-2");
+  const res = await claim("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 409);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await res.json(), { error: "token_taken" });
-  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "firebase-uid-2");
+  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "user-2");
 });
 
 test("a claim of a UID that isn't 4 to 10 hex bytes fails validation, and the stand-in isn't asked", async () => {
   const { fake, logIn, claim } = harness();
-  const res = await claim("04A1B2", await logIn("firebase-uid-1"));
+  const res = await claim("04A1B2", await logIn("user-1"));
   assert.equal(res.status, 400);
   const body = (await res.json()) as {
     error: string;
@@ -463,7 +456,7 @@ test("a stand-in that doesn't answer either of a claim's calls in time gets clai
   const logged = loggedErrors();
   for (const [what, answers] of Object.entries(slow)) {
     const { fake, logIn, claim } = harness({ claimsDeadlineMs: 200 });
-    const cookie = await logIn("firebase-uid-1");
+    const cookie = await logIn("user-1");
     const before = logged().length;
     fake.answers = answers;
     const res = await claim("04A1B2C3D4E5F6", cookie);
@@ -474,7 +467,7 @@ test("a stand-in that doesn't answer either of a claim's calls in time gets clai
       logged()
         .slice(before)
         .map(({ message, user_id, reason }) => [message, user_id, reason]),
-      [["claims_unavailable", "firebase-uid-1", "timeout"]],
+      [["claims_unavailable", "user-1", "timeout"]],
       what,
     );
   }
@@ -482,7 +475,7 @@ test("a stand-in that doesn't answer either of a claim's calls in time gets clai
 
 test("a claim's two calls share one deadline", async () => {
   const { fake, logIn, claim } = harness({ claimsDeadlineMs: 300 });
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
   loggedErrors();
   // Each is within 300 ms on its own, but not both together.
   fake.answers.tokens = late(200, () => Response.json({ tokens: [] }));
@@ -498,7 +491,7 @@ test("a stand-in whose claim answer doesn't fit gets claims_unavailable", async 
   const { fake, logIn, claim } = harness();
   const logged = loggedErrors();
   fake.answers.claim = async () => Response.json({ result: "claimed", claimed_at: null });
-  const res = await claim("04A1B2C3D4E5F6", await logIn("firebase-uid-1"));
+  const res = await claim("04A1B2C3D4E5F6", await logIn("user-1"));
   assert.equal(res.status, 503);
   assert.deepEqual(await res.json(), { error: "claims_unavailable" });
   assert.deepEqual(
@@ -526,11 +519,9 @@ function loggedInfo() {
 
 test("an owner releases their own token, 204, and the release is logged", async () => {
   const { fake, logIn, release } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
-  fake.tokens.set("firebase-uid-1", [
-    { uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" },
-  ]);
-  const cookie = await logIn("firebase-uid-1");
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
+  fake.tokens.set("user-1", [{ uid: "04A1B2C3D4E5F6", claimed_at: "2026-11-18T05:30:00.000Z" }]);
+  const cookie = await logIn("user-1");
   const logged = loggedInfo();
   const res = await release("04:a1:b2:c3:d4:e5:f6", cookie);
   assert.equal(res.status, 204);
@@ -545,7 +536,7 @@ test("an owner releases their own token, 204, and the release is logged", async 
         "POST",
         `${env.CLAIMS_STAND_IN_URL}/tokens/04A1B2C3D4E5F6/release`,
         `Bearer ${env.CLAIMS_STAND_IN_KEY}`,
-        { owner_id: "firebase-uid-1" },
+        { owner_id: "user-1" },
       ],
     ],
   );
@@ -554,16 +545,16 @@ test("an owner releases their own token, 204, and the release is logged", async 
       severity: "INFO",
       message: "token_released",
       uid: "04A1B2C3D4E5F6",
-      owner_id: "firebase-uid-1",
-      released_by: "firebase-uid-1",
+      owner_id: "user-1",
+      released_by: "user-1",
     },
   ]);
 });
 
 test("an owner can't release a token nobody has claimed, or someone else's: not_found, and nothing is logged", async () => {
   const { fake, logIn, release } = harness();
-  fake.owners.set("DEADBEEF", "firebase-uid-2");
-  const cookie = await logIn("firebase-uid-1");
+  fake.owners.set("DEADBEEF", "user-2");
+  const cookie = await logIn("user-1");
   const logged = loggedInfo();
   for (const uid of ["04A1B2C3D4E5F6", "DEADBEEF"]) {
     const res = await release(uid, cookie);
@@ -571,47 +562,47 @@ test("an owner can't release a token nobody has claimed, or someone else's: not_
     assert.equal(res.headers.get("Cache-Control"), "no-store", uid);
     assert.deepEqual(await res.json(), { error: "not_found" }, uid);
   }
-  assert.equal(fake.owners.get("DEADBEEF"), "firebase-uid-2");
+  assert.equal(fake.owners.get("DEADBEEF"), "user-2");
   assert.deepEqual(logged(), []);
 });
 
 test("someone who isn't a GeekyKey admin sending owner_id is forbidden, even with their own ID", async () => {
   const { fake, logIn, release } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
-  fake.owners.set("DEADBEEF", "firebase-uid-2");
-  const cookie = await logIn("firebase-uid-1");
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
+  fake.owners.set("DEADBEEF", "user-2");
+  const cookie = await logIn("user-1");
   for (const [uid, ownerId] of [
-    ["DEADBEEF", "firebase-uid-2"],
-    ["04A1B2C3D4E5F6", "firebase-uid-1"],
+    ["DEADBEEF", "user-2"],
+    ["04A1B2C3D4E5F6", "user-1"],
   ] as const) {
     const res = await release(uid, cookie, ownerId);
     assert.equal(res.status, 403, ownerId);
     assert.equal(res.headers.get("Cache-Control"), "no-store", ownerId);
     assert.deepEqual(await res.json(), { error: "forbidden" }, ownerId);
   }
-  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "firebase-uid-1");
-  assert.equal(fake.owners.get("DEADBEEF"), "firebase-uid-2");
+  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "user-1");
+  assert.equal(fake.owners.get("DEADBEEF"), "user-2");
   assert.deepEqual(fake.sent, []);
 });
 
 test("a GeekyKey admin releases someone else's token with the owner the lookup showed, and the log names both", async () => {
   const { fake, logIn, release } = harness();
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-2");
+  fake.owners.set("04A1B2C3D4E5F6", "user-2");
   const cookie = await logIn("admin-1");
   const logged = loggedInfo();
-  const res = await release("04A1B2C3D4E5F6", cookie, "firebase-uid-2");
+  const res = await release("04A1B2C3D4E5F6", cookie, "user-2");
   assert.equal(res.status, 204);
   assert.equal(fake.owners.get("04A1B2C3D4E5F6"), undefined);
   assert.deepEqual(
     fake.sent.map(({ url, body }) => [url, body]),
-    [[`${env.CLAIMS_STAND_IN_URL}/tokens/04A1B2C3D4E5F6/release`, { owner_id: "firebase-uid-2" }]],
+    [[`${env.CLAIMS_STAND_IN_URL}/tokens/04A1B2C3D4E5F6/release`, { owner_id: "user-2" }]],
   );
   assert.deepEqual(logged(), [
     {
       severity: "INFO",
       message: "token_released",
       uid: "04A1B2C3D4E5F6",
-      owner_id: "firebase-uid-2",
+      owner_id: "user-2",
       released_by: "admin-1",
     },
   ]);
@@ -619,15 +610,15 @@ test("a GeekyKey admin releases someone else's token with the owner the lookup s
 
 test("a GeekyKey admin's late release leaves a newer claim alone: not_found", async () => {
   const { fake, logIn, release } = harness();
-  // The page loaded with firebase-uid-2 as owner; since then it was released
-  // and firebase-uid-3 claimed it.
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-3");
+  // The page loaded with user-2 as owner; since then it was released
+  // and user-3 claimed it.
+  fake.owners.set("04A1B2C3D4E5F6", "user-3");
   const cookie = await logIn("admin-1");
   const logged = loggedInfo();
-  const res = await release("04A1B2C3D4E5F6", cookie, "firebase-uid-2");
+  const res = await release("04A1B2C3D4E5F6", cookie, "user-2");
   assert.equal(res.status, 404);
   assert.deepEqual(await res.json(), { error: "not_found" });
-  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "firebase-uid-3");
+  assert.equal(fake.owners.get("04A1B2C3D4E5F6"), "user-3");
   assert.deepEqual(logged(), []);
 });
 
@@ -637,7 +628,7 @@ test("an owner_id that isn't a user ID fails validation, and the stand-in isn't 
   const bad = {
     empty: "",
     "over 128 characters": "u".repeat(129),
-    "given twice": "firebase-uid-2&owner_id=firebase-uid-3",
+    "given twice": "user-2&owner_id=user-3",
   };
   for (const [what, ownerId] of Object.entries(bad)) {
     const res = await release("04A1B2C3D4E5F6", cookie, ownerId);
@@ -656,7 +647,7 @@ test("an owner_id that isn't a user ID fails validation, and the stand-in isn't 
 
 test("a release of a UID that isn't 4 to 10 hex bytes fails validation, and the stand-in isn't asked", async () => {
   const { fake, logIn, release } = harness();
-  const res = await release("04A1B2", await logIn("firebase-uid-1"));
+  const res = await release("04A1B2", await logIn("user-1"));
   assert.equal(res.status, 400);
   const body = (await res.json()) as {
     error: string;
@@ -672,8 +663,8 @@ test("a release of a UID that isn't 4 to 10 hex bytes fails validation, and the 
 
 test("a stand-in that doesn't answer a release in time gets claims_unavailable, logged with the token and its owner", async () => {
   const { fake, logIn, release } = harness({ claimsDeadlineMs: 200 });
-  fake.owners.set("04A1B2C3D4E5F6", "firebase-uid-1");
-  const cookie = await logIn("firebase-uid-1");
+  fake.owners.set("04A1B2C3D4E5F6", "user-1");
+  const cookie = await logIn("user-1");
   const errors = loggedErrors();
   const info = loggedInfo();
   fake.answers.release = late(1000, () => Response.json({ result: "released" }));
@@ -693,7 +684,7 @@ test("a stand-in that doesn't answer a release in time gets claims_unavailable, 
       uid,
       owner_id,
     ]),
-    [["claims_unavailable", "firebase-uid-1", "timeout", "04A1B2C3D4E5F6", "firebase-uid-1"]],
+    [["claims_unavailable", "user-1", "timeout", "04A1B2C3D4E5F6", "user-1"]],
   );
   assert.deepEqual(info(), []);
 });

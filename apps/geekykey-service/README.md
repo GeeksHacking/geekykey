@@ -10,7 +10,7 @@ It does six jobs:
   registered it
 - asks the claims stand-in who owns each token, so an Event Service only ever sees users
 - logs users in to the GeekyKey screens (`apps/geekykey-web`), makes login links into an
-  event's screens, and takes login links from an event's My tokens
+  event's screens, and keeps its own session
 - claims and releases tokens, and lets a GeekyKey admin load token kinds
 - passes one half of a connection to the events that run connections
 - carries station messages from an Event Service down each station's WebSocket
@@ -30,7 +30,7 @@ routes. Each file in `src/` is one area, with its test beside it:
 | `stations-copy.ts`                                                                | The in-memory copy of each Event Service's registered stations                                          |
 | `claims.ts`, `claims-deadline.ts`                                                 | Calls to the claims stand-in, behind one module, `Claims`, so the switch to the Portal changes one file |
 | `event-service.ts`, `service-request.ts`                                          | Calls to an Event Service                                                                               |
-| `auth-routes.ts`, `session.ts`                                                    | Logging in with Firebase, and the `gk_session` cookie                                                   |
+| `auth-routes.ts`, `portal-routes.ts`, `session.ts`                                | Portal sign-in and the `gk_session` cookie                                                              |
 | `me-routes.ts`, `token-routes.ts`, `login-link-routes.ts`, `token-kind-routes.ts` | The screens' endpoints                                                                                  |
 | `rate-limit.ts`                                                                   | The three rate limits in `wrangler.jsonc`                                                               |
 | `config.ts`                                                                       | Every setting, checked at start-up                                                                      |
@@ -69,25 +69,12 @@ the Worker's `waitUntil`, so the station doesn't wait for it.
 
 ## Users and the screens
 
-**Logging in.** The GeekyKey screens send a Firebase ID token to `POST /auth/firebase`. The Worker
-checks it with `packages/firebase-login` and sets `gk_session`. It keeps no users, so the session
-holds only the user ID and the login's name. Each isolate fetches Google's keys once an hour.
+GeekyKey signs Portal users in, then returns them to their local page or to an event's screen
+origin from `EVENT_SERVICES`. An event login link is bound to the event and its browser
+transaction. See [Portal sign-in setup](../../docs/portal-sign-in.md).
 
-**`GET /api/v1/me`** reads the session, asks the claims stand-in for the user's tokens, and lists
-each event in `EVENT_SERVICES` that has a `public_url`. The stand-in has 4 seconds to answer, or the
-Worker answers `503 claims_unavailable`.
-
-**Login links.** An event button calls `POST /api/v1/login-links`. The answer is the event's
-address with a link in its fragment (`#login=`), signed with a key derived from that Event
-Service's key (`packages/login-link`). The Event Service checks it, uses it once, and signs in the
-same user. The link lasts 60 seconds, and neither service logs it. When the token page sends its
-token's UID and the user owns that token, the link also carries the token's kind.
-
-The other way (BAC-157), the Event screens' My tokens opens these screens with a link the Event
-Service made, signed with a second key derived from the same Event Service key. `POST
-/auth/login-link` checks it against each Event Service whose entry in `EVENT_SERVICES` says
-`login_links_to_geekykey`, then asks that Event Service to mark it used, since this Worker keeps no
-database. Only the first use signs anyone in.
+**`GET /api/v1/me`** reads the session, asks the claims stand-in for the user's tokens, and
+lists the events configured for Portal sign-in. The stand-in has four seconds to answer.
 
 **Token kinds.** A GeekyKey admin loads kinds with `POST /api/v1/admin/token-kinds`, up to 500
 tokens at a time, which writes a `token_kinds_loaded` log line. A GeekyKey admin, or an organizer
@@ -135,7 +122,6 @@ changed in the Cloudflare dashboard, so change settings in a pull request.
 | `EVENT_SERVICES`                                                               | The Event Services: each one's ID, name, address, public address for the screens' buttons, and whether it runs connections                                                                          |
 | `GEEKYKEY_ADMINS`                                                              | User IDs who can release others' tokens and load token kinds                                                                                                                                        |
 | `TOKEN_KIND_VIEWERS`                                                           | User IDs who can read the count of each kind. It is the Worker's own list, because it can't read an Event Service's `ORGANIZERS`                                                                    |
-| `FIREBASE_PROJECT_ID`                                                          | `geekykey-b035a`, the same as the Event Service's                                                                                                                                                   |
 | `CLAIMS_STAND_IN_URL`                                                          | The claims stand-in's address, on the Event Service                                                                                                                                                 |
 | `TAP_DEADLINE_MS`, `MAX_TAPS_PER_REQUEST`                                      | 4 seconds for a station's request, and 500 taps in one                                                                                                                                              |
 | `MAX_TOKENS_PER_USER`                                                          | How many tokens one user may claim: 3                                                                                                                                                               |

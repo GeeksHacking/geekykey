@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { EventServiceLink } from "@/api/types";
 import { PlaceMenu } from "@/components/layout/place-menu";
@@ -16,13 +16,10 @@ const events: EventServiceLink[] = [
   { id: "hackomania", name: "Hackomania", url: "https://hackomania.example.com" },
 ];
 
-async function renderMenu(availableEvents = events, pending = false) {
-  const onEvent = vi.fn();
+async function renderMenu(availableEvents = events) {
   const person = userEvent.setup();
   const rootRoute = createRootRoute({
-    component: () => (
-      <PlaceMenu events={availableEvents} onEvent={onEvent} eventLinkPending={pending} />
-    ),
+    component: () => <PlaceMenu events={availableEvents} />,
   });
   const router = createRouter({
     routeTree: rootRoute,
@@ -31,10 +28,10 @@ async function renderMenu(availableEvents = events, pending = false) {
   render(<RouterProvider router={router} />);
   if (availableEvents.length > 0)
     await screen.findByRole("button", {
-      name: pending ? "Opening event" : "Switch place, My tokens",
+      name: "Switch place, My tokens",
     });
   else await screen.findByText("My tokens");
-  return { person, onEvent };
+  return { person };
 }
 
 async function openMenu(person: ReturnType<typeof userEvent.setup>) {
@@ -45,7 +42,7 @@ async function openMenu(person: ReturnType<typeof userEvent.setup>) {
 
 describe("PlaceMenu", () => {
   it("shows every event directly and opens the chosen event", async () => {
-    const { person, onEvent } = await renderMenu();
+    const { person } = await renderMenu();
     await openMenu(person);
     expect(screen.getByRole("menuitem", { name: "My tokens" })).toHaveAttribute(
       "data-current",
@@ -54,21 +51,10 @@ describe("PlaceMenu", () => {
     expect(screen.getByRole("menuitem", { name: "Capstone Showcase" })).not.toHaveAttribute(
       "data-current",
     );
-    await person.click(screen.getByRole("menuitem", { name: "Hackomania" }));
-    expect(onEvent).toHaveBeenCalledExactlyOnceWith("hackomania");
-  });
-
-  it("blocks event presses while a login link is pending", async () => {
-    const { person, onEvent } = await renderMenu(events, true);
-    expect(screen.getByRole("button", { name: "Opening event" })).toHaveAttribute(
-      "aria-busy",
-      "true",
+    expect(screen.getByRole("menuitem", { name: "Hackomania" })).toHaveAttribute(
+      "href",
+      "https://hackomania.example.com/auth/login",
     );
-    await openMenu(person);
-    const item = screen.getByRole("menuitem", { name: "Capstone Showcase" });
-    expect(item).toHaveAttribute("data-disabled");
-    await person.keyboard("{ArrowDown}{Enter}");
-    expect(onEvent).not.toHaveBeenCalled();
   });
 
   it("has no empty menu when there are no events", async () => {
