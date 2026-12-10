@@ -118,12 +118,8 @@ different users if you like.
 - **Dev sign-in.** The local form on each login page. The Event Service accepts only the seeded
   users, `dev-user-1` (Alex Tan) and `dev-organizer-1` (Priya Raman). The GeekyKey Service keeps no
   users, so it accepts any user ID, and `dev-organizer-1` is a GeekyKey admin there.
-- **Google.** Each set of screens has a committed `.env.development` with the three
-  `VITE_FIREBASE_*` values, so "Continue with Google" works on a fresh clone. A variable in your
-  shell or in your own `.env.local` wins over the file.
-- **Login links.** Signed in on the GeekyKey screens, an event button opens the Event screens on
-  5173 as the same user, as it does in production. The link creates the user on the Event Service
-  if they are new.
+- **Portal sign-in.** [Portal sign-in setup](portal-sign-in.md) covers a local issuer and
+  multiple Event Service configurations.
 
 ## 7. Send a tap
 

@@ -48,6 +48,8 @@
   // written down rather than left to a default.
   "observability": {
     "enabled": true,
+    // Both Workers receive the Portal callback. Keep its query out of logs and traces.
+    "redact_query_string": true,
   },
 
   // The rate limits (the API agreement's section 2, "Rate limits"; the
@@ -114,9 +116,8 @@
     // end. `public_url`, which may be left out, is where its screens are, for
     // the buttons on the token page and My tokens. `meetings`, which may be
     // left out for false, says it takes the halves of connections by phone
-    // (the API agreement's 8.8 and 11.10). `login_links_to_geekykey`, which
-    // may be left out for false, says its login links log a user in here
-    // (7.5). Locally, dev.env points the
+    // (8.8). `portal_sign_in` opts an event into the browser flow (7.4).
+    // Locally, dev.env points the
     // showcase at http://localhost:8001, and its screens at 5173.
     "EVENT_SERVICES": [
       {
@@ -126,15 +127,11 @@
         "public_url": "https://event.geekshacking.com",
         // Connections by phone (the API agreement's 8.8 and 11.10).
         "meetings": true,
-        // Its login links log a user in here as the same user (7.5, BAC-157). Such a link can
-        // name any user, so only an Event Service trusted with every user's tokens says so.
-        "login_links_to_geekykey": true,
       },
     ],
     // Who owns each token, until the switch to the Portal's tag APIs.
     "CLAIMS_STAND_IN_URL": "https://event-api.geekshacking.com/claims-stand-in/v1",
     // User IDs who may release someone else's token and load token kinds:
-    // Firebase UIDs. Adam's Google account for now; Ethan's and Zi Tao's join
     // with the lists for the day at checkpoint 8.
     "GEEKYKEY_ADMINS": ["qxcUTVjDfgaK7FL1R3UAJmPW9Up2"],
     // User IDs who may also read how many tokens each kind has, and not load
@@ -152,10 +149,6 @@
     // One deadline for a station request's calls out (the API agreement's
     // 11.5). The station waits 5 seconds.
     "TAP_DEADLINE_MS": 4000,
-    // The Firebase project whose ID tokens POST /auth/firebase accepts, the
-    // same as the Event Service's (ADR 0004). Not a secret: the screens name
-    // it too.
-    "FIREBASE_PROJECT_ID": "geekykey-b035a",
     // No DEV_AUTH_ENABLED, which adds POST /auth/dev-login: unset is off.
     // Locally `pnpm dev` turns it on with `wrangler dev --var`.
   },
@@ -216,7 +209,6 @@
             "name": "Capstone Showcase",
             "url": "https://event-service-staging-468223998400.asia-southeast1.run.app",
             "meetings": true,
-            "login_links_to_geekykey": true,
           },
         ],
         "CLAIMS_STAND_IN_URL": "https://event-service-staging-468223998400.asia-southeast1.run.app/claims-stand-in/v1",
@@ -229,7 +221,6 @@
         "MAX_TOKENS_PER_USER": 3,
         "MAX_TAPS_PER_REQUEST": 500,
         "TAP_DEADLINE_MS": 4000,
-        "FIREBASE_PROJECT_ID": "geekykey-b035a",
       },
     },
   },

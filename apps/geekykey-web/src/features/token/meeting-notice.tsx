@@ -64,19 +64,16 @@ const STATE: Record<MeetingStatus, { icon: Icon; className: string }> = {
 export function MeetingNotice({
   meetings,
   events,
-  uid,
 }: {
   meetings: Meeting[];
   events: EventServiceLink[];
-  /** The token page's token, which its buttons name so the link carries its kind (11.9). */
-  uid: string;
 }) {
   if (meetings.length === 0) return null;
 
   return (
     <div className="flex w-full flex-col gap-3">
       {meetings.map((meeting) => (
-        <MeetingLine key={meeting.event_id} meeting={meeting} events={events} uid={uid} />
+        <MeetingLine key={meeting.event_id} meeting={meeting} events={events} />
       ))}
     </div>
   );
@@ -84,20 +81,10 @@ export function MeetingNotice({
 
 /**
  * Section 13 gives the pair's own event button to `waiting`, `connected`, `already_connected`,
- * `answers_needed` and `no_group`, because that button opens the dashboard through a login link
- * (8.6). There the reveal comes, setup is finished, or, on `no_group`, the participant joins and
- * a latecomer is placed. For `waiting`, `connected` and `already_connected`, a line under the
+ * `answers_needed` and `no_group`, because the event can continue the meeting after sign-in (7.4). For `waiting`, `connected` and `already_connected`, a line under the
  * sentence says what the button opens (FRO-169). Every other answer has nothing to open yet.
  */
-function MeetingLine({
-  meeting,
-  events,
-  uid,
-}: {
-  meeting: Meeting;
-  events: EventServiceLink[];
-  uid: string;
-}) {
+function MeetingLine({ meeting, events }: { meeting: Meeting; events: EventServiceLink[] }) {
   const offersEvent =
     meeting.status === "answers_needed" ||
     meeting.status === "waiting" ||
@@ -117,7 +104,12 @@ function MeetingLine({
           {nextStep ? <p className="text-sm text-muted-foreground">{nextStep}</p> : null}
         </div>
       </div>
-      {offersEvent && event ? <EventButtons events={[event]} uid={uid} /> : null}
+      {offersEvent && event ? (
+        <EventButtons
+          events={[event]}
+          tokenLaunch={meeting.status === "no_group" ? {} : undefined}
+        />
+      ) : null}
     </div>
   );
 }

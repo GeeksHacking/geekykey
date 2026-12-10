@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { describeError } from "@/api/errors";
 import { InlineQueryError } from "@/components/layout/inline-query-error";
@@ -41,8 +41,8 @@ function Loading() {
 /**
  * The top of the participant's dashboard (spec: participant groups): the name prompt while
  * they have no name, then a Join button until they join, then that they're waiting, then their
- * group, with its location, tags and members' names. A page that arrived through a login link joins by itself, so
- * the token is all the participant needs. Someone who joins after Allocate sees their group at
+ * group, with its location, tags and members' names. A token arrival can join after setup.
+ * Someone who joins after Allocate sees their group at
  * once, or, left waiting, to ask an organiser.
  */
 export function GroupCard() {
@@ -60,6 +60,10 @@ export function GroupCard() {
 
 /** The card's join state, below the name prompt. */
 function GroupCardBody() {
+  const { me } = useMe();
+  const { groupJoinFor, takeGroupJoin } = useSession();
+  const shouldJoin =
+    me.user.role === "participant" && me.user.has_name && groupJoinFor === me.user.id;
   const myGroup = useMyGroup();
   const {
     mutate: joinGroups,
@@ -67,16 +71,13 @@ function GroupCardBody() {
     isError: joinFailed,
     error: joinError,
   } = useJoinGroups();
-  const { consumeLoginLinkArrival, loginLinkArrival } = useSession();
   const refetch = () => void myGroup.refetch();
 
-  // Spend the arrival on the first status, and join only when they haven't already. A join that
-  // fails leaves the status alone, so the button below is still there with its error.
+  const status = myGroup.data?.status;
   useEffect(() => {
-    if (!myGroup.data) return;
-    if (!consumeLoginLinkArrival()) return;
-    if (myGroup.data.status === "not_joined") joinGroups();
-  }, [consumeLoginLinkArrival, joinGroups, myGroup.data]);
+    if (!shouldJoin || !status || !takeGroupJoin?.()) return;
+    if (status === "not_joined") joinGroups();
+  }, [shouldJoin, status, takeGroupJoin, joinGroups]);
 
   if (!myGroup.data) {
     return myGroup.isError ? (
@@ -90,12 +91,8 @@ function GroupCardBody() {
     );
   }
 
-  // A token visitor should never read the away-from-event hint while the join is on its way.
-  if (myGroup.data.status === "not_joined" && (loginLinkArrival === true || joinPending)) {
-    return <Loading />;
-  }
-
-  const { status, allocation_started, group } = myGroup.data;
+  if (status === "not_joined" && shouldJoin) return <Loading />;
+  const { allocation_started, group } = myGroup.data;
   // What a failed poll means, kept with the last answer so a card isn't lost to it.
   const pollProblem = !myGroup.isError ? null : showStaleNote(myGroup.error, true) ? (
     <StaleDataNote onRetry={refetch} />

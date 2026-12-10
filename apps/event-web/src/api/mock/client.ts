@@ -18,7 +18,6 @@ import {
 import {
   type AcceptConnectionRequestResponse,
   type Connection,
-  type GeekykeyLoginLinkResponse,
   type PlayReactionResponse,
   type Reaction,
   EXPORT_CSV_COLUMNS,
@@ -140,6 +139,7 @@ const SESSION_KEY = "gk-mock-session";
  */
 const MOCK_LOGIN_LINKS: Record<string, string> = {
   mock: SEEDED_PARTICIPANT_ID,
+  "mock-plain": SEEDED_PARTICIPANT_ID,
   guest: SEEDED_GUEST_ID,
 };
 
@@ -150,7 +150,6 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
   groups_exist: 409,
   validation_failed: 400,
   unauthenticated: 401,
-  // Agreement 0.4 section 7.2, POST /auth/firebase, on both services.
   invalid_token: 401,
   // Agreement 0.5 section 7.4, POST /auth/login-link, on the Event Service.
   invalid_login_link: 401,
@@ -844,14 +843,6 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         takeConnectionRequest(currentUser(), requestId);
       }),
 
-    // BAC-157, agreement 0.14, 8.12. The mock has no Event Service key to sign
-    // with, so it answers `mock`, the one link the GeekyKey screens' mock accepts.
-    createGeekykeyLoginLink: () =>
-      call((): GeekykeyLoginLinkResponse => {
-        currentUser();
-        return { login_link: "mock", expires_at: new Date(Date.now() + 60_000).toISOString() };
-      }),
-
     // BAC-156, agreement 0.14, 8.11.
     playDuelReaction: (id, play) =>
       call(() => {
@@ -1013,20 +1004,12 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         setSession(userId);
       }),
 
-    // The mock has no Firebase to ask, so the sign-in picks the seeded participant. The
-    // screens read GET /api/v1/me afterwards, as they do live.
-    firebaseLogin: () =>
-      call(() => {
-        setSession(SEEDED_PARTICIPANT_ID);
-      }),
-
-    // The mock has no GeekyKey Service to make a real link, so MOCK_LOGIN_LINKS stand in
-    // for them. Any other link has expired, and the session stays as it was, as it does live.
     loginLink: (link) =>
       call(() => {
         const userId = Object.hasOwn(MOCK_LOGIN_LINKS, link) ? MOCK_LOGIN_LINKS[link] : undefined;
         if (userId === undefined) fail("invalid_login_link");
         setSession(userId);
+        return { return_to: "/", join_group_for: link === "mock-plain" ? null : userId };
       }),
 
     logout: () =>

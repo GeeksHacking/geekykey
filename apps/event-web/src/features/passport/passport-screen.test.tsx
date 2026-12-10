@@ -11,8 +11,6 @@ import { ThemeProvider } from "@/lib/theme-provider";
 import { holdNextMe } from "@/test/hold-next-me";
 import { createTestProviders } from "@/test/providers";
 
-vi.mock("@/lib/firebase", () => ({ signOutOfFirebase: vi.fn() }));
-
 /** The passport is only ever shown inside RequireSession, so the test waits for one too. */
 function SignedIn() {
   const session = useSession();

@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@/api/errors";
 import { createMockClient } from "@/api/mock/client";
 import { ApiProvider } from "@/api/provider";
 import { LoginScreen } from "@/features/auth/login-screen";
@@ -15,22 +14,6 @@ vi.mock("@/features/auth/use-go-after-login", () => ({
   useGoAfterLogin: () => goAfterLogin,
 }));
 
-vi.mock("@firebase/app", () => ({ initializeApp: vi.fn(() => ({ name: "app" })) }));
-vi.mock("@firebase/auth", () => ({
-  getAuth: vi.fn(() => ({ name: "auth" })),
-  GoogleAuthProvider: vi.fn(),
-  OAuthProvider: vi.fn(),
-  signInWithPopup: vi.fn(),
-  signOut: vi.fn(),
-}));
-
-// The screen only needs the module's config check. The buttons' own behaviour is in
-// features/auth/firebase-sign-in.test.tsx.
-vi.mock("@/lib/firebase", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/firebase")>()),
-  hasFirebaseConfig: () => true,
-}));
-
 const me = makeMe();
 
 function session(status: SessionState["status"], loginLinkError?: unknown): SessionState {
@@ -39,10 +22,8 @@ function session(status: SessionState["status"], loginLinkError?: unknown): Sess
     me: status === "authenticated" ? me : null,
     error: undefined,
     loginLinkError,
-    consumeLoginLinkArrival: () => false,
     refresh: async () => {},
     signIn: async () => me,
-    signInWithFirebase: async () => me,
     signOut: async () => {},
   };
 }
@@ -87,19 +68,6 @@ describe("LoginScreen", () => {
     expect(screen.getByText("Sign in to open your passport for this event.")).toBeInTheDocument();
   });
 
-  it("offers the Firebase sign-in", () => {
-    renderLogin();
-
-    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
-  });
-
-  it("tells a guest where to go when the sign-in buttons cannot help", () => {
-    renderLogin();
-
-    expect(screen.getByText(/Signed in as a guest\?/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open GeekyKey" })).toBeInTheDocument();
-  });
-
   it("points the local form at the buttons above it", () => {
     renderLogin();
 
@@ -108,14 +76,5 @@ describe("LoginScreen", () => {
         "Use a seeded account. The buttons above are how the showcase signs you in.",
       ),
     ).toBeInTheDocument();
-  });
-
-  it("says the login link has expired when a visitor with no session arrives with one", () => {
-    // Agreement 7.4: with no session to carry on, the person lands here.
-    renderLogin(undefined, new ApiError(401, "invalid_login_link"));
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "That link has expired. Tap your token again to get back in.",
-    );
   });
 });

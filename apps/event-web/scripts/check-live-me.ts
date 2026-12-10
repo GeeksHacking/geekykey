@@ -5,7 +5,7 @@
  *
  *   EVENT_SESSION=<cookie value> pnpm check:me https://event-api.geekshacking.com
  *
- * EVENT_SESSION is the `event_session` cookie, from the browser's developer tools once signed in.
+ * EVENT_SESSION is the `__Host-event_session` cookie on hosted Portal builds, from the browser's developer tools once signed in.
  * It is a login, so keep it out of chat and shell history. This sends one GET and changes nothing.
  * It prints field names and counts, and no values, so its output is safe to paste.
  */
@@ -27,7 +27,10 @@ if (!base || !session) {
 }
 
 const url = new URL("/api/v1/me", base);
-const response = await fetch(url, { headers: { cookie: `event_session=${session}` } });
+const cookieName =
+  process.env.EVENT_SESSION_COOKIE_NAME ??
+  (url.protocol === "https:" ? "__Host-event_session" : "event_session");
+const response = await fetch(url, { headers: { cookie: `${cookieName}=${session}` } });
 if (!response.ok) {
   console.error(`${url} answered ${response.status}. A 401 means the cookie has expired.`);
   process.exit(1);

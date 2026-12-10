@@ -1,18 +1,12 @@
 import type { ApiClient } from "@/api/client";
 import { ApiError, NetworkError, publishAuthError } from "@/api/errors";
-import {
-  createFixtures,
-  SEEDED_PARTICIPANT_ID,
-  type MockData,
-  type MockToken,
-} from "@/api/mock/fixtures";
+import { createFixtures, type MockData, type MockToken } from "@/api/mock/fixtures";
 import { MAX_TOKENS_PER_LOAD, MOCK_LATENCY_MS } from "@/lib/constants";
 import { isValidUid, normalizeUid } from "@/lib/token-uid";
 import type {
   ApiIssue,
   ErrorCode,
   EventServiceLink,
-  LoginLink,
   Meeting,
   MeetingStatus,
   MeResponse,
@@ -25,27 +19,10 @@ import type {
 const SESSION_KEY = "gk-mock-session";
 /** Agreement 8.2: a user holds at most 3 tokens. */
 const MAX_TOKENS = 3;
-/** Agreement 8.6: the link expires 60 seconds after it is made. */
-const LOGIN_LINK_TTL_MS = 60_000;
-/**
- * The Event screens' local address, with the one link their mock accepts. The mock
- * has no GeekyKey Service to sign a link, so it stands in for one, the way the Event
- * screens' mock stands in for the service that checks it.
- */
-const MOCK_LOGIN_LINK_URL = "http://localhost:5173/#login=mock";
-
-/**
- * The one link the mock's POST /auth/login-link accepts, standing in for one from the Event
- * screens: open `http://localhost:5174/#login=mock` to try it (agreement 7.5).
- */
-const MOCK_LOGIN_LINK = "mock";
-
 const HTTP_STATUS: Record<ErrorCode, number> = {
   validation_failed: 400,
   unauthenticated: 401,
-  // Agreement 0.4 section 7.2, POST /auth/firebase, on both services.
   invalid_token: 401,
-  // Agreement 7.5, POST /auth/login-link (BAC-157).
   invalid_login_link: 401,
   forbidden: 403,
   not_found: 404,
@@ -209,22 +186,10 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         setSession(userId.trim());
       }),
 
-    // The mock has no Firebase to ask, so the sign-in picks the seeded participant. The
     // screens read GET /api/v1/me afterwards, as they do live.
-    firebaseLogin: () =>
-      call(() => {
-        setSession(SEEDED_PARTICIPANT_ID);
-      }),
-
     // The mock has no Event Service to make a real link, so `mock` stands in for one, and
     // logs in the seeded participant. Any other link has expired, and the session stays as
     // it was, as it does live.
-    loginLink: (link) =>
-      call(() => {
-        if (link !== MOCK_LOGIN_LINK) fail("invalid_login_link");
-        setSession(SEEDED_PARTICIPANT_ID);
-      }),
-
     logout: () =>
       call(() => {
         setSession(null);
@@ -292,24 +257,6 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
 
         token.owner_id = null;
         token.claimed_at = null;
-      }),
-
-    // Agreement 8.6: a link to one event's screens, for the session's own user. The
-    // event has to be one /me offers, or the service answers not_found. The token page
-    // also names its token, in any separator style; the mock's link carries no kind.
-    createLoginLink: (eventId, uid) =>
-      call((): LoginLink => {
-        currentUserId();
-        // The service reads the body before it looks the event up, so an empty id or a
-        // uid that is not 4 to 10 bytes of hex is refused as a bad request rather than as
-        // an event that is not there.
-        if (eventId.length < 1) fail("validation_failed");
-        if (uid !== undefined && !isValidUid(normalizeUid(uid))) fail("validation_failed");
-        if (!events().some((event) => event.id === eventId)) fail("not_found");
-        return {
-          url: MOCK_LOGIN_LINK_URL,
-          expires_at: iso(now() + LOGIN_LINK_TTL_MS),
-        };
       }),
 
     // Agreement 8.8: one half of a connection. The mock keeps no halves and no clock,

@@ -103,10 +103,10 @@ their bio if they have one (BAC-151). A GeekyKey admin sends no half, sees neith
 release the token there.
 
 **Login link**:
-A short-lived link from the GeekyKey Service's pages that logs a user in to an event's screens as
-the same user, so they don't log in a second time. It is the only way a guest reaches an event. A
-link also goes the other way, from an event's My tokens to the GeekyKey screens, so a guest whose
-sign-in there is gone gets back to their own tokens (ADR 0007).
+Proof that GeekyKey has signed a user in and that the browser may finish signing in to one
+event. The Event Service spends the link once and starts its own session. The browser opens
+the page it asked for at the start of sign-in. At the showcase, login links also let a guest
+get back to My tokens (ADR 0007).
 _Avoid_: hand-over, pass, which reads like passport
 
 **My tokens**:
@@ -391,7 +391,7 @@ A tap that counts in at least one of the event's games, such as toward passport 
 ### Passport
 
 **Passport**:
-All of one participant's stamp slots, one for each station the passport counts. The Event screens show it at `/passport`. The dashboard at `/` is another screen, and it's where a login link lands.
+All of one participant's stamp slots, one for each station the passport counts. The Event screens show it at `/passport`. The dashboard at `/` is another screen, and is the usual landing page for a participant.
 _Avoid_: stamp book
 
 **Stamp slot**:

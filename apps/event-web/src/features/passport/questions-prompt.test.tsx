@@ -11,8 +11,6 @@ import { useSession } from "@/lib/session";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { createTestProviders } from "@/test/providers";
 
-vi.mock("@/lib/firebase", () => ({ signOutOfFirebase: vi.fn() }));
-
 const SENTENCE = "Answer all 5 to get your match when you connect.";
 const HINT_HUNT_NOTICE =
   "Your answers may be used as hints in the hint hunt, a station game, but only if you tap in to play it.";

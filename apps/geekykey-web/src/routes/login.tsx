@@ -5,7 +5,7 @@ import { isSafeReturnTo } from "@/features/auth/paths";
 
 export const Route = createFileRoute("/login")({
   // An unsafe return_to is dropped here rather than at the point of use, so nothing
-  // downstream has to trust it. Agreement 7.2 wants a relative path on this hostname.
+  // downstream has to trust it. Agreement 7.5 wants a relative path on this hostname.
   //
   // The key must be named with an explicit `undefined`. The router *merges* the validated
   // search over the parsed one rather than replacing it, so returning `{}` drops nothing and

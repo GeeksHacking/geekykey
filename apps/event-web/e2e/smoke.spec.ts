@@ -131,7 +131,7 @@ test("an expired login link with no session says so on the login screen", async 
   await page.goto("/#login=expired");
 
   await expect(
-    page.getByText("That link has expired. Tap your token again to get back in."),
+    page.getByText("That sign-in link is no longer valid. Start sign-in again."),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Tap in, collect stamps, earn points." }),
@@ -148,7 +148,7 @@ test("an expired login link with a session says so above that person's dashboard
   await page.goto("/#login=expired");
 
   await expect(
-    page.getByText("That link has expired. Tap your token again to get back in."),
+    page.getByText("That sign-in link is no longer valid. Start sign-in again."),
   ).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Priya Raman" })).toBeVisible();
 });

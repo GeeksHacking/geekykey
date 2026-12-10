@@ -10,12 +10,11 @@ apps/event-web/
   index.html                # theme bootstrap script runs before first paint
   public/brand/             # the branding kit's logos; the secondary one is also the favicon
   vite.config.ts            # react, router and tailwind plugins, proxy /api and /auth to :8001
-  wrangler.jsonc            # the event-web Worker: serves dist/, forwards /api, /auth and Firebase's sign-in pages
+  wrangler.jsonc            # the event-web Worker: serves dist/, forwards /api, /auth
   worker/                   # the Worker's code, its tests and their tsconfigs
     index.ts                # forwards to EVENT_API_URL, unchanged both ways
-    firebase.ts             # forwards Firebase's sign-in pages to FIREBASE_AUTH_URL, without the cookie
-    config.ts               # checks EVENT_API_URL and FIREBASE_AUTH_URL at start-up
-    worker.test.ts          # runs the Worker in wrangler dev against a fake Event Service and a fake Firebase
+    config.ts               # checks EVENT_API_URL at start-up
+    worker.test.ts          # runs the Worker in wrangler dev against a fake Event Service
   vitest.config.ts
   scripts/shot.ts           # pnpm shot: the definition of done's four screenshots of a route
   scripts/avatar-art.ts     # pnpm avatar-art: the avatar's PNGs into avatar/art-data.ts
@@ -49,7 +48,7 @@ apps/event-web/
         fallback.tsx
         summary.tsx
     features/               # one folder per domain; the real UI lives here
-      auth/                 # login screen, Firebase sign-in buttons, dev-login form, expired-link notice, RequireSession, RequireRole, 403 view, shell wiring
+      auth/                 # login screen, GeekyKey sign-in link, dev-login form, expired-link notice, RequireSession, RequireRole, 403 view, shell wiring
       passport/             # dashboard, stamp grid, stamp tile, station glyph, the name prompt and Change name,
                            # the answers game's questions and their summary (questions-prompt.tsx,
                            # question-step.tsx, answers-summary.tsx, answers.ts),
@@ -98,10 +97,8 @@ apps/event-web/
       session.ts            # "am I logged in": useSession(), useMe()
       session-provider.tsx
       login-link.ts         # takes agreement 7.4's #login=<link> out of the address at start-up
-      login-link-arrival.ts # remembers that the session came from a login link (FRO-131)
-      use-sign-out.ts       # every sign-out: to /login, or to the GeekyKey screens after a login link
-      use-open-my-tokens.ts # My tokens: opens the GeekyKey screens with a login link (BAC-157)
-      firebase.ts           # Firebase's web SDK: the config from the build, the sign-in calls, the sign-out
+      return-path.ts        # validates local Event screen paths
+      use-sign-out.ts       # ends the Event session and opens /login
       theme.ts              # system preference, dark fallback, manual override
       theme-provider.tsx
       query-client.ts       # TanStack Query cache and retry policy

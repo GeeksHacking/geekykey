@@ -12,7 +12,7 @@ export interface MeRouteDeps {
   /** Who may read the token kinds' totals, GeekyKey admins included, checked on every request. */
   tokenKindViewers: ReadonlySet<string>;
   /** From config.eventServices. Only those with a public address are listed. */
-  eventServices: readonly Pick<EventServiceEntry, "id" | "name" | "publicUrl">[];
+  eventServices: readonly Pick<EventServiceEntry, "id" | "name" | "publicUrl" | "portalSignIn">[];
   /** Milliseconds the claims stand-in has to answer (section 8's opening). */
   deadlineMs: number;
 }
@@ -33,8 +33,8 @@ export function meRoutes({
   deadlineMs,
 }: MeRouteDeps) {
   // The same for everyone, so worked out once.
-  const events = eventServices.flatMap(({ id, name, publicUrl }) =>
-    publicUrl === null ? [] : [{ id, name, url: publicUrl }],
+  const events = eventServices.flatMap(({ id, name, publicUrl, portalSignIn }) =>
+    publicUrl && portalSignIn ? [{ id, name, url: publicUrl }] : [],
   );
 
   return new Hono<SessionEnv>().get(

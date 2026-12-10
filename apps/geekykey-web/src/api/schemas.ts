@@ -3,7 +3,6 @@ import * as z from "zod/mini";
 import { NetworkError } from "@/api/errors";
 import { MEETING_STATUSES } from "@/api/types";
 import type {
-  LoginLink,
   Meeting,
   MeResponse,
   Token,
@@ -48,12 +47,6 @@ const meResponseSchema: z.ZodMiniType<MeResponse> = z.object({
 const tokenLookupResponseSchema = z.object({ token: tokenLookupSchema });
 
 const claimResponseSchema = z.object({ token: tokenSchema });
-
-/** Agreement 8.6: the answer is the link itself, with no wrapper. */
-const loginLinkResponseSchema: z.ZodMiniType<LoginLink> = z.object({
-  url: z.string(),
-  expires_at: isoTimestamp,
-});
 
 /** One Event Service's answer to a half, in 11.10's words (agreement 8.8). */
 const meetingStatusSchema = z.enum(MEETING_STATUSES);
@@ -103,10 +96,6 @@ export function parseTokenLookupResponse(input: unknown): TokenLookup {
 
 export function parseClaimResponse(input: unknown): Token {
   return parse(claimResponseSchema, input, "token").token;
-}
-
-export function parseLoginLinkResponse(input: unknown): LoginLink {
-  return parse(loginLinkResponseSchema, input, "login link");
 }
 
 export function parseMeetingResponse(input: unknown): Meeting[] {

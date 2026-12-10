@@ -13,13 +13,13 @@ owner, registered stations and hand-off mean what [`CONTEXT.md`](../CONTEXT.md) 
 
 | | |
 |---|---|
-| Version | 0.14 (draft) |
-| Date | 14 November 2026 |
+| Version | 0.15 (draft) |
+| Date | 10 December 2026 |
 | GeekyKey Service owner | Adam |
 | Event Service owner | Adam |
 | Screens owner | Ethan |
 | Station firmware owner | Zi Tao |
-| Scope | Up to the capstone showcase on 17 November 2026. See [Out of scope](#12-out-of-scope-for-the-showcase). |
+| Scope | The showcase contract and Portal sign-in for GeeksHacking-run events. The deployed showcase uses its historical revision until cutover. |
 
 **Status legend used throughout**
 
@@ -143,8 +143,8 @@ only for `validation_failed` and follows Zod's issue format. `needed` is present
 |---|---|---|
 | `validation_failed` | 400 | See `issues` |
 | `unauthenticated` | 401 | No valid session cookie, or token writer key (10.4) |
-| `invalid_token` | 401 | The Firebase ID token sent to log in can't be trusted: not signed by Google, for another Firebase project, or expired. The screens say "Couldn't log you in. Try again." |
-| `invalid_login_link` | 401 | The login link sent to log in (7.4, or 7.5 on the GeekyKey Service) has expired, has been used already, or was changed. The Event screens say "That link has expired. Tap your token again to get back in.", and the GeekyKey screens "That link has expired. Open My tokens from the event again." (section 13) |
+| `invalid_token` | 401 | The Portal callback did not provide a valid login (7.5) |
+| `invalid_login_link` | 401 | The login transaction or its link is missing, invalid, expired or already used (7.4 and 7.5) |
 | `missing_station_key` | 401 | No `Authorization: Bearer` header on a station endpoint |
 | `invalid_station_key` | 401 | Station key on no Event Service's registered stations, which leave out disabled stations |
 | `invalid_event_service_key` | 401 | Event Service key missing or not recognised, on any request under `/geekykey/v1`, and on a station message to the GeekyKey Service (11.12, BAC-182). For the next version, after 0.14, also on station wakes (11.13, BAC-206) |
@@ -163,8 +163,8 @@ only for `validation_failed` and follows Zod's issue format. `needed` is present
 | `upgrade_required` | 426 | A request for a station's socket (6.3) that isn't a WebSocket upgrade (BAC-182) |
 | `rate_limited` | 429 | Sent with `Retry-After: 60` |
 | `internal_error` | 500 | |
-| `event_service_unavailable` | 503 | The station's Event Service didn't answer in time or answered wrongly, or its registered stations couldn't be fetched to check the key. The station keeps its taps and resends them. From 7.5, the Event Service that made a login link didn't mark it used properly in time (11.11), and the GeekyKey screens say what they say for `invalid_login_link` |
-| `login_unavailable` | 503 | Google's keys couldn't be fetched to check a Firebase ID token. The token may be fine; the screens say "Couldn't log you in. Try again." |
+| `event_service_unavailable` | 503 | The station's Event Service didn't answer in time or answered wrongly, or its registered stations couldn't be fetched to check the key. The station keeps its taps and resends them. |
+| `login_unavailable` | 503 | The GeekyKey Service could not obtain usable Portal discovery metadata (7.5) |
 | `claims_unavailable` | 503 | Who owns a token couldn't be found in time: from the claims stand-in until the switch after the showcase, then from the Portal. A station keeps its taps and resends them; the screens say "Couldn't reach GeeksHacking. Try again." |
 | `service_unavailable` | 503 | Sent by the Worker that serves a set of screens, under `/api` and `/auth`, when its service gave no answer at all: it was down, or failed before answering. Any answer the service does give, errors included, passes through unchanged |
 
@@ -186,7 +186,7 @@ once it is passed answers `429` with `{"error": "rate_limited"}` and `Retry-Afte
   key is counted too, and over the limit it gets `429` rather than `401`. A request with no key
   isn't counted, and gets `401 missing_station_key`.
 - The GeekyKey Service's user limits count by user ID every `/api/v1` request that has a session:
-  `/me`, the token lookup, the claim, the release and login links. A request whose path or body
+  `/me`, the token lookup, the claim and the release. A request whose path or body
   fails its check counts too. `/auth/*` isn't counted, since there's no user ID before login. A
   request with no session isn't counted, and gets `401 unauthenticated`.
 - A user over the 20 gets `429` from the lookup, the claim and the meeting only, and their other
@@ -270,42 +270,19 @@ the session cookie by default.
 
 ### Browser sessions
 
-Each service sets its own cookie, and the screens' code is identical whichever route set it:
+GeekyKey signs users in through the Portal (7.5). An Event Service signs a browser in with a
+GeekyKey login link (7.4). Each service issues its own signed, host-only, HttpOnly, SameSite=Lax
+session cookie for up to 12 hours. Hosted Portal sign-in uses `__Host-gk_session` and
+`__Host-event_session`, with Secure and path `/`. This agreement refers to the sessions as
+`gk_session` and `event_session`. Local HTTP uses those unprefixed cookie names.
 
-- `POST /auth/firebase`, with the ID token the screens get from Firebase's web SDK after the
-  user signs in with Google, with GeeksHacking's login, or as a guest. `Implemented` on both
-  services, with guests at checkpoint 5.
-- `POST /auth/login-link`, on the Event Service, with a login link made by the GeekyKey Service
-  (7.4). `Implemented`. And on the GeekyKey Service, with a login link made by an Event Service
-  (7.5), at `Checkpoint 7` (BAC-157).
-- `POST /auth/dev-login`, in local development only. This exists so the screens can be built
-  before the login lands, without any code that has to be removed later.
+`GET /api/v1/me` checks the session on its own service. A 401 means there is no valid session.
+The Event Service owns its users, group membership and organizer permissions. The user's
+Portal login grants no organizer or map permissions by itself.
 
-"Am I logged in?" is answered by calling that service's `GET /api/v1/me`. A 401 means no.
-
-Firebase keeps its sign-in per hostname, so a sign-in on `key.` means nothing on `event.`. A user
-reaches the Event screens from the GeekyKey screens' event buttons, which open a login link and
-log them in there as the same user, without a second login. A guest can only get there that way:
-a guest sign-in on `event.` would be a different guest, so the Event screens don't offer one.
-
-The way back works the same (BAC-157). My tokens on the Event screens asks
-the Event Service for a login link (8.12) and opens it on the GeekyKey screens (7.5). So a guest
-whose sign-in on `key.` is gone, after a sign-out there, in another browser or after clearing site
-data, still sees their own tokens while their Event session lasts.
-
-A sign-out on the Event screens also goes through the GeekyKey screens (FRO-131). Only the
-GeekyKey screens can tell a guest and release a token, so when the session came from a login link,
-the Event screens log the user out (7.3) and open `/sign-out#user=<user ID>` on the GeekyKey
-screens. That page warns a guest and releases their tokens (section 13). It sends anyone else back
-to the Event screens' login and changes nothing: a user who isn't a guest, nobody signed in there,
-or a different user from the one named. A guest with no sign-in left on `key.` can't release
-anything there, so a GeekyKey admin still releases their tokens.
-
-A guest who signs out on the GeekyKey screens is logged out of the Event screens too, so the next
-person on a shared phone doesn't find their passport (FRO-144). The GeekyKey
-screens open `/sign-out#user=<user ID>` on the Event screens, which log out that user (7.3) and open
-the GeekyKey login. They leave a different user's session alone, so a link can't log anyone out. A
-Google or GeeksHacking user's Event session stays when they sign out on the GeekyKey screens.
+My tokens on the Event screens opens GeekyKey at `/`. GeekyKey uses its own session or offers
+Portal sign-in. Signing out ends the session on that service (7.3). A later sign-in may reuse
+the session on the Portal or GeekyKey.
 
 ### Station keys
 
@@ -332,10 +309,8 @@ and only its hash is stored. Firmware sends it on every request to the GeekyKey 
 
 `Implemented`. Each Event Service shares one key with the GeekyKey Service, which sends
 it as `Authorization: Bearer <key>` on every request under `/geekykey/v1`: the registered
-stations, the hand-off, the heartbeat hand-off, the meeting hand-off and marking a login link used
-(11.11). An Event Service sends the same key the other way, with each station message (11.12,
-BAC-182). It is the only request an Event Service makes to the GeekyKey
-Service.
+stations, the hand-off, the heartbeat hand-off and the meeting hand-off. An Event Service sends the same key with
+a station message (11.12) or wake (11.13).
 
 - It is 32 random bytes, written as 64 lower-case hex characters, as `openssl rand -hex 32`
   makes them. Nobody picks one.
@@ -653,8 +628,9 @@ them.
 | GET | `/api/v1/stations/socket` | Station | `Checkpoint 8` | The station's WebSocket, which carries station messages (BAC-182) |
 | POST | `/api/v1/station-messages` | Event Service | `Checkpoint 8` | Send one of its stations a station message (BAC-182) |
 | POST | `/auth/dev-login` | local only | `Implemented` | Set `gk_session` for any user ID |
-| POST | `/auth/firebase` | browser | `Implemented` | Log in with a Firebase ID token, set `gk_session` |
-| POST | `/auth/login-link` | browser | `Checkpoint 7` | Log in with a login link from an Event Service's screens, set `gk_session` |
+| GET | `/auth/login` | browser | `Implemented` | Use the GeekyKey session or start Portal sign-in (7.5) |
+| GET | `/auth/callback` | browser | `Implemented` | Complete Portal sign-in and resume the browser (7.5) |
+| POST | `/auth/event` | signed-in browser | `Implemented` | Open an event from a token page (8.6) |
 | POST | `/auth/logout` | browser | `Implemented` | Clear `gk_session` |
 | GET | `/api/v1/me` | User | `Implemented` | The user, whether they're a GeekyKey admin, their tokens and the events to link to |
 | GET | `/api/v1/tokens/{uid}` | User | `Implemented` | What the token page shows |
@@ -665,7 +641,6 @@ them.
 | POST | `/api/v1/token-writer/tokens` | Token writer | `Checkpoint 8` | Upload token kinds as they are written (10.4) |
 | GET | `/api/v1/admin/token-kinds/tokens` | GeekyKey admin | `Checkpoint 7` | Every UID, kind and current claim |
 | DELETE | `/api/v1/admin/token-kinds/{uid}` | GeekyKey admin | `Checkpoint 7` | Remove an unclaimed UID from the kinds list |
-| POST | `/api/v1/login-links` | User | `Implemented` | A login link to one event's screens |
 | POST | `/api/v1/tokens/{uid}/meet` | User | `Implemented` | The user tapped someone else's token, which sends a connection request or accepts theirs |
 
 **The Event Service**
@@ -677,14 +652,12 @@ them.
 | POST | `/geekykey/v1/taps` | GeekyKey Service | `Implemented` | The hand-off |
 | POST | `/geekykey/v1/heartbeats` | GeekyKey Service | `Implemented` | The heartbeat hand-off |
 | POST | `/geekykey/v1/meetings` | GeekyKey Service | `Implemented` | The meeting hand-off: a tap that sends a connection request or accepts one |
-| POST | `/geekykey/v1/used-login-links` | GeekyKey Service | `Checkpoint 7` | Mark a login link to the GeekyKey screens used, so it works once |
 | POST | `/auth/dev-login` | local only | `Implemented` | Set `event_session` for a seeded user |
-| POST | `/auth/firebase` | browser | `Implemented` | Log in with a Firebase ID token, set `event_session` |
+| GET | `/auth/login` | browser | `Implemented` | Start this event's browser login transaction (7.4) |
 | POST | `/auth/login-link` | browser | `Implemented` | Log in with a login link, set `event_session` |
 | POST | `/auth/logout` | browser | `Implemented` | Clear `event_session` |
 | GET | `/api/v1/me` | Participant, Organizer | `Implemented` | Profile, stamps, points, history |
 | PATCH | `/api/v1/me` | Participant, Organizer | `Implemented` | Set the name the event shows, and the user's answers |
-| POST | `/api/v1/login-links` | Participant, Organizer | `Checkpoint 7` | A login link to the GeekyKey screens, for My tokens |
 | POST | `/api/v1/me/connection-requests/{id}/accept` | Participant, Organizer | `Checkpoint 7` | Accept a connection request |
 | POST | `/api/v1/me/connection-requests/{id}/decline` | Participant, Organizer | `Checkpoint 7` | Decline a connection request |
 | POST | `/api/v1/me/connections/{id}/reaction` | Participant, Organizer | `Checkpoint 7` | Play a connection's reaction test |
@@ -1172,11 +1145,9 @@ that isn't a WebSocket upgrade, and `rate_limited`
 
 ## 7. Auth endpoints
 
-Each service has its own set, on its screens' hostname. The GeekyKey Service's set `gk_session`,
-the Event Service's set `event_session`. Both accept logins from the same Firebase project,
-`geekykey-b035a`, so a user has the same ID in both. The Event Service also accepts login links
-from the GeekyKey Service (7.4), and the GeekyKey Service accepts them from an Event Service
-(7.5). Both carry that same ID.
+The browser uses each service through its own screen origin (section 2). The services set
+their own cookies (section 3). Auth responses use `Cache-Control: no-store`. Login redirects
+use `Referrer-Policy: no-referrer`.
 
 ### 7.1 `POST /auth/dev-login` (`Implemented`)
 
@@ -1198,165 +1169,90 @@ each service's `pnpm dev` reads. Never enabled in production.
 - **The GeekyKey Service** signs in any `user_id`, because it keeps no users. `dev-organizer-1`
   is also on its local GeekyKey admin list, so releasing someone else's token can be developed.
 
-### 7.2 `POST /auth/firebase` (`Implemented`)
+### 7.2 Showcase Firebase sign-in (historical)
 
-Logs the user in with the ID token Firebase gave the screens. The service checks it against
-Google's public keys, then sets its cookie. There's no redirect: the screens stay where they
-are, so the token page stays on `/t/<UID>` after logging in.
-
-**The screens' side,** with Firebase's web SDK and the project's config. None of it is secret:
-the API key only names the project, and Firebase allows sign-in only from `localhost`,
-`key.geekshacking.com` and `event.geekshacking.com`.
-
-```js
-initializeApp({
-  apiKey: "AIzaSyDw6Xhurpkj5pFu-qmxjkySBPZm2K8Xhpc",
-  authDomain:
-    location.hostname === "localhost" ? "geekykey-b035a.firebaseapp.com" : location.host,
-  projectId: "geekykey-b035a",
-  appId: "1:468223998400:web:19878ad2672a1c7116b025",
-});
-```
-
-`authDomain` is where the sign-in popup opens Firebase's pages, and the address Google's
-sign-in names ("to continue to event.geekshacking.com"). In production it's the page's own
-address. Each set of screens' Worker forwards `/__/auth/*` and `/__/firebase/init.json` to
-`https://geekykey-b035a.firebaseapp.com` without the browser's cookie, and sends Firebase's
-answer back unchanged. On `localhost` no Worker forwards them, so `authDomain` stays
-`geekykey-b035a.firebaseapp.com`. Google returns from the popup only to an address the
-project's OAuth client lists: `https://event.geekshacking.com/__/auth/handler` and
-`https://key.geekshacking.com/__/auth/handler`. GeeksHacking's client needs the same two.
-
-1. Sign in with `signInWithPopup`, using `GoogleAuthProvider` for Google, or
-   `new OAuthProvider("oidc.geekshacking")` for GeeksHacking's login. Disable the button while
-   the popup is open: a second popup cancels the first (`auth/cancelled-popup-request`). On the
-   GeekyKey screens only, "Continue as guest" signs in with `signInAnonymously`, which opens no
-   popup and asks nothing.
-2. Get the ID token with `user.getIdToken()`, and send it here.
-3. On `204`, call `GET /api/v1/me` as usual. The service's cookie is the session from now on,
-   so the screens don't need Firebase again until the next login.
-
-**Logging a returning user in again,** on the GeekyKey screens. A session lasts 12 hours, and
-Firebase's saved sign-in in the browser lasts longer. When `GET /api/v1/me` answers 401 and
-Firebase's `onAuthStateChanged` reports a signed-in user, the screens get a fresh ID token and
-send it here, without showing the login. For a guest this matters: the login would offer
-"Continue as guest" again, which makes a new guest who doesn't own their token.
-
-GeeksHacking's login appears only once it's set up in Firebase, which waits on Qing Guan's
-client and, in the end, Mr Pang. If he says no, it's turned off and its button removed.
-
-**Request**, as `application/json`. Any other content type fails validation, so a form on
-another site can't log someone in.
-
-```json
-{ "id_token": "eyJhbGciOiJSUzI1NiIs…" }
-```
-
-**Response `204`** with `Set-Cookie` for that service's cookie.
-
-- The token must be signed by Google for the project `geekykey-b035a`, unexpired, and for a
-  sign-in that has already happened. Its `sub`, the Firebase UID, becomes the user ID.
-- A guest's ID token is like any other, with no `name`. Its `firebase.sign_in_provider` is
-  `anonymous`, and neither service treats it differently.
-- **The Event Service** creates or updates the user's row with the token's `name`, unless the user
-  has set their own name (8.7), which a login never replaces. If the token has none, it keeps the
-  name it already has, or uses `Guest` for a new user.
-- **The GeekyKey Service** keeps no users: its session holds only the user ID and the token's
-  `name`, if it has one, so a login link (8.6) can carry the name.
-
-**Errors:** `validation_failed`; `invalid_token` (401); `login_unavailable` (503) when Google's
-keys couldn't be fetched, so the token may be fine and the screens offer to try again.
+`POST /auth/firebase` belonged to the deployed showcase revision (ADR 0004).
 
 ### 7.3 `POST /auth/logout` (`Implemented`)
 
-**Response `204`**, clears that service's cookie. The screens also call Firebase's `signOut()`,
-so a shared device doesn't stay signed in to Firebase.
+**Response `204`**. Clears that service's session cookie.
 
-### 7.4 `POST /auth/login-link` on the Event Service (`Implemented`)
+### 7.4 Event sign-in (`Implemented`)
 
-Logs the user in with a login link from the GeekyKey Service (8.6), so someone who logged in on
-the GeekyKey screens is logged in here as the same user, without logging in again. It is the only
-way a guest reaches the Event screens. The link's format is in 11.9.
-
-**The screens' side.** The GeekyKey screens open the link's `url`, which ends in
-`#login=<link>`. The fragment never reaches a server or a log. On arrival, the Event screens:
-
-1. read the link from the fragment, and remove the fragment with `history.replaceState`, so a
-   reload or a shared screenshot doesn't carry it;
-2. send it here;
-3. on `204`, call `GET /api/v1/me` as usual.
-
-**Request**, as `application/json`, for the same reason as 7.2:
-
-```json
-{ "login_link": "eyJ2IjoxLCJzdWIiOi…" }
-```
-
-**Response `204`** with `Set-Cookie` for `event_session`.
-
-- The link must be signed with this Event Service's login link key (11.9), unexpired, and not
-  used before. The Event Service keeps each link's `jti` until the link expires, and refuses it a
-  second time.
-- Its `sub` becomes the user ID. The user's row takes its `name` as 7.2 takes a token's `name`:
-  never over a name the user set, and `Guest` for a new user without one.
-- Its `kind`, when it has one, becomes the user's kind as 8.1 says: only if they have none yet.
-- It replaces any `event_session` the browser already has, so the link's user wins. On a phone a
-  family shares, the token tapped last is the one being looked at.
-- A link that fails leaves the existing session as it was.
-
-**Errors:** `validation_failed`; `invalid_login_link` (401).
-
-### 7.5 `POST /auth/login-link` on the GeekyKey Service (`Checkpoint 7`)
-
-Added in 0.14 (BAC-157). Logs the user in with a login link from an Event Service
-(8.12), so someone logged in on the Event screens is logged in on the GeekyKey screens as the same
-user. It's the reverse of 7.4, for a guest whose sign-in on the GeekyKey screens is gone: without
-it, the GeekyKey login offers "Continue as guest", which makes a new guest who owns none of their
-tokens. The link's format is in 11.9.
-
-**The screens' side.** My tokens on the Event screens opens `/#login=<link>` on the GeekyKey
-screens, as 8.12 says. On arrival, the GeekyKey screens:
-
-1. read the link from the fragment, and remove the fragment with `history.replaceState`;
-2. send it here, before anything reads `GET /api/v1/me`, so neither the session the browser had
-   nor Firebase's saved sign-in (7.2) is used over it;
-3. then call `GET /api/v1/me` as usual.
-
-**Request**, as `application/json`, for the same reason as 7.2:
+1. The Event screens' **Sign in with GeekyKey** link opens `GET /auth/login` on their own
+   origin. The GeekyKey event chooser also opens this route on the chosen event. The
+   optional `return_to` must be a local screen path of up to 900 UTF-8 bytes. It may include a
+   query and fragment. The default landing page is `/admin/stations` for an organizer or `/`
+   for a participant. A token arrival (8.6) uses an opaque `launch` instead of `return_to`.
+   An invalid value or a request with both answers `400 validation_failed`.
+2. The Event Service keeps the validated path or launch ID, a random transaction ID and a ten-minute
+   expiry in its signed browser cookie. A new sign-in replaces the pending attempt for that
+   service. It redirects with `303` to GeekyKey's `/auth/login`
+   with `event_id` and `transaction` and forwards `launch` when present. The return path stays
+   with the Event Service.
+3. GeekyKey returns the browser to the registered Event screen origin at `/#login=<link>`.
+   Before fetching `GET /api/v1/me`, the Event screens remove the fragment with
+   `history.replaceState` and post the link as `application/json` to `POST /auth/login-link`.
 
 ```json
-{ "login_link": "eyJ2IjoxLCJzdWIiOi…" }
+{ "login_link": "eyJ2IjoyLCJhdWQiOi…" }
 ```
 
-**Response `204`** with `Set-Cookie` for `gk_session`.
+**Response `200`** with the Event session cookie and a local return path.
 
-- The link must be signed with the login link key for the GeekyKey screens (11.9) of an Event
-  Service whose entry in the GeekyKey Service's settings says `"login_links_to_geekykey": true`,
-  and unexpired. A link that fails these checks asks no Event Service.
-- The GeekyKey Service keeps no database, so it asks the Event Service that made the link to mark
-  it used (11.11), within 4 seconds. Only the link's first use logs anyone in.
-- Its `sub` becomes the user ID, and its `name` the name the session holds, which a login link
-  to an event (8.6) then carries.
-- It replaces any `gk_session` the browser already has, so the link's user wins, as in 7.4.
-- A link that fails leaves the existing session as it was.
-- Nothing logs the link. A failed 11.11 writes the log line `login_link_unavailable`, with the
-  Event Service's ID, the user ID and why, and never the link.
+```json
+{ "return_to": "/passport?stamp=1#latest", "join_group_for": null }
+```
 
-**Errors:** `validation_failed`; `invalid_login_link` (401) for a link that fails the checks or
-was used before; `event_service_unavailable` (503) when the Event Service didn't mark it used
-properly in time, so the link may be fine.
+The Event Service checks the signature, expiry, event ID and browser transaction (11.9).
+It marks the transaction spent and saves the user in one database transaction. The browser
+opens `return_to`. The Event Service takes the login's name for a new user or a name the
+user has never set, and keeps the first known kind (8.1). For a token arrival with group
+intent, `join_group_for` gives the signed-in participant's user ID. It is `null` for
+organizers and arrivals without that intent. The dashboard uses it after setup (8.13).
+
+**Errors:** `validation_failed` (400) or `invalid_login_link` (401), including a missing
+browser transaction, a different event, an expired or changed link, or a spent transaction.
+A failed redemption leaves the current session valid.
+
+### 7.5 GeekyKey Portal sign-in (`Implemented`)
+
+`GET /auth/login` accepts either `event_id` plus `transaction` and optional `launch` (7.4),
+or an optional local
+`return_to` path for GeekyKey itself. An unknown or disabled event answers `404 not_found`.
+An invalid query answers `400 validation_failed`.
+
+With a valid GeekyKey session, the service resumes the requested event or local page with
+`303`. Otherwise it performs discovery at the configured Portal issuer and redirects to
+its authorization endpoint. GeekyKey requests authorization code flow with PKCE S256,
+`openid profile`, state and nonce. GeekyKey stores the pending destination, state, nonce,
+PKCE verifier and ten-minute expiry in its signed browser cookie.
+
+The Portal returns the browser to GeekyKey's registered `GET /auth/callback`. GeekyKey
+checks its browser transaction, exchanges the code using its client secret and PKCE verifier,
+and validates the signed ID token. The canonical lower-case UUID in `sub` becomes the
+GeekyKey `user_id`. An optional `name` supplies the display name in a login link.
+The callback sets the GeekyKey session and redirects with `303`. For an event, the
+destination comes from that event's trusted `EVENT_SERVICES` entry. The browser never
+supplies a callback URL. When `launch` is present, GeekyKey checks its signed browser
+cookie against the launch ID, event ID, expiry and current GeekyKey user before issuing the
+link (8.6).
+
+**Errors:** `invalid_login_link` (401) for a missing, expired or mismatched browser
+transaction, `invalid_token` (401) for an unsuccessful Portal callback or code exchange,
+and `login_unavailable` (503) when the Portal discovery fails. Top-level requests accepting
+HTML get the same statuses with a recovery page. The page offers a way to try again or go
+back to a trusted screen. It does not include the provider's error or callback parameters.
+Other requests receive the JSON error.
 
 ---
 
 ## 8. User endpoints
 
-8.1, 8.7 and 8.10 to 8.12 are on the Event Service, for participants and organizers. 8.2 to 8.6 and 8.8
-are on the GeekyKey Service, for any logged-in user, and are what the token page and My tokens
-call. Each of
-8.2 to 8.5 and 8.8, and 8.6 when it names a token, answers `503 claims_unavailable` when the claims
-stand-in, or after the switch the Portal, doesn't answer properly within 4 seconds. The screens say "Couldn't reach GeeksHacking. Try
-again." Nothing changes, with one exception each in 8.2 and 8.3: the claim or the release may
-already have been made.
+The Event Service serves 8.1, 8.7, 8.10, 8.11, 8.13 and 8.14. The GeekyKey Service serves
+8.2 to 8.6 and 8.8 for any signed-in user. The token endpoints answer `503 claims_unavailable`
+when the claims backend fails its four-second deadline. The screens say "Couldn't reach
+GeeksHacking. Try again." A claim or release may have completed before the response was lost.
 
 ### 8.1 `GET /api/v1/me` on the Event Service (`Implemented`)
 
@@ -1404,8 +1300,8 @@ Organizers keep their current flow. No skip remembered by the browser bypasses t
   login nor the user has given a name. Then participant setup asks "What should we call you?" (8.7).
   A name the user sets counts, even `Guest`.
 - `user.kind` is the user's kind (ADR 0006), the first one the GeekyKey Service gave: in a tap's
-  hand-off (11.2) or in a login link (11.9), from the kind of the user's token. A later one, from
-  another token, doesn't change it. `null` until one comes. Ours are one capital letter, which the
+  hand-off (11.2) or an owned-token login link (11.9). A later one from another token
+  doesn't change it. `null` until one comes. Ours are one capital letter, which the
   token writer wrote into the token's address, and the screens decide what each one shows.
 - `stamps` lists **every** stamp slot (section 4), so the passport can render empty slots. They
   come in the order their settings were added, oldest first. A station that isn't a stamp slot
@@ -1665,16 +1561,16 @@ Everything My tokens needs, and the "Am I logged in?" call for the GeekyKey scre
     { "uid": "04A1B2C3D4E5F6", "claimed_at": "2026-10-10T08:30:00.000Z" }
   ],
   "events": [
-    { "id": "showcase", "name": "Capstone Showcase", "url": "https://event.geekshacking.com" }
+    { "id": "workshop", "name": "Workshop", "url": "https://workshop.geekshacking.com" }
   ]
 }
 ```
 
 - `user` has no display name, because the GeekyKey Service keeps no users.
 - `tokens` lists the user's tokens, oldest claim first.
-- `events` lists each Event Service with a public address, for buttons such as "Open Capstone
-  Showcase" on My tokens and on the token page. Each button asks for a login link (8.6) and opens
-  it. At the showcase there is exactly one.
+- `events` lists each Event Service with a public address, for buttons such as "Open Workshop" on My tokens and on the token page. Only events configured for Portal sign-in are
+  listed. My tokens opens `/auth/login` on the event's public origin (7.4). Token page
+  buttons submit a form to GeekyKey first (8.6).
 
 **Errors:** `unauthenticated`, and `rate_limited` ([Rate limits](#rate-limits)).
 
@@ -1700,7 +1596,7 @@ shows a login prompt and looks nothing up.
 | `owner` | The token page shows |
 |---|---|
 | `nobody` | **Claim** |
-| `you` | Your token, with **Release**, and a button for each event from `/me`, such as "Open Capstone Showcase", which opens a login link (8.6) |
+| `you` | Your token, with **Release**, and a button for each event from `/me`, such as "Open Capstone Showcase", which opens the event with the owned token's kind when known (8.6) |
 | `someone_else` | "This token belongs to someone else". This lookup gives no name or bio, and the meeting's answer (8.8) can give the owner's (BAC-143 and BAC-151). A GeekyKey admin also sees **Release** |
 
 - `{uid}` is a [Token UID](#token-uid) in any separator style, and `uid` in the answer is the
@@ -1712,46 +1608,26 @@ shows a login prompt and looks nothing up.
 **Errors:** `unauthenticated`, `validation_failed` for a `{uid}` that isn't 4 to 10 hex bytes,
 `claims_unavailable`, and `rate_limited` ([Rate limits](#rate-limits)).
 
-### 8.6 `POST /api/v1/login-links` on the GeekyKey Service (`Implemented`)
+### 8.6 `POST /auth/event` on the GeekyKey Service (`Implemented`)
 
-A login link to one event's screens, for the current user. The event buttons on the token page
-and My tokens call it, then open the `url` it answers. Every user gets one, guests and Google
-users alike.
+The token page submits an HTML form with `event_id` and, for an owned token, `uid`.
+The meeting's `no_group` button submits only `event_id`. Auth requires a GeekyKey
+Portal session and a request from the configured GeekyKey screen origin.
 
-**Auth:** `gk_session`, any user.
+GeekyKey checks ownership and kind through the claims backend. An owned-token arrival
+carries group intent and the kind when known. If ownership changed, the user can still open
+the event without a kind or group intent. The `no_group` button carries group intent without
+a kind. The UID stays in GeekyKey's form body and its claims lookup.
 
-**Request**
+GeekyKey saves the context in a signed host-only cookie for 60 seconds and answers `303`
+to the registered Event screen's `/auth/login?launch=<id>` (7.4). Only the opaque ID travels
+in the URL. The Event Service starts the same browser-bound login as for any other arrival.
 
-```json
-{ "event_id": "showcase", "uid": "04A1B2C3D4E5F6" }
-```
+**Errors:** `validation_failed` (400), `unauthenticated` (401), `forbidden` (403) for a
+different origin, `not_found` (404) for an unknown or disabled event, and
+`claims_unavailable` (503). Requests accepting HTML get a recovery page.
 
-`event_id` is an `id` from `events` in `/me` (8.4). `uid` is optional: the token page sends its
-token's UID, in any separator style ([Token UID](#token-uid)), and My tokens sends none.
-
-**Response `201`**
-
-```json
-{ "url": "https://event.geekshacking.com/#login=eyJ2IjoxLCJzdWIiOi…", "expires_at": "2026-11-18T13:01:00.000Z" }
-```
-
-- The link names only the session's own user ID, and the name the session holds, if any. A
-  request can't choose either.
-- With a `uid`, the link also carries that token's kind (11.9), but only while the session's user
-  owns the token, so nobody takes on a kind by naming someone else's token. A token with no kind,
-  someone else's, nobody's, or no `uid` at all gives a link with no kind. Only a request with a
-  `uid` asks the claims stand-in, so only it can get `claims_unavailable`.
-- The account menu's Event screens action sends no `uid`, as My tokens does, so its link carries
-  no kind (FRO-151). The user's kind in the event (8.1) is the first one either service gave, so
-  for someone with several tokens the first tap or token page sets it.
-- It expires 60 seconds after it's made, and works once (7.4). The screens open it straight away
-  and don't keep it.
-- The screens open `url` as it is. They never build it, so the event's address and the
-  fragment's name belong to the GeekyKey Service.
-- It counts toward the user's 60 requests a minute ([Rate limits](#rate-limits)).
-
-**Errors:** `unauthenticated`, `validation_failed`, `not_found` for an `event_id` that isn't in
-`events`, `rate_limited`, and `claims_unavailable` (503) for a request with a `uid`.
+---
 
 ### 8.7 `PATCH /api/v1/me` on the Event Service (`Implemented`)
 
@@ -1976,36 +1852,11 @@ connection that isn't the user's or has no reaction test, `already_played` (409)
 played, even after `play_by`, `too_late` (409) once `play_by` has passed without their play, and
 `rate_limited` ([Rate limits](#rate-limits)).
 
-### 8.12 `POST /api/v1/login-links` on the Event Service (`Checkpoint 7`)
+### 8.12 Removed
 
-Added in 0.14 (BAC-157). A login link to the GeekyKey screens, for the current user,
-the reverse of 8.6. My tokens on the Event screens calls it, then opens the GeekyKey screens at
-`/#login=<login_link>` (7.5). Every user gets one, guests and Google users alike.
+My tokens is a link to the GeekyKey screens (section 3).
 
-**Auth:** `event_session`, any participant or organizer.
-
-**Request:** no body.
-
-**Response `201`**
-
-```json
-{ "login_link": "eyJ2IjoxLCJzdWIiOi…", "expires_at": "2026-11-18T13:01:00.000Z" }
-```
-
-- The link names only the session's own user ID, never anything from the request. Its `name` is
-  the name the user's login gave them, while they still have it. It's `null` once they set their
-  own name (8.7), and for a user with the default name `Guest`. Its `kind` is always `null`.
-- It expires 60 seconds after it's made, and works once (7.5 and 11.11). The screens open it
-  straight away and don't keep it.
-- The answer is the link, not an address, because the Event Service doesn't know where the
-  GeekyKey screens are. The Event screens put it in the fragment of their own address for them,
-  `https://key.geekshacking.com/`, which never reaches a server or a log.
-- When the call fails, My tokens opens the GeekyKey screens at `/` without a link, where the
-  user's session there, Firebase's saved sign-in or the login takes over, as before. So does My
-  tokens opened in a new tab or window, which keeps the plain address.
-- Nothing logs the link.
-
-**Errors:** `unauthenticated`, and `rate_limited` ([Rate limits](#rate-limits)).
+---
 
 ### 8.13 `GET` and `POST /api/v1/me/group` on the Event Service (`Checkpoint 7`)
 
@@ -2047,9 +1898,9 @@ gets `403 forbidden`, since an organizer account is never in a group.
   join after allocation has started places the participant at once and answers `placed`, or
   `waiting` when there are no groups. Their `how` is then `latecomer`, and their `placed_at`
   equals their `joined_at` (9.14).
-- The dashboard sends the join once when the user arrives through a login link, and otherwise
-  shows a Join button while `status` is `not_joined`, so someone looking from home isn't counted
-  as present (section 13).
+- After participant setup (8.1), the dashboard joins once for an arrival whose
+  `join_group_for` matches the signed-in participant and whose status is `not_joined`.
+  Other arrivals use **Join**. A failed automatic join leaves the button and the error.
 
 **Errors:** `unauthenticated`, `forbidden` for an organizer's `POST`, and `rate_limited`
 ([Rate limits](#rate-limits)).
@@ -3029,28 +2880,19 @@ an upload whose reply is lost may still have happened.
 
 ## 11. Building an Event Service
 
-For anyone building an Event Service, ours or another team's. The GeekyKey Service checks each
-station's key against the stations the Event Services have registered, and hands the station's
-taps to the Event Service that registered it, as users. The Event Service decides what they count
-for. An Event Service logs its users in itself
-([ADR 0002](../docs/adr/0002-each-service-logs-in-through-the-portal.md)): at the showcase through
-our Firebase project, as section 7.2 does, so its user IDs match ours
-([ADR 0004](../docs/adr/0004-the-showcase-logs-in-through-firebase.md)); after it, through the
-Portal.
+An Event Service runs one event. GeekyKey authenticates stations, looks up token owners and
+hands taps to the Event Service that registered the station. The Event Service decides what
+the taps count for.
 
-Every Event Service serves three requests, all called by the GeekyKey Service with the Event
-Service key: its registered stations (11.1), the hand-off (11.2) and the heartbeat hand-off
-(11.3). An Event Service with a public address also accepts login links (11.9), since the event
-buttons on My tokens and the token page open one. One whose entry says
-`"login_links_to_geekykey": true` can also make login links to the GeekyKey screens (7.5), and
-marks them used when asked (11.11). One that plays connections can also take
-meetings (11.10), if its entry in the GeekyKey Service's settings says so. It also creates its own stations and issues their keys, in whatever way suits it; ours
-does it on the station board (9.7 to 9.9). Any Event Service can send its stations station
-messages (11.12), and no game needs them.
+Every Event Service serves registered stations (11.1), tap hand-off (11.2) and heartbeat
+hand-off (11.3). It can also serve meetings (11.10) and send station messages (11.12).
+It creates its own stations and issues their keys.
 
-Adding an Event Service is a reviewed pull request to the GeekyKey Service's settings: its ID,
-its name, its `https://` address, and optionally a public address and name for the buttons on My
-tokens and the token page. Its key is set as a secret on both sides.
+GeeksHacking-run events use GeekyKey Portal sign-in (7.4 and 7.5). Each such event has a
+distinct public screen hostname and opts in with `"portal_sign_in": true` in its trusted
+GeekyKey registry entry. The entry also gives the event ID, display name, backend address
+and public screen origin. Its own Event Service key is set as a secret on both services.
+See [Portal sign-in setup](../docs/portal-sign-in.md).
 
 ### 11.1 Registered stations: `GET /geekykey/v1/stations` (`Implemented`)
 
@@ -3116,7 +2958,7 @@ it that passed the GeekyKey Service's own checks.
 | `station_id` | string | One of this Event Service's registered stations. Ours answers `validation_failed` for any other |
 | `taps` | array | 1 to 500 items |
 | `taps[].client_tap_id` | string | 1 to 128 chars. Unique per station forever |
-| `taps[].user_id` | string | 1 to 128 chars, as a Firebase user ID is. The token owner's user ID |
+| `taps[].user_id` | string | The token owner's user ID, 1 to 128 characters |
 | `taps[].tapped_at` | string or `null` | The station's time for the tap, in UTC with milliseconds. `null` when the station sent none, or it was more than 5 minutes ahead or 7 days behind |
 | `taps[].kind` | string or `null`, optional | The tapped token's kind, 1 to 32 characters, from GeekyKey's list of token kinds (ADR 0006). `null` for a token with none. Ours sends it on every tap, and a GeekyKey Service from before kinds leaves it out |
 
@@ -3232,8 +3074,10 @@ hand-off's two are there, and so is the heartbeat hand-off's request. Its answer
 
 ### 11.8 What the hand-off leaves out
 
-- The token's UID. An Event Service sees only users, and the token's kind (11.2), never which token
+- The token's UID. An Event Service sees only users and the token's kind (11.2, 11.9), never which token
   it came from.
+- Portal credentials, OAuth tokens and authorization codes. The GeekyKey Service handles the
+  browser's Portal login. The Event Service uses the same Portal UUID for sign-in and taps.
 - Who owns which token. The GeekyKey Service finds owners itself: from a claims stand-in on our
   own server until the switch after the showcase, then from the Portal. An Event Service never
   builds or calls either.
@@ -3246,44 +3090,37 @@ hand-off's two are there, and so is the heartbeat hand-off's request. Its answer
 
 ### 11.9 The login link
 
-What the GeekyKey Service sends an Event Service's screens so they can log a user in (7.4) as the
-same user. An Event Service that builds its own screens checks it like this.
+GeekyKey signs a link for one registered Event Service and one browser transaction.
+Both services derive its key with HKDF-SHA256 from the decoded 32-byte Event Service key.
+Use an empty salt, UTF-8 info `geekykey login link v2` and 32 bytes of output.
 
-**The key.** Each Event Service's login link key is derived from its Event Service key, so neither
-side holds a second secret: HKDF with SHA-256, the Event Service key's 32 bytes (decoded from its
-hex) as the input key, an empty salt, the info `geekykey login link` in UTF-8, and 32 bytes out.
-A link made for one Event Service can't log anyone in to another. Replacing the Event Service key
-cancels every link not yet used.
-
-**The link** is two base64url parts, without padding, joined by a `.`: the payload's JSON in
-UTF-8, then the HMAC-SHA256 of that first part's characters with the login link key.
+The link is two unpadded base64url parts joined by a dot. The first encodes the UTF-8 JSON
+payload. The second encodes the HMAC-SHA256 of the first part's characters.
 
 ```json
-{ "v": 1, "sub": "Xb3…", "name": "Alex", "exp": 1795006860, "jti": "9f2c4e…", "kind": "E" }
+{ "v": 2, "aud": "workshop", "sub": "cb0d66f9-e88a-4726-92cd-d3f037e3627d", "name": "Ada Lim", "exp": 1796860860, "jti": "e2e9cdcc5d5c4b82b12e8e051df1b54b" }
 ```
 
 | Field | Meaning |
 |---|---|
-| `v` | Always `1`. Any other value is refused |
-| `sub` | The user ID, 1 to 128 characters, as in the hand-off (11.2) |
-| `name` | The name from the user's login, at most 100 characters, cut there if longer. `null` when the login had none, as a guest's has none |
-| `exp` | When it expires, in seconds since 1970 (UTC), 60 seconds after it was made |
-| `jti` | 16 random bytes as 32 lower-case hex characters, so each link can be used once |
-| `kind` | The kind of the token whose page made the link, with 11.2's rules, while the user owns that token (8.6). `null` otherwise. Optional: a link from a GeekyKey Service before kinds leaves it out, which means `null` |
+| `v` | Wire version `2` |
+| `aud` | The intended Event Service ID |
+| `sub` | The Portal user ID from 7.5, also the station hand-off's `user_id` |
+| `name` | The optional Portal profile name, up to 100 Unicode code points, or `null` |
+| `exp` | Expiry in Unix seconds, 60 seconds after issue |
+| `jti` | The Event Service's transaction ID from 7.4, 16 random bytes written as 32 lower-case hex characters |
+| `launch` | Optional opaque launch ID from 8.6, in the same format as `jti` |
+| `kind` | Optional kind from GeekyKey's owned-token lookup, 1 to 32 characters. Requires `launch` |
+| `join_group` | Optional `true` for a token arrival with group intent. Requires `launch` |
 
-The Event Service compares the HMAC in constant time, then checks `v`, `exp` and `jti`, and
-answers `invalid_login_link` (401) if any check fails. It never logs a link.
+The Event Service compares the HMAC in constant time and checks the payload and expiry.
+It checks `aud` against its own ID and `jti` against its signed, unexpired browser
+transaction. If either has a launch ID, they must match. The transaction can be spent
+once, even if GeekyKey issued multiple links for it. The Event Service keeps the spent ID
+until after its transaction and link expire. Portal credentials, tokens, NFC UIDs and
+event permissions stay outside the link. Services do not log it.
 
-**The other way** (BAC-157). A login link to the GeekyKey screens (7.5 and
-8.12) has the same format, and the Event Service makes it. Its key is derived the same way, with
-the info `geekykey login link to geekykey` in place of `geekykey login link`, so a link made for
-one service's screens never logs anyone in on the other's. Its `kind` is always `null`. The
-GeekyKey Service compares the HMAC with each trusted Event Service's key in turn, then checks `v`
-and `exp`, and has the Event Service that made it check `jti` (11.11).
-
-Such a link can name any user, so the GeekyKey Service accepts one only from an Event Service whose
-entry in its settings says `"login_links_to_geekykey": true`. An entry that leaves it out is
-`false`. At the showcase, ours is the only one, and says `true`.
+---
 
 ### 11.10 The meeting hand-off: `POST /geekykey/v1/meetings` (`Implemented`)
 
@@ -3370,35 +3207,11 @@ never seen them. The GeekyKey Service passes it on and stores no looks.
 
 **Errors:** `invalid_event_service_key`, `validation_failed`.
 
-### 11.11 Marking a login link used: `POST /geekykey/v1/used-login-links` (`Checkpoint 7`)
+### 11.11 Removed
 
-Added in 0.14 (BAC-157). The GeekyKey Service calls this when a login link to its
-screens (7.5), made by this Event Service, checks out there. The GeekyKey Service keeps no
-database, so the Event Service keeps each link's `jti` until it expires, and a link works once.
+The Event Service consumes its own browser transactions (7.4).
 
-**Request**, with the Event Service key:
-
-```json
-{ "jti": "9f2c4e00000000000000000000000000", "expires_at": "2026-11-18T13:01:00.000Z" }
-```
-
-**Response `200`**
-
-```json
-{ "first_use": true }
-```
-
-- `first_use` is `true` the first time a `jti` is marked, and `false` every time after. Of two
-  requests for the same `jti` at once, one gets `true`.
-- `expires_at` is the link's `exp`, so the Event Service can forget the `jti` once the link can no
-  longer be used.
-- Our Event Service keeps these in the same table as the `jti`s of links to its own screens (7.4).
-  Each `jti` is 16 random bytes, so the two never meet.
-- An Event Service from before BAC-157 answers `404 not_found`, and the GeekyKey Service answers
-  the screens `event_service_unavailable`. Deploy the GeekyKey Service before the Event Service
-  starts making these links, or My tokens opens links nothing can check.
-
-**Errors:** `validation_failed`; `invalid_event_service_key` (401).
+---
 
 ### 11.12 Sending a station message: `POST /api/v1/station-messages` on the GeekyKey Service (`Checkpoint 8`)
 
@@ -3532,10 +3345,10 @@ Not exposed by the API before the showcase. Listed so nobody builds UI against t
   instead (9.11), and it keeps its settings but stops being a stamp slot.
 - Editing or deleting taps.
 - User profile editing, apart from the name the event shows, the bio and the contact line (8.7).
-  A guest can't be turned into a Google account.
-- Logging in through the Portal (`GET /auth/login` and `GET /auth/callback`). It replaces
-  `POST /auth/firebase` after the showcase
-  ([ADR 0004](../docs/adr/0004-the-showcase-logs-in-through-firebase.md)).
+  The historical showcase revision cannot convert a guest into a Google account.
+
+The showcase used Firebase sign-in. Sections 7.4 and 7.5 specify Portal sign-in for
+GeeksHacking-run events.
 
 ---
 
@@ -3545,11 +3358,9 @@ Not exposed by the API before the showcase. Listed so nobody builds UI against t
 
 | Screen | Calls |
 |---|---|
-| Login | Firebase's web SDK, with Google, GeeksHacking's login or as a guest, then `POST /auth/firebase`, in production; `POST /auth/dev-login` in development |
-| Token page, `/t/<UID>` | `GET /api/v1/me`, `GET /api/v1/tokens/{uid}`, then `POST /api/v1/tokens/{uid}/claim` or `DELETE /api/v1/tokens/{uid}`, which a GeekyKey admin also uses to release someone else's token; `POST /api/v1/login-links` with the token's `uid` for the event buttons; `POST /api/v1/tokens/{uid}/meet` once the lookup answers `someone_else` |
-| My tokens, the home page | `GET /api/v1/me`, `DELETE /api/v1/tokens/{uid}`, and `POST /api/v1/tokens/{uid}/claim` for the claim-by-code form; `POST /api/v1/login-links` for the event buttons |
-| Arriving from the Event screens' My tokens, `/#login=<link>` | `POST /auth/login-link`, then `GET /api/v1/me` (7.5, BAC-157) |
-| Signing out from the Event screens, `/sign-out#user=<user ID>` | `GET /api/v1/me`, then for a guest `DELETE /api/v1/tokens/{uid}` for each token and `POST /auth/logout`, or `POST /api/v1/login-links` if they stay (section 3, "Browser sessions") |
+| Login | `GET /auth/login` via its own service. Local development also has `POST /auth/dev-login` |
+| Token page, `/t/<UID>` | `GET /api/v1/me`, `GET /api/v1/tokens/{uid}`, then `POST /api/v1/tokens/{uid}/claim` or `DELETE /api/v1/tokens/{uid}`, which a GeekyKey admin also uses to release someone else's token; `POST /api/v1/tokens/{uid}/meet` once the lookup answers `someone_else`; `POST /auth/event` for owned-token and `no_group` buttons (8.6) |
+| My tokens, the home page | `GET /api/v1/me`, `DELETE /api/v1/tokens/{uid}`, and `POST /api/v1/tokens/{uid}/claim` for the claim-by-code form |
 
 The GeekyKey admin screen is Token kinds at `/admin/token-kinds`, described in section 10.
 Organisers can open it for totals only.
@@ -3558,11 +3369,9 @@ Organisers can open it for totals only.
 
 | Screen | Calls |
 |---|---|
-| Login | Firebase's web SDK, with Google or GeeksHacking's login, then `POST /auth/firebase`, in production; `POST /auth/dev-login` in development. No guest sign-in |
-| Arriving from a login link, `/#login=<link>` | `POST /auth/login-link`, then `GET /api/v1/me` |
-| My tokens, in the place menu | `POST /api/v1/login-links`, then opens the GeekyKey screens at `/#login=<link>`, or at `/` when that fails (8.12, BAC-157) |
-| Signing out after arriving from a login link | `POST /auth/logout`, then opens `/sign-out#user=<user ID>` on the GeekyKey screens (section 3, "Browser sessions") |
-| A guest who signed out on the GeekyKey screens, `/sign-out#user=<user ID>` | `GET /api/v1/me`, then `POST /auth/logout` when it names that user, then opens the GeekyKey login (section 3, "Browser sessions") |
+| Login | `GET /auth/login` via its own service. Local development also has `POST /auth/dev-login` |
+| Arriving from a login link, `/#login=<link>` | `POST /auth/login-link`, open its `return_to`, then `GET /api/v1/me` |
+| My tokens, in the place menu | Opens the GeekyKey screens at `/` |
 | Participant dashboard | `GET /api/v1/me`, with `connection_requests`, `round` and `phrase`; `POST /api/v1/me/connection-requests/{id}/accept` and `/decline`; `PATCH /api/v1/me` for the bio and the contact line; `GET /api/v1/me/group`, polled, and `POST /api/v1/me/group` for the group card; `POST /api/v1/me/duels/{id}/reaction` |
 | Passport / stamp book | `GET /api/v1/me` (the `stamps` array, and `connections` for the reveal); `PATCH /api/v1/me` for the name and the answers |
 | Organizer scan log | `GET /api/v1/admin/taps`, polled |
@@ -3582,38 +3391,10 @@ Organisers can open it for totals only.
   sentence still stays, so the user learns they lost the claim.
 - On `claims_unavailable`, the token page, the claim form and My tokens say "Couldn't reach
   GeeksHacking. Try again."
-- On `invalid_token` or `login_unavailable`, both logins say "Couldn't log you in. Try again."
-- The Event screens' login tells a guest who arrived without a login link where to go: "Signed in
-  as a guest? Open GeekyKey and tap your event button." sits under the sign-in buttons, and
-  **Open GeekyKey** links to `https://key.geekshacking.com/`, where the guest's sign-in and the
-  event button are. The GeekyKey screens' login doesn't show the line (FRO-90).
-- The GeekyKey screens' login offers **"Continue as guest"**, with the line "No account needed.
-  Keep using this phone and browser." under it. The Event screens' login doesn't offer it.
-- When a guest signs out, on the GeekyKey screens or through `/sign-out`, they're warned first,
-  because a new guest is a new user ID (7.2) and only a GeekyKey admin could release their tokens
-  afterwards: **"Sign out of this guest login?"**, with "You can't log back in as this guest, and
-  your tokens will be released so anyone can claim them. Your connections and points stay as they
-  are." under it, or "You can't log back in as this guest. Your connections and points stay as they
-  are." when they hold no tokens, and **Stay signed in** and **Sign out** (FRO-131).
-- **Sign out** there reads a fresh `/me` (8.4) and releases each token (8.3), counting `not_found`
-  as released, then signs out. If a release fails, the guest stays signed in, and the warning says
-  "Couldn't release your tokens, so you're still signed in." above that error's own sentence. Some
-  tokens may have gone by then, and pressing **Sign out** again releases the rest. If the fresh
-  `/me` names a different user from the one warned, it releases nothing.
-- **Stay signed in** closes the warning on the GeekyKey screens. On `/sign-out`, where the Event
-  screens have already logged the user out, it opens a login link (8.6) back to the event, or My
-  tokens if that fails.
-- The screens know a guest from Firebase's `currentUser.isAnonymous`, when its `uid` is the session's
-  user ID. When Firebase can't say, they
-  release nothing and say "Couldn't check your login. Try again.", so a Google user can't lose a
-  token that way. A Google or GeeksHacking user signs out without being asked and keeps their tokens.
-- When the Event screens' `/sign-out` can't log the user out, it says **"Couldn't log you out of the
-  event"** above that error's own sentence, with **Try again** and **Back to GeekyKey** (FRO-144).
-- On `invalid_login_link`, the Event screens say "That link has expired. Tap your token again to
-  get back in."
-- When `POST /auth/login-link` fails on the GeekyKey screens, whatever the error, they say "That
-  link has expired. Open My tokens from the event again." above whatever the session they had
-  shows: the login, or My tokens (BAC-157).
+- The GeekyKey login offers **Sign in with GeeksHacking Portal**. The Event login offers
+  **Sign in with GeekyKey**. A failed Portal sign-in says "Couldn't log you in. Try again."
+  and offers recovery links.
+- A failed Event login link says "That sign-in link is no longer valid. Start sign-in again."
 - Participants finish setup before the dashboard, passport, activity or group card can render
   (BAC-144). Setup is headed **"Your name and answers"**, or **"Your name"** without questions. When `has_name` is `false`, setup asks **"What should
   we call you?"**, with **Save** and no Skip. On `validation_failed` it says **"Use 1 to 30
@@ -3700,8 +3481,9 @@ Organisers can open it for totals only.
   **"You both need to be in a group to connect. Open the event to join a group, then tap again."**
   (FRO-146); and for `unavailable`, **"Couldn't connect. Tap their token again."** With `waiting`,
   `connected`, `already_connected` or `answers_needed`, it offers the event's button, which opens
-  the dashboard through a login link (8.6), where the reveal comes or setup is finished. `no_group`
-  offers it too, because opening the event joins the participant, and a latecomer is placed at once.
+  the dashboard through event sign-in (7.4), where the reveal comes or setup is finished. `no_group`
+  offers it too. Once the participant finishes setup, the dashboard joins the group queue (8.13).
+  A latecomer is placed at once when there is a group.
   Under `waiting`, `connected` and `already_connected`, it says what that button opens:
   **"Open the event to see your connection once they accept."**, **"Open the event to play your
   challenge."**, and **"Open the event to see your connection."** (FRO-169).
@@ -4075,3 +3857,4 @@ Closed on 2026-10-10:
 | 2026-11-16 | For the next version, after 0.14: the hint hunt, a station game (BAC-203). A tap at a hint hunt station opens a round for 30 seconds of tapping in, and a round needs 3 players from 2 groups. The Event Service picks the target at random from the players whose answers are fixed, and the station shows one of the target's answers as a hint at the start and every 10 seconds, up to four, sent as station messages. Any player who matches every hint shown wins with a tap, a miss costs one of 3 tries, and nobody winning within 10 seconds of the last hint loses the round. No answer names the target. New: the game `hint_hunt` in section 4 and 9.2's `games`, its idle lines in 6.2, its lines and station messages in 6.1, `GET /api/v1/map/hint-hunt` (9.22) with its own limit of 90 a minute, and its row in section 5. |
 | 2026-11-16 | For the next version, after 0.14: the hint hunt's gaps from the real-station check (BAC-208, HAR-55). The target can be any player who tapped in and has answered a question, whether or not a connection has fixed their answers, and a guess is judged against the player's answers when the tap arrives, so a round whose players haven't connected still plays (section 4 and 6.1). A guess counts from the second hint, or from the only one, and an earlier tap by a player costs no try and shows the hint screen. A win and a third miss each give a 2-second countdown that ends on the result's lines, so a miss's countdown no longer comes back after them. 9.22's `no_target` and section 13's map wording change to match. |
 | 2026-11-16 | For the next version, after 0.14: durable wakes for hint hunt steps (BAC-206). New: `POST /api/v1/station-wakes` on the GeekyKey Service (11.13), with `{ station_id, at }` and `202 { scheduled: true }`, and `POST /geekykey/v1/wake` on the Event Service (11.14), with `{ station_id }` and `204`. Both reuse the Event Service key. Section 6.1 adds alarms beside the timer and map poll, with one message attempt per step. Wake times persist in the station's existing object, failed callbacks use bounded alarm retries, and no firmware or socket frame changes. |
+| 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |

@@ -1,28 +1,17 @@
 import assert from "node:assert/strict";
-import { fakeGoogle } from "@geekykey/firebase-login/testing";
-import { loginLinks } from "@geekykey/login-link";
-import { onTestFinished, test, vi } from "vitest";
-import {
-  setupFixture,
-  TEST_EVENT_SERVICE_KEY,
-  TEST_FIREBASE_PROJECT_ID,
-  testApp,
-} from "../test-helpers.ts";
+import { loginLinks, newLoginTransactionId } from "@geekykey/login-link";
+import { test } from "vitest";
+import { screensSchemas, setupFixture, testApp } from "../test-helpers.ts";
 
-/** The backend as `pnpm dev` starts it, with dev-login on. */
 const devApp = testApp();
-
-/** Google, faked: the backend checks Firebase ID tokens with its keys. */
-const google = await fakeGoogle(TEST_FIREBASE_PROJECT_ID);
-
-/** Production's settings: DEV_AUTH_ENABLED isn't true, and SESSION_SECRET is set. */
-const PRODUCTION_SETTINGS = {
+const productionApp = testApp({
   DEV_AUTH_ENABLED: "false",
   SESSION_SECRET: "test-secret-at-least-16",
-};
+});
 
-/** The backend as production starts it, with Google faked. */
-const productionApp = testApp(PRODUCTION_SETTINGS, { googleKeys: google.keys });
+function sessionCookie(response: Response) {
+  return response.headers.get("Set-Cookie")!.split(";")[0]!;
+}
 
 /** The fixture, and a way to post to the backend as a browser would. */
 async function harness({ production = false } = {}) {
@@ -109,411 +98,158 @@ test("logout stays mounted in production, where dev-login is gone", async () => 
   assert.equal(res.status, 204);
 });
 
-/** POST /auth/firebase, as the screens send it after a Firebase sign-in. */
-function logIn(idToken: string, app = productionApp) {
-  return app.request("/auth/firebase", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id_token: idToken }),
-  });
-}
+const portalUser = "cb0d66f9-e88a-4726-92cd-d3f037e3627d";
+const eventKey = "7".repeat(64);
 
-/** The cookie a login set, as a browser sends it back: only the name=value pair. */
-function sessionCookie(login: Response) {
-  return (login.headers.get("Set-Cookie") ?? "").split(";")[0]!;
-}
-
-/** PATCH /api/v1/me, with the cookie a login set. */
-function setName(login: Response, displayName: string) {
-  return productionApp.request("/api/v1/me", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: sessionCookie(login) },
-    body: JSON.stringify({ display_name: displayName }),
+function portalEvent(eventId: string, organizers = "") {
+  const app = testApp({
+    DEV_AUTH_ENABLED: "false",
+    SESSION_SECRET: `test-session-secret-${eventId}`,
+    EVENT_SERVICE_KEY: eventKey,
+    EVENT_ID: eventId,
+    GEEKYKEY_PUBLIC_URL: "https://key.test",
+    ORGANIZERS: organizers,
   });
-}
-
-/** Who GET /api/v1/me says is behind the cookie a login set. */
-async function me(login: Response) {
-  const res = await productionApp.request("/api/v1/me", {
-    headers: { Cookie: sessionCookie(login) },
-  });
-  assert.equal(res.status, 200);
-  return (
-    (await res.json()) as {
-      user: {
-        id: string;
-        display_name: string;
-        has_name: boolean;
-        kind: string | null;
-        bio: string | null;
-        contact_line: string | null;
-        avatar: unknown;
+  return {
+    app,
+    async start(path = "/", launch?: string) {
+      const query = new URLSearchParams(launch ? { launch } : { return_to: path });
+      const response = await app.request(`/auth/login?${query}`);
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get("Referrer-Policy"), "no-referrer");
+      const next = new URL(response.headers.get("Location")!);
+      assert.equal(next.origin, "https://key.test");
+      assert.equal(next.searchParams.get("event_id"), eventId);
+      assert.equal(next.searchParams.get("launch"), launch ?? null);
+      return {
+        cookie: sessionCookie(response),
+        transactionId: next.searchParams.get("transaction")!,
       };
-    }
-  ).user;
-}
-
-test("a new user's good token logs them in as its sub, with the token's name", async () => {
-  const res = await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" }));
-  assert.equal(res.status, 204);
-
-  const cookie = res.headers.get("Set-Cookie") ?? "";
-  assert.match(cookie, /^event_session=/);
-  assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /SameSite=Lax/);
-  assert.match(cookie, /Secure/);
-  assert.deepEqual(await me(res), {
-    id: "firebase-uid-1",
-    display_name: "Ada Lim",
-    role: "participant",
-    has_name: true,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("a returning user's login updates their name to the token's", async () => {
-  await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada" }));
-  const res = await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" }));
-  assert.equal(res.status, 204);
-  assert.equal((await me(res)).display_name, "Ada Lim");
-});
-
-test("a login never replaces a name the user set", async () => {
-  const first = await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" }));
-  assert.equal((await setName(first, "Ada")).status, 200);
-
-  const again = await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Tan" }));
-  assert.equal(again.status, 204);
-  assert.equal((await me(again)).display_name, "Ada");
-  const nameless = await logIn(await google.signIdToken({ sub: "firebase-uid-1" }));
-  assert.equal((await me(nameless)).display_name, "Ada");
-});
-
-test("a token with no name keeps a returning user's name", async () => {
-  await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" }));
-  const res = await logIn(await google.signIdToken({ sub: "firebase-uid-1" }));
-  assert.equal(res.status, 204);
-  assert.equal((await me(res)).display_name, "Ada Lim");
-});
-
-test("a token with no name gives a new user the name Guest, and no name of their own", async () => {
-  const res = await logIn(await google.signIdToken({ sub: "firebase-uid-1" }));
-  assert.equal(res.status, 204);
-  assert.deepEqual(await me(res), {
-    id: "firebase-uid-1",
-    display_name: "Guest",
-    role: "participant",
-    has_name: false,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("a later login with a name replaces the default name", async () => {
-  await logIn(await google.signIdToken({ sub: "firebase-uid-1" }));
-  const res = await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" }));
-  assert.deepEqual(await me(res), {
-    id: "firebase-uid-1",
-    display_name: "Ada Lim",
-    role: "participant",
-    has_name: true,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("a guest who sets their name has one", async () => {
-  const login = await logIn(await google.signGuestIdToken("firebase-guest-1"));
-  const patch = await setName(login, "Ally");
-  assert.equal(patch.status, 200);
-  assert.deepEqual(await me(login), {
-    id: "firebase-guest-1",
-    display_name: "Ally",
-    role: "participant",
-    has_name: true,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("a user who sets the name Guest has a name, so the passport stops asking", async () => {
-  const login = await logIn(await google.signGuestIdToken("firebase-guest-1"));
-  await setName(login, "Guest");
-  assert.equal((await me(login)).has_name, true);
-});
-
-test("a guest's token logs them in as its sub, like any other with no name", async () => {
-  const res = await logIn(await google.signGuestIdToken("firebase-guest-1"));
-  assert.equal(res.status, 204);
-  assert.match(res.headers.get("Set-Cookie") ?? "", /^event_session=/);
-  assert.deepEqual(await me(res), {
-    id: "firebase-guest-1",
-    display_name: "Guest",
-    role: "participant",
-    has_name: false,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("each token the check refuses gets invalid_token, and no cookie", async () => {
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const forger = await fakeGoogle(TEST_FIREBASE_PROJECT_ID);
-  const refused = {
-    "not a token": "not-a-jwt",
-    "signed by a key that isn't Google's": await forger.signIdToken({ sub: "firebase-uid-1" }),
-    "for another Firebase project": await google.signIdToken({
-      sub: "firebase-uid-1",
-      aud: "someone-elses-app",
-      iss: "https://securetoken.google.com/someone-elses-app",
-    }),
-    expired: await google.signIdToken({
-      sub: "firebase-uid-1",
-      iat: nowSeconds - 3700,
-      exp: nowSeconds - 100,
-    }),
-    "for a sign-in still to come": await google.signIdToken({
-      sub: "firebase-uid-1",
-      auth_time: nowSeconds + 60,
-    }),
-    "with a user ID longer than 128 characters": await google.signIdToken({ sub: "a".repeat(129) }),
+    },
+    redeem(link: string, cookie?: string) {
+      return app.request("/auth/login-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(cookie && { Cookie: cookie }) },
+        body: JSON.stringify({ login_link: link }),
+      });
+    },
   };
-  for (const [what, token] of Object.entries(refused)) {
-    const res = await logIn(token);
-    assert.equal(res.status, 401, what);
-    assert.deepEqual(await res.json(), { error: "invalid_token" }, what);
-    assert.equal(res.headers.get("Set-Cookie"), null, what);
-  }
+}
+
+test("only the initiating browser can redeem the link, and the transaction is spent once", async () => {
+  const { start, redeem } = portalEvent("alpha");
+  const returnTo = "/passport?stamp=1#latest";
+  const { cookie, transactionId } = await start(returnTo);
+  const otherBrowser = await start();
+  const links = loginLinks(eventKey, "alpha");
+  const user = { userId: portalUser, name: "Ada Lim", transactionId };
+  const { link } = await links.make(user);
+  assert.equal((await redeem(link)).status, 401);
+  assert.equal((await redeem(link, otherBrowser.cookie)).status, 401);
+  assert.equal((await redeem("bad", cookie)).status, 401);
+
+  const expired = await links.make({ ...user, now: new Date(Date.now() - 61_000) });
+  assert.equal((await redeem(expired.link, cookie)).status, 401);
+  const wrongEvent = await loginLinks(eventKey, "bravo").make(user);
+  assert.equal((await redeem(wrongEvent.link, cookie)).status, 401);
+
+  const attempts = await Promise.all([redeem(link, cookie), redeem(link, cookie)]);
+  assert.deepEqual(attempts.map((attempt) => attempt.status).sort(), [200, 401]);
+  const accepted = attempts.find(({ status }) => status === 200)!;
+  assert.deepEqual(screensSchemas.loginLinkResponseSchema.parse(await accepted.json()), {
+    return_to: returnTo,
+    join_group_for: null,
+  });
+  assert.ok(
+    accepted.headers.getSetCookie().some((header) => header.startsWith("__Host-event_session=")),
+  );
+  const reissued = await links.make({ ...user, now: new Date(Date.now() + 1000) });
+  assert.equal((await redeem(reissued.link, cookie)).status, 401);
 });
 
-test("a login while Google's keys can't be fetched gets login_unavailable, not invalid_token", async () => {
-  // testApp() fakes Google's keys as unreachable unless it's given some.
-  const unreachable = testApp(PRODUCTION_SETTINGS);
-  const res = await logIn(await google.signIdToken({ sub: "firebase-uid-1" }), unreachable);
-  assert.equal(res.status, 503);
-  assert.deepEqual(await res.json(), { error: "login_unavailable" });
-  assert.equal(res.headers.get("Set-Cookie"), null);
-});
-
-test("a body that isn't JSON with an id_token fails validation, so a form elsewhere can't log anyone in", async () => {
-  const idToken = await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" });
-  const bodies: [string, string][] = [
-    // What a form on another site can send without the browser asking first.
-    ["application/x-www-form-urlencoded", new URLSearchParams({ id_token: idToken }).toString()],
-    ["text/plain", JSON.stringify({ id_token: idToken })],
-    ["application/json", JSON.stringify({})],
-    ["application/json", JSON.stringify({ id_token: "" })],
-    ["application/json", JSON.stringify({ id_token: 42 })],
-  ];
-  for (const [contentType, body] of bodies) {
-    const res = await productionApp.request("/auth/firebase", {
-      method: "POST",
-      headers: { "Content-Type": contentType },
-      body,
+test("the same Portal user has separate sessions and organizer permissions in two events", async () => {
+  const alpha = portalEvent("alpha", portalUser);
+  const bravo = portalEvent("bravo");
+  let alphaCookie: string | undefined;
+  for (const [id, event, role] of [
+    ["alpha", alpha, "organizer"],
+    ["bravo", bravo, "participant"],
+  ] as const) {
+    const pending = await event.start();
+    const { link } = await loginLinks(eventKey, id).make({
+      ...pending,
+      userId: portalUser,
+      name: "Ada Lim",
     });
-    const what = `${contentType} ${body.slice(0, 40)}`;
-    assert.equal(res.status, 400, what);
-    const json = (await res.json()) as { error: string; issues: unknown[] };
-    assert.equal(json.error, "validation_failed", what);
-    assert.ok(json.issues.length > 0, what);
-    assert.equal(res.headers.get("Set-Cookie"), null, what);
+    const accepted = await event.redeem(link, pending.cookie);
+    assert.equal(accepted.status, 200);
+    const Cookie = accepted.headers
+      .getSetCookie()
+      .find((header) => header.startsWith("__Host-event_session="))!
+      .split(";")[0]!;
+    if (id === "alpha") alphaCookie = Cookie;
+    const me = await event.app.request("/api/v1/me", { headers: { Cookie } });
+    const body = (await me.json()) as { user: { id: string; role: string; kind: string | null } };
+    screensSchemas.meResponseSchema.parse(body);
+    assert.equal(body.user.id, portalUser);
+    assert.equal(body.user.role, role);
+    const admin = await event.app.request("/api/v1/admin/stats", { headers: { Cookie } });
+    assert.equal(admin.status, role === "organizer" ? 200 : 403);
   }
-});
-
-// POST /auth/login-link (the API agreement's 7.4): a login link from the
-// GeekyKey Service, made here with the same package and testApp()'s Event
-// Service key, as the GeekyKey Service makes them.
-
-/** Login links as the GeekyKey Service makes them for this Event Service. */
-const links = loginLinks(TEST_EVENT_SERVICE_KEY);
-
-/**
- * A fresh link for `userId`, with the name their login on the GeekyKey screens
- * had, and the kind of the token whose page made it.
- */
-async function linkFor(userId: string, name: string | null = null, kind: string | null = null) {
-  return (await links.make({ userId, name, kind })).link;
-}
-
-/** POST /auth/login-link, as the Event screens send the link from their address's fragment. */
-function useLink(link: string, { cookie }: { cookie?: string } = {}) {
-  return productionApp.request("/auth/login-link", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
-    body: JSON.stringify({ login_link: link }),
-  });
-}
-
-test("a login link logs its user in, with the name their login had", async () => {
-  const res = await useLink(await linkFor("firebase-uid-1", "Ada Lim"));
-  assert.equal(res.status, 204);
-
-  const cookie = res.headers.get("Set-Cookie") ?? "";
-  assert.match(cookie, /^event_session=/);
-  assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /SameSite=Lax/);
-  assert.match(cookie, /Secure/);
-  assert.deepEqual(await me(res), {
-    id: "firebase-uid-1",
-    display_name: "Ada Lim",
-    role: "participant",
-    has_name: true,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("a guest's login link logs them in as Guest, with no name of their own", async () => {
-  const res = await useLink(await linkFor("firebase-guest-1"));
-  assert.equal(res.status, 204);
-  assert.deepEqual(await me(res), {
-    id: "firebase-guest-1",
-    display_name: "Guest",
-    role: "participant",
-    has_name: false,
-    kind: null,
-    bio: null,
-    contact_line: null,
-    avatar: null,
-    answers: {},
-  });
-});
-
-test("a login link takes a name as a login does: never over one the user set", async () => {
-  const first = await useLink(await linkFor("firebase-uid-1", "Ada"));
+  assert.ok(alphaCookie);
   assert.equal(
-    (await me(await useLink(await linkFor("firebase-uid-1", "Ada Lim")))).display_name,
-    "Ada Lim",
+    (await bravo.app.request("/api/v1/me", { headers: { Cookie: alphaCookie } })).status,
+    401,
   );
-  assert.equal((await me(await useLink(await linkFor("firebase-uid-1")))).display_name, "Ada Lim");
-
-  assert.equal((await setName(first, "Ally")).status, 200);
-  const again = await useLink(await linkFor("firebase-uid-1", "Ada Tan"));
-  assert.equal(again.status, 204);
-  assert.equal((await me(again)).display_name, "Ally");
+  assert.equal((await alpha.app.request("/auth/login?return_to=%2F%2Foutside.test")).status, 400);
 });
 
-test("a login link's kind becomes its user's kind, and the first kind seen stays", async () => {
-  const kindAfter = async (link: string) => {
-    const res = await useLink(link);
-    assert.equal(res.status, 204);
-    return (await me(res)).kind;
-  };
-  assert.equal(await kindAfter(await linkFor("firebase-uid-1")), null);
-  assert.equal(await kindAfter(await linkFor("firebase-uid-1", null, "E")), "E");
-  assert.equal(await kindAfter(await linkFor("firebase-uid-1", null, "V")), "E");
-  assert.equal(await kindAfter(await linkFor("firebase-uid-1")), "E");
-});
-
-test("a login link works once", async () => {
-  const link = await linkFor("firebase-uid-1", "Ada Lim");
-  assert.equal((await useLink(link)).status, 204);
-
-  const again = await useLink(link);
-  assert.equal(again.status, 401);
-  assert.deepEqual(await again.json(), { error: "invalid_login_link" });
-  assert.equal(again.headers.get("Set-Cookie"), null);
-});
-
-test("a login link sent twice at once logs in only one of them", async () => {
-  const link = await linkFor("firebase-uid-1", "Ada Lim");
-  const answers = await Promise.all([useLink(link), useLink(link), useLink(link)]);
-  assert.deepEqual(answers.map(({ status }) => status).sort(), [204, 401, 401]);
-});
-
-test("an expired, changed or other Event Service's link gets invalid_login_link, and no cookie", async () => {
-  const good = await linkFor("firebase-uid-1", "Ada Lim");
-  const [body, signature] = good.split(".") as [string, string];
-  const refused = {
-    expired: (
-      await links.make({ userId: "firebase-uid-1", name: null, now: new Date(Date.now() - 61_000) })
-    ).link,
-    "with its signature changed": `${body}.${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`,
-    "made with another Event Service's key": await loginLinks("f".repeat(64))
-      .make({ userId: "firebase-uid-1", name: null })
-      .then(({ link }) => link),
-    "not a link": "not-a-link",
-  };
-  for (const [what, link] of Object.entries(refused)) {
-    const res = await useLink(link);
-    assert.equal(res.status, 401, what);
-    assert.deepEqual(await res.json(), { error: "invalid_login_link" }, what);
-    assert.equal(res.headers.get("Set-Cookie"), null, what);
-  }
-  // None of them used up anything: the good link still works.
-  assert.equal((await useLink(good)).status, 204);
-});
-
-test("a login link replaces the session already there, and one that fails leaves it", async () => {
-  const before = await logIn(await google.signIdToken({ sub: "firebase-uid-1", name: "Ada Lim" }));
-  const cookie = sessionCookie(before);
-
-  // A link that fails sets no cookie, so the browser keeps the one it has.
-  const failed = await useLink("not-a-link", { cookie });
-  assert.equal(failed.status, 401);
-  assert.equal(failed.headers.get("Set-Cookie"), null);
-  assert.equal((await me(before)).id, "firebase-uid-1");
-
-  // The token tapped last is the one being looked at.
-  const other = await useLink(await linkFor("firebase-guest-2"), { cookie });
-  assert.equal(other.status, 204);
-  assert.equal((await me(other)).id, "firebase-guest-2");
-});
-
-test("a body that isn't JSON with a login_link fails validation, so a form elsewhere can't log anyone in", async () => {
-  const link = await linkFor("firebase-uid-1", "Ada Lim");
-  const bodies: [string, string][] = [
-    ["application/x-www-form-urlencoded", new URLSearchParams({ login_link: link }).toString()],
-    ["text/plain", JSON.stringify({ login_link: link })],
-    ["application/json", JSON.stringify({})],
-    ["application/json", JSON.stringify({ login_link: "" })],
-    ["application/json", JSON.stringify({ login_link: 42 })],
-  ];
-  for (const [contentType, body] of bodies) {
-    const res = await productionApp.request("/auth/login-link", {
-      method: "POST",
-      headers: { "Content-Type": contentType },
-      body,
+test("only a matching token launch saves the kind and returns a participant group join", async () => {
+  const event = portalEvent("alpha");
+  const links = loginLinks(eventKey, "alpha");
+  const launch = newLoginTransactionId();
+  const first = await event.start("/", launch);
+  const make = (transactionId: string, kind: string, launchId: string) =>
+    links.make({
+      userId: portalUser,
+      name: "Ada Lim",
+      transactionId,
+      kind,
+      launch: launchId,
+      joinGroup: true,
     });
-    const what = `${contentType} ${body.slice(0, 40)}`;
-    assert.equal(res.status, 400, what);
-    assert.equal(((await res.json()) as { error: string }).error, "validation_failed", what);
-    assert.equal(res.headers.get("Set-Cookie"), null, what);
-  }
-  // Nothing above used the link up.
-  assert.equal((await useLink(link)).status, 204);
-});
+  const wrong = await make(first.transactionId, "Z", newLoginTransactionId());
+  assert.equal((await event.redeem(wrong.link, first.cookie)).status, 401);
 
-test("using a login link, or failing to, logs nothing, so the link is in no log", async () => {
-  const link = await linkFor("firebase-uid-1", "Ada Lim");
-  const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation(() => {}),
-  );
-  onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
-  assert.equal((await useLink(link)).status, 204);
-  assert.equal((await useLink(link)).status, 401);
-  assert.equal((await useLink(`${link}x`)).status, 401);
-  assert.deepEqual(
-    spies.flatMap((spy) => spy.mock.calls),
-    [],
-  );
+  for (const [kind, pending] of [
+    ["E", first],
+    ["A", await event.start("/", launch)],
+  ] as const) {
+    const signed = await make(pending.transactionId, kind, launch);
+    const redeemed = await event.redeem(signed.link, pending.cookie);
+    assert.equal(redeemed.status, 200);
+    const reply = screensSchemas.loginLinkResponseSchema.parse(await redeemed.json());
+    assert.deepEqual(reply, { return_to: "/", join_group_for: portalUser });
+    const Cookie = redeemed.headers
+      .getSetCookie()
+      .find((header) => header.startsWith("__Host-event_session="))!
+      .split(";")[0]!;
+    const me = await event.app.request("/api/v1/me", { headers: { Cookie } });
+    const body = (await me.json()) as { user: { id: string; role: string; kind: string | null } };
+    screensSchemas.meResponseSchema.parse(body);
+    assert.equal(body.user.kind, "E");
+  }
+
+  const organizer = portalEvent("bravo", portalUser);
+  const pending = await organizer.start("/", launch);
+  const signed = await loginLinks(eventKey, "bravo").make({
+    userId: portalUser,
+    name: "Ada Lim",
+    transactionId: pending.transactionId,
+    launch,
+    joinGroup: true,
+  });
+  const redeemed = await organizer.redeem(signed.link, pending.cookie);
+  const reply = screensSchemas.loginLinkResponseSchema.parse(await redeemed.json());
+  assert.deepEqual(reply, { return_to: "/admin/stations", join_group_for: null });
 });

@@ -163,18 +163,13 @@ export const taps = mysqlTable(
   ],
 );
 
-/**
- * The login links already used (POST /auth/login-link), by their `jti`, so
- * each logs someone in once. A row is kept until a minute after its link
- * expires, which is 60 seconds after the GeekyKey Service made it, and goes
- * at a later login link's use (used-login-links.ts says why the minute).
- */
+/** Spent browser login transactions, kept until both transaction and link have expired. */
 export const usedLoginLinks = mysqlTable(
   "used_login_links",
   {
     /** 16 random bytes as 32 lower-case hex characters (the API agreement's 11.9). */
     jti: varchar("jti", { length: 32 }).primaryKey(),
-    /** The link's `exp`, after which it's refused anyway, so its row can go. */
+    /** The later of the browser transaction and the link's expiry. */
     expiresAt: isoTimestamp("expires_at").notNull(),
   },
   (t) => [index("used_login_links_expires_at_idx").on(t.expiresAt)],

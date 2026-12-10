@@ -10,7 +10,7 @@ const me = makeMe({
   user: { id: "dev-organizer-1", display_name: "Priya Raman", role: "organizer" },
 });
 
-const EXPIRED = "That link has expired. Tap your token again to get back in.";
+const EXPIRED = "That sign-in link is no longer valid. Start sign-in again.";
 
 function renderNotice(loginLinkError: unknown) {
   const session: SessionState = {
@@ -18,10 +18,8 @@ function renderNotice(loginLinkError: unknown) {
     me,
     error: undefined,
     loginLinkError,
-    consumeLoginLinkArrival: () => false,
     refresh: async () => {},
     signIn: async () => me,
-    signInWithFirebase: async () => me,
     signOut: async () => {},
   };
   return render(

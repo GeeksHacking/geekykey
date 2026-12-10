@@ -1,6 +1,4 @@
 import { isHintHuntGame } from "./event/hint-hunt.ts";
-import { type GoogleSigningKeys, googleSigningKeys } from "@geekykey/firebase-login";
-import { loginLinks } from "@geekykey/login-link";
 import { createBaseApp } from "./base-app.ts";
 import { resetParticipants } from "./participant-reset.ts";
 import { claimsStandInRoutes } from "./claims-stand-in/routes.ts";
@@ -14,7 +12,6 @@ import { myGroupRoutes } from "./event/group-routes.ts";
 import type { Shuffle } from "./event/groups.ts";
 import type { GameDeps, GameOnStations } from "./event/games.ts";
 import { handoffRoutes } from "./event/handoff-routes.ts";
-import { loginLinkRoutes } from "./event/login-link-routes.ts";
 import { isRelayGame } from "./event/relay.ts";
 import { mapRoutes } from "./event/map-routes.ts";
 import { meRoutes } from "./event/me-routes.ts";
@@ -37,8 +34,6 @@ export type AppEnv = {
 
 /** What the Event Service reaches outside itself, other than its database. */
 export interface AppDeps {
-  /** Google's keys, which POST /auth/firebase checks ID tokens against. Tests fake them. */
-  googleKeys: GoogleSigningKeys;
   /** The HTTP call to the GeekyKey Service for station messages. Tests fake it. */
   send?: typeof fetch;
   /** A game takes what it needs when constructed, before any taps arrive (BAC-184, BAC-190). */
@@ -85,9 +80,7 @@ export interface AppDeps {
 export function createApp(
   config: Config,
   db: Db,
-  // One set of keys for the server's life, so Google's keys are cached between logins.
   {
-    googleKeys,
     send,
     games: gamesForEvent = showcaseGames,
     now,
@@ -95,9 +88,7 @@ export function createApp(
     connections = showcaseConnections,
     teamDuels = showcaseTeamDuels,
     shuffle,
-  }: AppDeps = {
-    googleKeys: googleSigningKeys(),
-  },
+  }: AppDeps = {},
 ) {
   // Built once and shared, so every route that reads or writes a session agrees on it,
   // and counted requests share one limit per user. The relay map poll has its own (9.13).
@@ -134,24 +125,7 @@ export function createApp(
   });
 
   // The Event side: logging in and out, and what a signed-in user sees.
-  app.route(
-    "/auth",
-    authRoutes({
-      session,
-      devAuthEnabled: config.devAuthEnabled,
-      firebase: { projectId: config.firebaseProjectId, keys: googleKeys },
-      // Signed with a key derived from the Event Service key (the API agreement's 11.9).
-      loginLinks: loginLinks(config.eventServiceKey),
-    }),
-  );
-  app.route(
-    "/api/v1/login-links",
-    loginLinkRoutes({
-      session,
-      // To the GeekyKey screens, with their own key from the Event Service key (11.9).
-      links: loginLinks(config.eventServiceKey, { to: "geekykey" }),
-    }),
-  );
+  app.route("/auth", authRoutes(session, config));
   const openSeat = games.map((entry) => entry.game).find(isOpenSeatGame) ?? null;
   app.route("/api/v1/me", meRoutes({ session, answers, connections, teamDuels, openSeat, now }));
   app.route("/api/v1/me/group", myGroupRoutes({ session, connections, now }));

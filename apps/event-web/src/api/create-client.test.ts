@@ -51,7 +51,6 @@ describe("createAppClient", () => {
 
     await api.devLogin("dev-user-1");
     await expect(api.me()).resolves.toEqual(me);
-    await api.firebaseLogin("id-token-from-firebase");
     await api.logout();
 
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -71,16 +70,6 @@ describe("createAppClient", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
-      "/auth/firebase",
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id_token: "id-token-from-firebase" }),
-        credentials: "include",
-      }),
-    );
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      4,
       "/auth/logout",
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
@@ -169,21 +158,5 @@ describe("createAppClient", () => {
     for (const [, init] of fetchMock.mock.calls) {
       expect(init).toEqual(expect.objectContaining({ credentials: "include" }));
     }
-  });
-
-  it("sends the login link to the service", async () => {
-    fetchMock.mockResolvedValueOnce(noContentResponse());
-    const api = createAppClient({ live: true });
-
-    await api.loginLink("eyJ2IjoxfQ.c2ln");
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/auth/login-link",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ login_link: "eyJ2IjoxfQ.c2ln" }),
-        credentials: "include",
-      }),
-    );
   });
 });

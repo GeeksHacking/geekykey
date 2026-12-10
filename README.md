@@ -26,7 +26,7 @@ Each part has its own README:
 | GeekyKey screens | The token page a phone opens when it taps a token, and My tokens | `key.geekshacking.com` | [apps/geekykey-web](apps/geekykey-web/README.md) |
 | Event Service | Runs one event's games (the passport, connections) and keeps the database. Node on Google Cloud Run, with TiDB | `event-api.geekshacking.com` | [apps/event-service](apps/event-service/README.md) |
 | Event screens | The participant's dashboard and passport, and the organizer console | `event.geekshacking.com` | [apps/event-web](apps/event-web/README.md) |
-| Shared packages | The hand-off's schemas, the Firebase login check and login links, used by both services | | [packages](packages/README.md) |
+| Shared packages | The hand-off's schemas and signed login links, used by both services | | [packages](packages/README.md) |
 | Stations and tokens | The ESP32 station, the token writer and the setup page. Arduino sketches, outside the pnpm workspace | | [firmware](firmware/README.md) |
 | Cloud setup | The runbook for Google Cloud and the Cloudflare builds | | [infra](infra/README.md) |
 | Updates site | A public timeline of the project for the capstone mentors | | [apps/updates](apps/updates/README.md) |
@@ -91,10 +91,11 @@ Built and running in production since October 2026:
 - token kinds, loaded by a GeekyKey admin from the token writer's log
 - the map of the hall, and the export of every tap
 
-Temporary by design, and planned to change after the showcase:
+GeeksHacking-run events use [GeekyKey Portal sign-in](docs/portal-sign-in.md). The deployed
+showcase revision still offers its original [Firebase sign-in](docs/adr/0004-the-showcase-logs-in-through-firebase.md)
+until cutover.
 
-- **Logins** go through Firebase (Google, or a guest). Later events log in through the GeeksHacking
-  Portal ([ADR 0004](docs/adr/0004-the-showcase-logs-in-through-firebase.md)).
+Planned after the showcase:
 - **The claims stand-in** goes when the Portal's tag APIs exist. The order of that switch is in the
   spec, section 6, "After the showcase".
 - **One repo.** The Event Service and its screens move to a repo of their own, under the

@@ -42,18 +42,6 @@ async function codeOf(work: () => Promise<unknown>): Promise<ErrorCode> {
 }
 
 describe("geekykey-web mock client", () => {
-  describe("sessions", () => {
-    it("signs in as the seeded participant when the login comes from Firebase", async () => {
-      // The mock has no Firebase to ask, so it picks the account the fixtures were built
-      // around, and the screens read /me as they do live.
-      const api = createMockClient({ latencyMs: [0, 0], storage: null });
-
-      await api.firebaseLogin("id-token");
-
-      await expect(api.me()).resolves.toMatchObject({ user: { id: SEEDED_PARTICIPANT_ID } });
-    });
-  });
-
   describe("token UIDs", () => {
     it("looks a token up in any separator style", async () => {
       const api = setup();
@@ -321,87 +309,20 @@ describe("geekykey-web mock client", () => {
       const heard = listen();
       const api = createMockClient({ latencyMs: [0, 0], storage: null });
 
-      expect(await codeOf(() => api.createLoginLink("showcase"))).toBe("unauthenticated");
+      expect(await codeOf(() => api.getToken("04A1B2C3D4E5F6"))).toBe("unauthenticated");
 
       expect(heard).toHaveLength(1);
     });
 
     it("keeps each call's own choice when calls overlap", async () => {
-      // Both calls wait out the latency together, so the login link's call starts while
+      // Both calls wait out the latency together, so the token lookup starts while
       // /me's waits.
       const heard = listen();
       const api = createMockClient({ latencyMs: [5, 5], storage: null });
 
-      await Promise.allSettled([api.me(), api.createLoginLink("showcase")]);
+      await Promise.allSettled([api.me(), api.getToken("04A1B2C3D4E5F6")]);
 
       expect(heard).toHaveLength(1);
-    });
-  });
-
-  describe("login links", () => {
-    it("answers the Event screens' local address with the link their mock accepts", async () => {
-      // The mock has no GeekyKey Service to sign a link, so it stands in for one the
-      // way the Event screens' mock stands in for the service that checks it.
-      const api = setup();
-
-      const link = await api.createLoginLink("showcase");
-
-      expect(link.url).toBe("http://localhost:5173/#login=mock");
-    });
-
-    it("expires 60 seconds after it is made, as the agreement says", async () => {
-      const clock = { at: Date.UTC(2026, 9, 7, 8, 0, 0) };
-      const api = createMockClient({ latencyMs: [0, 0], storage: null, now: () => clock.at });
-      api.mock.setSession(SEEDED_PARTICIPANT_ID);
-
-      const link = await api.createLoginLink("showcase");
-
-      expect(new Date(link.expires_at).getTime() - clock.at).toBe(60_000);
-    });
-
-    it("answers not_found for an event the settings do not carry", async () => {
-      // 8.6 answers not_found for an event_id that isn't in /me's events, and the
-      // fixtures carry one that left the settings.
-      const api = setup();
-
-      expect(await codeOf(() => api.createLoginLink("e_4b19"))).toBe("not_found");
-    });
-
-    it("answers not_found for an event no fixture carries", async () => {
-      const api = setup();
-
-      expect(await codeOf(() => api.createLoginLink("showcase-2"))).toBe("not_found");
-    });
-
-    it("answers validation_failed for an empty event id, as the service reads the body first", async () => {
-      const api = setup();
-
-      expect(await codeOf(() => api.createLoginLink(""))).toBe("validation_failed");
-    });
-
-    it("answers validation_failed for a malformed uid, before looking the event up", async () => {
-      // 8.6's schema checks the whole body first, so a bad uid is a bad request even
-      // when the event is not one /me offers.
-      const api = setup();
-
-      expect(await codeOf(() => api.createLoginLink("no-such-event", "04A1"))).toBe(
-        "validation_failed",
-      );
-    });
-
-    it("takes the token page's uid in any separator style", async () => {
-      // Agreement "Token UID": the token page may send the address's UID as it is.
-      const api = setup();
-
-      const link = await api.createLoginLink("showcase", "04:a1:b2:c3:d4:e5:f6");
-
-      expect(link.url).toBe("http://localhost:5173/#login=mock");
-    });
-
-    it("needs a session", async () => {
-      const api = createMockClient({ latencyMs: [0, 0], storage: null });
-
-      expect(await codeOf(() => api.createLoginLink("showcase"))).toBe("unauthenticated");
     });
   });
 
@@ -441,18 +362,6 @@ describe("geekykey-web mock client", () => {
       api.mock.setMeetingStatus(status);
 
       expect((await api.meetToken(SOMEONE_ELSES))[0]?.status).toBe(status);
-    });
-
-    it("answers an empty list when no Event Service takes meetings", async () => {
-      // 8.8: "empty when none takes them". The flag does the work, not the number of
-      // services: the fixtures' second one left the settings and is never asked.
-      const api = setup();
-      api.mock.data.event_services = api.mock.data.event_services.map((service) => ({
-        ...service,
-        takes_meetings: false,
-      }));
-
-      expect(await api.meetToken(SOMEONE_ELSES)).toEqual([]);
     });
 
     it("answers not_found for your own token", async () => {

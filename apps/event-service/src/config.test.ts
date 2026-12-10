@@ -5,7 +5,6 @@ import { ConfigError, loadConfig } from "./config.ts";
 const SETTINGS = {
   DATABASE_URL: "mysql://dev:dev@localhost:4000/geekykey_test",
   DEV_AUTH_ENABLED: "true",
-  FIREBASE_PROJECT_ID: "geekykey-test",
 };
 
 test("the GeekyKey Service address loses every trailing slash", () => {

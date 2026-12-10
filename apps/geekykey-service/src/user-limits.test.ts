@@ -1,7 +1,6 @@
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
-import { fakeGoogle } from "@geekykey/firebase-login/testing";
 import { onTestFinished, test, vi } from "vitest";
 import { fakeLimiter } from "../test-support/fake-limiter.ts";
 import { fakeServices } from "../test-support/fake-services.ts";
@@ -11,8 +10,6 @@ import { loadConfig } from "./config.ts";
 // The user limits (the API agreement's section 2, "Rate limits"): 60
 // requests a minute to the API for each user, and 20 token lookups and
 // claims, which count toward the 60 as well.
-
-const google = await fakeGoogle(env.FIREBASE_PROJECT_ID);
 
 /** A user's requests a minute, as USER_LIMIT in wrangler.jsonc counts them. */
 const USER_LIMIT = 60;
@@ -32,11 +29,10 @@ function harness({
   userLimit = fakeLimiter(USER_LIMIT),
   tokenLimit = fakeLimiter(TOKEN_LIMIT),
 }: { userLimit?: RateLimit; tokenLimit?: RateLimit } = {}) {
-  const config = loadConfig(env);
+  const config = loadConfig({ ...env, DEV_AUTH_ENABLED: true });
   const fake = fakeServices(config);
   const app = createApp(config, {
     send: fake.send,
-    googleKeys: google.keys,
     stationSockets: fakeStationSockets(),
     stationLimit: fakeLimiter(60),
     userLimit,
@@ -44,12 +40,12 @@ function harness({
     writerLimit: env.TOKEN_WRITER_LIMIT,
   });
 
-  /** The gk_session cookie a Firebase login as `userId` sets, as the browser sends it back. */
+  /** The gk_session cookie a dev-login as `userId` sets, as the browser sends it back. */
   async function logIn(userId: string): Promise<string> {
-    const res = await app.request("/auth/firebase", {
+    const res = await app.request("/auth/dev-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id_token: await google.signIdToken({ sub: userId }) }),
+      body: JSON.stringify({ user_id: userId }),
     });
     assert.equal(res.status, 204);
     return (res.headers.get("Set-Cookie") ?? "").split(";")[0]!;
@@ -70,12 +66,6 @@ function harness({
       app.request(`/api/v1/tokens/${UID}/meet`, { method: "POST", headers: headers(cookie) }),
     release: (cookie: string | null) =>
       app.request(`/api/v1/tokens/${UID}`, { method: "DELETE", headers: headers(cookie) }),
-    loginLink: (cookie: string | null) =>
-      app.request("/api/v1/login-links", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers(cookie) },
-        body: JSON.stringify({ event_id: "showcase" }),
-      }),
   };
 
   return { app, fake, logIn, routes };
@@ -115,10 +105,10 @@ async function assertRateLimited(res: Response) {
 test("a user's 61st request in a minute, spread over every route, is turned away", async () => {
   const { logIn, routes } = harness({ tokenLimit: fakeLimiter(USER_LIMIT) });
   loggedLines();
-  const cookie = await logIn("firebase-uid-1");
-  const { me, lookUp, claim, release, loginLink } = routes;
+  const cookie = await logIn("user-1");
+  const { me, lookUp, claim, release } = routes;
 
-  const statuses = await callMany([me, lookUp, claim, release, loginLink], USER_LIMIT, cookie);
+  const statuses = await callMany([me, lookUp, claim, release], USER_LIMIT, cookie);
   assert.ok(!statuses.includes(429), String(statuses));
 
   for (const route of Object.values(routes)) await assertRateLimited(await route(cookie));
@@ -127,8 +117,8 @@ test("a user's 61st request in a minute, spread over every route, is turned away
 test("a user's 21st lookup, claim or meeting in a minute is turned away, while /me still answers", async () => {
   const { logIn, routes } = harness();
   loggedLines();
-  const cookie = await logIn("firebase-uid-1");
-  const { me, lookUp, claim, meet, release, loginLink } = routes;
+  const cookie = await logIn("user-1");
+  const { me, lookUp, claim, meet, release } = routes;
 
   const statuses = await callMany([lookUp, claim, meet], TOKEN_LIMIT, cookie);
   assert.ok(!statuses.includes(429), String(statuses));
@@ -138,13 +128,12 @@ test("a user's 21st lookup, claim or meeting in a minute is turned away, while /
   await assertRateLimited(await meet(cookie));
   assert.equal((await me(cookie)).status, 200);
   assert.equal((await release(cookie)).status, 204);
-  assert.equal((await loginLink(cookie)).status, 201);
 });
 
 test("lookups and claims count toward the 60 as well, even once the 20 turns them away", async () => {
   const { logIn, routes } = harness();
   loggedLines();
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
 
   const statuses = await callMany([routes.lookUp, routes.claim], USER_LIMIT, cookie);
   assert.deepEqual(statuses.slice(TOKEN_LIMIT), Array(USER_LIMIT - TOKEN_LIMIT).fill(429));
@@ -154,8 +143,8 @@ test("lookups and claims count toward the 60 as well, even once the 20 turns the
 test("two users are counted apart", async () => {
   const { logIn, routes } = harness();
   loggedLines();
-  const first = await logIn("firebase-uid-1");
-  const second = await logIn("firebase-uid-2");
+  const first = await logIn("user-1");
+  const second = await logIn("user-2");
 
   await callMany([routes.me], USER_LIMIT, first);
   await assertRateLimited(await routes.me(first));
@@ -180,27 +169,27 @@ test("a request whose path fails its check still counts", async () => {
   const userLimit = fakeLimiter(USER_LIMIT);
   const tokenLimit = fakeLimiter(TOKEN_LIMIT);
   const { app, logIn } = harness({ userLimit, tokenLimit });
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
 
   // Not 4 to 10 hex bytes.
   const res = await app.request("/api/v1/tokens/not-a-uid", { headers: { Cookie: cookie } });
   assert.equal(res.status, 400);
-  assert.deepEqual(userLimit.keys, ["firebase-uid-1"]);
-  assert.deepEqual(tokenLimit.keys, ["firebase-uid-1"]);
+  assert.deepEqual(userLimit.keys, ["user-1"]);
+  assert.deepEqual(tokenLimit.keys, ["user-1"]);
 });
 
 test("a user turned away is logged once, by their user ID", async () => {
   const { logIn, routes } = harness();
   const lines = loggedLines();
-  const cookie = await logIn("firebase-uid-1");
+  const cookie = await logIn("user-1");
   await callMany([routes.me], USER_LIMIT + 1, cookie);
-  await callMany([routes.lookUp], TOKEN_LIMIT + 1, await logIn("firebase-uid-2"));
+  await callMany([routes.lookUp], TOKEN_LIMIT + 1, await logIn("user-2"));
 
   assert.deepEqual(
     lines().filter((line) => line.message === "rate_limited"),
     [
-      { severity: "INFO", message: "rate_limited", user_id: "firebase-uid-1" },
-      { severity: "INFO", message: "rate_limited", user_id: "firebase-uid-2" },
+      { severity: "INFO", message: "rate_limited", user_id: "user-1" },
+      { severity: "INFO", message: "rate_limited", user_id: "user-2" },
     ],
   );
 });
@@ -214,7 +203,7 @@ test("a user turned away is logged once, by their user ID", async () => {
 test("wrangler.jsonc's TOKEN_LIMIT lets a user's first 20 lookups through, and turns one of the next 21 away", async () => {
   const { logIn, routes } = harness({ userLimit: env.USER_LIMIT, tokenLimit: env.TOKEN_LIMIT });
   loggedLines();
-  const cookie = await logIn(`firebase-${crypto.randomUUID()}`);
+  const cookie = await logIn(`person-${crypto.randomUUID()}`);
 
   assert.deepEqual(
     await callMany([routes.lookUp], TOKEN_LIMIT, cookie),
@@ -226,7 +215,7 @@ test("wrangler.jsonc's TOKEN_LIMIT lets a user's first 20 lookups through, and t
 test("wrangler.jsonc's USER_LIMIT lets a user's first 60 requests through, and turns one of the next 61 away", async () => {
   const { logIn, routes } = harness({ userLimit: env.USER_LIMIT, tokenLimit: env.TOKEN_LIMIT });
   loggedLines();
-  const cookie = await logIn(`firebase-${crypto.randomUUID()}`);
+  const cookie = await logIn(`person-${crypto.randomUUID()}`);
 
   assert.deepEqual(await callMany([routes.me], USER_LIMIT, cookie), Array(USER_LIMIT).fill(200));
   assert.ok((await callMany([routes.me], USER_LIMIT + 1, cookie)).includes(429));

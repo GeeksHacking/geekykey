@@ -48,12 +48,6 @@ blockExoticSubdeps: true
 # run on, fetches its platform binary the same way. Each Wrangler upgrade
 # brings a new workerd version, which someone has to look at and add here.
 allowBuilds:
-  # Firebase's web SDK: the screens depend on @firebase/app and @firebase/auth (FRO-59), which
-  # bring @firebase/util. Its script writes the config it reads at start-up, and only when
-  # FIREBASE_WEBAPP_CONFIG is set, which we never set: the published package already carries
-  # the stub the SDK imports, and the screens pass the config to initializeApp themselves.
-  # The script isn't needed, so it doesn't run.
-  '@firebase/util@1.15.3': false
   "esbuild@0.28.2 || 0.25.12 || 0.18.20": true
   "workerd@1.20261012.1": true
 
