@@ -1,3 +1,4 @@
+import { devAuthSettings } from "../test-support/dev-auth.ts";
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
@@ -21,7 +22,7 @@ import { loadConfig } from "./config.ts";
  * the token page would.
  */
 function harness({ claimsDeadlineMs = 4000 } = {}) {
-  const config = loadConfig({ ...env, DEV_AUTH_ENABLED: true, GEEKYKEY_ADMINS: ["admin-1"] });
+  const config = loadConfig({ ...env, ...devAuthSettings, GEEKYKEY_ADMINS: ["admin-1"] });
   const fake = fakeServices(config);
   const app = createApp(config, {
     send: fake.send,

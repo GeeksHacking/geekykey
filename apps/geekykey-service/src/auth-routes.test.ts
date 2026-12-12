@@ -1,3 +1,4 @@
+import { devAuthSettings } from "../test-support/dev-auth.ts";
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
@@ -21,8 +22,7 @@ const SESSION_SECRET = "test-session-secret-for-auth";
 function harness({ devAuth }: { devAuth: boolean }) {
   const config = loadConfig({
     ...env,
-    // As `pnpm dev` passes it. Production leaves it unset.
-    ...(devAuth ? { DEV_AUTH_ENABLED: "true" } : {}),
+    ...(devAuth ? devAuthSettings : {}),
     SESSION_SECRET,
   });
   const app = createApp(config, {
@@ -120,6 +120,6 @@ test("logout stays mounted in production, where dev-login is gone, and clears a 
   assert.equal(res.status, 204);
 
   const cookie = res.headers.get("Set-Cookie") ?? "";
-  assert.match(cookie, /^gk_session=;/);
+  assert.match(cookie, /^__Host-gk_session=;/);
   assert.match(cookie, /Secure/);
 });

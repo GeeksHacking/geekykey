@@ -1,3 +1,4 @@
+import { devAuthSettings } from "../test-support/dev-auth.ts";
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
@@ -29,7 +30,7 @@ function harness({
   userLimit = fakeLimiter(USER_LIMIT),
   tokenLimit = fakeLimiter(TOKEN_LIMIT),
 }: { userLimit?: RateLimit; tokenLimit?: RateLimit } = {}) {
-  const config = loadConfig({ ...env, DEV_AUTH_ENABLED: true });
+  const config = loadConfig({ ...env, ...devAuthSettings });
   const fake = fakeServices(config);
   const app = createApp(config, {
     send: fake.send,

@@ -1,8 +1,10 @@
 # Set up Portal sign-in
 
-Keep this change off the production deploy branch until the Portal client is ready and the staging
-checks pass. The current showcase revision keeps its Firebase access. Keep the `geekykey-b035a`
-Google Cloud project for Cloud Run.
+The first live test uses production. The Portal Web client is `geekykey`, the issuer is
+`https://hackomania-api.geekshacking.com/` and the callback is
+`https://key.geekshacking.com/auth/callback`. The production GeekyKey Service Worker
+holds `PORTAL_OIDC_CLIENT_SECRET`. Keep the previous deployment available for rollback.
+Cloud Run still uses the `geekykey-b035a` Google Cloud project.
 
 ## Register GeekyKey with the Portal
 
@@ -54,7 +56,7 @@ the My tokens link. Build both frontends with `VITE_LIVE_API=1`. On hosted servi
 leave `DEV_AUTH_ENABLED` off, and use the Portal UUIDs in the local organizer, map and GeekyKey
 admin lists.
 
-### Stage the paired services and screens
+### Optional staging setup
 
 - For each Event Service, record `EVENT_ID`, `GEEKYKEY_PUBLIC_URL`, `ORGANIZERS` and
   `MAP_SCREENS` in its durable Cloud Run environment file. In this repo the staging file is
@@ -77,24 +79,12 @@ admin lists.
   that event's staging Cloud Run service. Use the staging GeekyKey screen for the registered
   callback, Event Service `GEEKYKEY_PUBLIC_URL`, and Event screen build. Registry
   `public_url` entries must point at the paired staging Event screens.
-- Both GeekyKey Worker configs use `observability.redact_query_string` with Wrangler
-  4.151.1 and retain structured application logs. Both Workers handle the callback.
-  Before using a real client, call the staging screen callback with synthetic query values
-  and verify the full query is absent from both Workers' stored request URLs and trace data.
-  Cloudflare's default query-key rules do not list `code` or `state`. Keep callback values
-  and token form bodies out of application logging and shared traces. The GeekyKey screens
-  send only the origin as referrer so the token page's UID stays out of referrer headers.
-  [Cloudflare fetch request logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#fetch-request-data)
-- Keep the Portal registry opt-ins and production deploy gated until the staging run and
-  cutover are approved. A merge to `main` can deploy the Cloud Run service and trigger the
-  Cloudflare builds for the Workers. Keep this branch in draft until those approvals.
 
 ### Run the local fixture
 
-For local development, use a local OIDC issuer and loopback origins. In a local copy of the Worker
-configuration, declare the test secrets under `secrets.required` and the other settings under
-`vars`. Put test secrets in a gitignored `.dev.vars` or pass a gitignored file with
-`wrangler dev --env-file`. Wrangler filters local files by the configured binding names. Keep
+For local development, use a local OIDC issuer and loopback origins. Copy `dev.env` to a
+gitignored file and fill in the four empty Portal settings with the test values below.
+Enable `portal_sign_in` on the local event and run `wrangler dev --env-file` with that file. Wrangler filters local files by the configured binding names. Keep
 real credentials in Worker secrets. [Cloudflare secret configuration](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets)
 
 The local service tests use a test issuer with discovery, one-use codes, PKCE and signed ID
@@ -121,19 +111,28 @@ For the late-arrival check, enable meetings for the second event, set its connec
 groups, and allocate at least two other local participants before opening it from the
 `no_group` button. Start with the fixture user outside any group in that event.
 
-## Verify before enabling production
+## Verify the production rollout
 
-On staging, start a fresh browser on an Event deep link, then open a second configured event
-from GeekyKey. Check the deep link and the Event organizer role, the reused GeekyKey session,
-separate sessions, and the My tokens link. Open an owned token before any station tap and confirm its kind.
-Exercise the meeting's `no_group` button as an ungrouped participant after allocation.
-Verify the staging registration against the real Portal.
-Use a staging claim with the same UUID to check that a station credits that user's passport
-before migrating token ownership or retiring the showcase. Those changes are separate from
-this sign-in release.
+Before merging, record the current Cloud Run revision, Worker versions, environment settings
+and secret versions. Confirm the production Worker has the client secret. The old Firebase
+IDs in the access lists grant no roles to Portal accounts. Use verified Portal UUIDs for
+organizers, map screens, GeekyKey admins and token kind viewers.
 
-Before cutover, record the deployed showcase revisions, Worker versions and environment
-and secret pins for both services and both screen Workers. If the real cutover fails,
-restore that set together so the login routes, proxies and frontends agree. Verify the
-showcase sign-in afterward with the original providers and existing data. Keep provider
-retirement, user or data deletion, and claims migration outside this rollout.
+After the approved merge, check that Cloud Run and all three Workers deployed successfully.
+
+- Both GeekyKey Worker configs use `observability.redact_query_string` with Wrangler
+  4.151.1 and retain structured application logs. Both Workers handle the callback.
+  Before using a real client, call the screen callback with synthetic query values
+  and verify the full query is absent from both Workers' stored request URLs and trace data.
+  Cloudflare's default query-key rules do not list `code` or `state`. Keep callback values
+  and token form bodies out of application logging and shared traces. The GeekyKey screens
+  send only the origin as referrer so the token page's UID stays out of referrer headers.
+  [Cloudflare fetch request logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#fetch-request-data)
+- Open an Event deep link in a fresh browser. Sign in, check the return path and open My tokens.
+  Confirm the Event and GeekyKey sessions have the intended permissions. When a second event
+  is available, check that it reuses the GeekyKey session and assigns its own roles.
+- Claim an unused test token. Check that the station tap credits the same Portal UUID and
+  that the passport shows the stamp. Keep the claims stand-in in place for this test.
+
+If sign-in fails, restore the recorded revisions and settings together and verify the
+previous sign-in flow. Claims migration and provider retirement are separate changes.

@@ -73,8 +73,7 @@ test("wrangler.jsonc's settings, with the secrets, start the Worker", () => {
         publicUrl: "https://event.geekshacking.com",
         // Connections by phone (the API agreement's 8.8).
         meetings: true,
-        // Its login links log a user in on the GeekyKey screens (7.5).
-        portalSignIn: false,
+        portalSignIn: true,
         key: EVENT_SERVICE_KEY_SHOWCASE,
       },
     ],
@@ -94,7 +93,12 @@ test("wrangler.jsonc's settings, with the secrets, start the Worker", () => {
     devAuthEnabled: false,
     sessionSecret: SESSION_SECRET,
     sessionCookieSecure: true,
-    portal: undefined,
+    portal: {
+      issuer: new URL("https://hackomania-api.geekshacking.com/"),
+      redirectUri: new URL("https://key.geekshacking.com/auth/callback"),
+      clientId: "geekykey",
+      clientSecret: "test-client-secret",
+    },
   });
 });
 
@@ -134,6 +138,7 @@ test("dev.env, with the DEV_AUTH_ENABLED `pnpm dev` adds, starts the Worker with
   assert.ok(!("DEV_AUTH_ENABLED" in parseEnv(devEnv)), "dev.env sets DEV_AUTH_ENABLED");
   const config = loadConfig({ ...env, ...parseEnv(devEnv), DEV_AUTH_ENABLED: "true" });
   assert.equal(config.devAuthEnabled, true);
+  assert.equal(config.portal, undefined);
   // On http://localhost, where a Secure cookie never comes back.
   assert.equal(config.sessionCookieSecure, false);
   assert.equal(config.eventServices[0]!.url, "http://localhost:8001");

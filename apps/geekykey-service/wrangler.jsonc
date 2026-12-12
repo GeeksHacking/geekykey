@@ -40,7 +40,12 @@
   // and ignores anything else.
   // TOKEN_WRITER_KEY_HASH is optional: omit it here so deploying before it is set works.
   "secrets": {
-    "required": ["SESSION_SECRET", "CLAIMS_STAND_IN_KEY", "EVENT_SERVICE_KEY_SHOWCASE"],
+    "required": [
+      "SESSION_SECRET",
+      "CLAIMS_STAND_IN_KEY",
+      "EVENT_SERVICE_KEY_SHOWCASE",
+      "PORTAL_OIDC_CLIENT_SECRET",
+    ],
   },
 
   // Logs every request, with its CPU time, to Workers Logs. New Workers have
@@ -111,6 +116,9 @@
   },
 
   "vars": {
+    "PORTAL_OIDC_ISSUER": "https://hackomania-api.geekshacking.com/",
+    "PORTAL_OIDC_CLIENT_ID": "geekykey",
+    "PORTAL_OIDC_REDIRECT_URI": "https://key.geekshacking.com/auth/callback",
     // The Event Services whose stations this Worker takes taps from, and
     // hands them to: an ID, a name, and an https:// address with no / at the
     // end. `public_url`, which may be left out, is where its screens are, for
@@ -125,6 +133,7 @@
         "name": "Capstone Showcase",
         "url": "https://event-api.geekshacking.com",
         "public_url": "https://event.geekshacking.com",
+        "portal_sign_in": true,
         // Connections by phone (the API agreement's 8.8 and 11.10).
         "meetings": true,
       },

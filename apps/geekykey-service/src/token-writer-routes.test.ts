@@ -1,3 +1,4 @@
+import { devAuthSettings } from "../test-support/dev-auth.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
 import { Hono } from "hono";
@@ -18,7 +19,7 @@ const PATH = "/api/v1/token-writer/tokens";
 function harness(hash: unknown = HASH, writerLimit = fakeLimiter(60), claimsDeadlineMs = 4000) {
   const config = loadConfig({
     ...env,
-    DEV_AUTH_ENABLED: true,
+    ...devAuthSettings,
     ...(hash === null ? {} : { TOKEN_WRITER_KEY_HASH: hash }),
   });
   const fake = fakeServices(config);

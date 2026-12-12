@@ -1,3 +1,4 @@
+import { devAuthSettings } from "../test-support/dev-auth.ts";
 import { fakeStationSockets } from "../test-support/fake-station-sockets.ts";
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
@@ -22,7 +23,7 @@ function harness({
 }: { claimsDeadlineMs?: number; eventServices?: object[] } = {}) {
   const config = loadConfig({
     ...env,
-    DEV_AUTH_ENABLED: true,
+    ...devAuthSettings,
     ...(eventServices && { EVENT_SERVICES: eventServices }),
     EVENT_SERVICE_KEY_BINGO: "b".repeat(64),
     EVENT_SERVICE_KEY_TEA: "c".repeat(64),
