@@ -57,6 +57,12 @@ for (const [target, { service }] of Object.entries(TARGETS)) {
       const config = loadConfig(unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }));
       assert.equal(config.devAuthEnabled, false);
       assert.equal(config.sessionCookieSecure, true);
+      if (target === "production") {
+        assert.deepEqual(config.portal, {
+          eventId: "showcase",
+          geekykeyOrigin: "https://key.geekshacking.com",
+        });
+      }
     });
 
     test("it has the organizer list, with nobody from dev sign-in", () => {
@@ -83,7 +89,9 @@ for (const [target, { service }] of Object.entries(TARGETS)) {
       // GeekyKey Service's settings, such as EVENT_SERVICES, are in its wrangler.jsonc.
       assert.deepEqual(Object.keys(settings).sort(), [
         "DEV_AUTH_ENABLED",
-        ...(target === "production" ? ["GEEKYKEY_SERVICE_URL"] : []),
+        ...(target === "production"
+          ? ["EVENT_ID", "GEEKYKEY_PUBLIC_URL", "GEEKYKEY_SERVICE_URL"]
+          : []),
         "MAP_SCREENS",
         "ORGANIZERS",
         "TAP_COOLDOWN_SECONDS",

@@ -103,6 +103,11 @@ before(async () => {
   // skips .dev.vars. It also reads the shell's variables, which win over the
   // file, so these names are taken out of the environment it inherits.
   const workerSettings = {
+    // Clear the hosted Portal defaults just as geekykey-service/dev.env does.
+    PORTAL_OIDC_ISSUER: "",
+    PORTAL_OIDC_CLIENT_ID: "",
+    PORTAL_OIDC_CLIENT_SECRET: "",
+    PORTAL_OIDC_REDIRECT_URI: "",
     SESSION_SECRET: randomKey(),
     CLAIMS_STAND_IN_KEY: claimsStandInKey,
     EVENT_SERVICE_KEY_SHOWCASE: eventServiceKey,
