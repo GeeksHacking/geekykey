@@ -115,7 +115,9 @@ rename.
 ## Portal sign-in
 
 Set `EVENT_ID` and `GEEKYKEY_PUBLIC_URL` to enable browser sign-in through GeekyKey. The Event
-Service keeps its own sessions and organizer list. See [Portal sign-in setup](../../docs/portal-sign-in.md).
+Service keeps its own sessions. It uses `ORGANIZERS` until you set `PORTAL_HACKATHON_ID`
+to match the registry. That mode requires `GEEKYKEY_SERVICE_URL`, migration 0035 and dev
+login off. See [Portal sign-in setup](../../docs/portal-sign-in.md).
 
 ## Settings
 

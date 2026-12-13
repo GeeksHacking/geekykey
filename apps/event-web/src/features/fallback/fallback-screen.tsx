@@ -10,8 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FallbackForm } from "@/features/fallback/fallback-form";
 import { useFallbackStations } from "@/features/fallback/use-fallback-stations";
 
-export function FallbackScreen() {
-  const stations = useFallbackStations();
+export function FallbackScreen({ volunteer = false }: { volunteer?: boolean }) {
+  const stations = useFallbackStations(volunteer);
 
   let body;
   if (stations.isPending) {
@@ -29,11 +29,17 @@ export function FallbackScreen() {
       <EmptyState
         icon={Broadcast}
         title="No stations to log for"
-        description="Create a station before using QR fallback to record a tap."
+        description={
+          volunteer
+            ? "Ask an organiser to set up a passport station."
+            : "Create a station before using QR fallback to record a tap."
+        }
         action={
-          <Button asChild>
-            <Link to="/admin/stations">Create a station</Link>
-          </Button>
+          !volunteer && (
+            <Button asChild>
+              <Link to="/admin/stations">Create a station</Link>
+            </Button>
+          )
         }
       />
     );

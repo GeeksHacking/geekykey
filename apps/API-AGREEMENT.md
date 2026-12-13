@@ -14,7 +14,7 @@ owner, registered stations and hand-off mean what [`CONTEXT.md`](../CONTEXT.md) 
 | | |
 |---|---|
 | Version | 0.15 (draft) |
-| Date | 10 December 2026 |
+| Date | 13 December 2026 |
 | GeekyKey Service owner | Adam |
 | Event Service owner | Adam |
 | Screens owner | Ethan |
@@ -246,7 +246,8 @@ the session cookie by default.
 | Caller | Identified by | Talks to |
 |---|---|---|
 | Participant | `event_session` | The Event Service |
-| Organizer | `event_session`, with a user ID on the Event Service's organizer list (not `users.role`) | The Event Service, including its stations |
+| Organizer | `event_session`, with organizer access under section 7.6 | The Event Service, including its stations |
+| Volunteer | `event_session` with a verified Volunteer role | Manual check-ins and the live map (7.6) |
 | Map screen | `event_session`, with a user ID on the Event Service's map screen list | The Event Service, for the map's data (9.10) as well as what a participant calls |
 | User | `gk_session` | The GeekyKey Service: the token page and My tokens |
 | GeekyKey admin | `gk_session`, with a user ID on the GeekyKey Service's admin list | The GeekyKey Service, to release other people's tokens and manage token kinds (section 10) |
@@ -255,6 +256,7 @@ the session cookie by default.
 | GeekyKey Service | `Authorization: Bearer` with the Event Service key | Each Event Service, under `/geekykey/v1` |
 | Event Service | `Authorization: Bearer` with its Event Service key | The GeekyKey Service, for station messages (11.12, BAC-182), and for the next version, after 0.14, station wakes (11.13, BAC-206) |
 
+- Section 7.6 replaces the organizer list for opted-in events only.
 - The organizer list, the map screen list and the GeekyKey admin list are settings of their
   service, changed through a reviewed pull request and a deploy. Each is checked on every
   request, so removing someone takes effect at the next deploy. One person can be on more than
@@ -379,13 +381,13 @@ compute it.
 | Value | Meaning |
 |---|---|
 | `nfc` | From a reader station |
-| `qr_fallback` | Entered by an organizer through the QR fallback |
+| `qr_fallback` | Entered by an organizer or volunteer through the QR fallback |
 
 ### `role`
 
-`participant` or `organizer`, worked out by the Event Service from its organizer list on every
-request. Being a GeekyKey admin is not a `role`: the GeekyKey Service's `/me` says
-`is_geekykey_admin`. Nor is being a map screen: a map screen's `/me` says `participant` (9.10).
+The Event Service resolves `participant`, `organizer` or `volunteer` on each request (7.6).
+The GeekyKey Service reports platform access separately as `is_geekykey_admin`. A user
+with only map screen access has the `participant` role (9.10).
 
 ### Games
 
@@ -517,7 +519,7 @@ Added in 0.14, at `Checkpoint 7` (BAC-125). Organizers split the participants in
 Groups screen, and each participant sees their own group on their dashboard. The routes are 8.13
 and 9.14 to 9.20. The rules:
 
-- A participant is in one group at most. An account on the organizer list is never in one: it
+- A participant is in one group at most. An organizer or volunteer stays out of groups. The account
   can't join, it isn't counted or placed, and it reads `not_joined` (8.13).
 - **Joining.** A participant joins once (8.13), and joining again changes nothing. Until
   allocation has started, they wait.
@@ -630,6 +632,7 @@ them.
 | POST | `/auth/dev-login` | local only | `Implemented` | Set `gk_session` for any user ID |
 | GET | `/auth/login` | browser | `Implemented` | Use the GeekyKey session or start Portal sign-in (7.5) |
 | GET | `/auth/callback` | browser | `Implemented` | Complete Portal sign-in and resume the browser (7.5) |
+| POST | `/event-roles/v1/check` | Event Service | Draft | Verify an existing grant (7.6) |
 | POST | `/auth/event` | signed-in browser | `Implemented` | Open an event from a token page (8.6) |
 | POST | `/auth/logout` | browser | `Implemented` | Clear `gk_session` |
 | GET | `/api/v1/me` | User | `Implemented` | The user, whether they're a GeekyKey admin, their tokens and the events to link to |
@@ -656,14 +659,14 @@ them.
 | GET | `/auth/login` | browser | `Implemented` | Start this event's browser login transaction (7.4) |
 | POST | `/auth/login-link` | browser | `Implemented` | Log in with a login link, set `event_session` |
 | POST | `/auth/logout` | browser | `Implemented` | Clear `event_session` |
-| GET | `/api/v1/me` | Participant, Organizer | `Implemented` | Profile, stamps, points, history |
-| PATCH | `/api/v1/me` | Participant, Organizer | `Implemented` | Set the name the event shows, and the user's answers |
-| POST | `/api/v1/me/connection-requests/{id}/accept` | Participant, Organizer | `Checkpoint 7` | Accept a connection request |
-| POST | `/api/v1/me/connection-requests/{id}/decline` | Participant, Organizer | `Checkpoint 7` | Decline a connection request |
-| POST | `/api/v1/me/connections/{id}/reaction` | Participant, Organizer | `Checkpoint 7` | Play a connection's reaction test |
-| GET | `/api/v1/me/group` | Participant, Organizer | `Checkpoint 7` | The user's own group, or whether they wait |
+| GET | `/api/v1/me` | Participant, Organizer, Volunteer | `Implemented` | Profile, stamps, points, history |
+| PATCH | `/api/v1/me` | Participant, Organizer, Volunteer | `Implemented` | Set the name the event shows, and the user's answers |
+| POST | `/api/v1/me/connection-requests/{id}/accept` | Participant, Organizer, Volunteer | `Checkpoint 7` | Accept a connection request |
+| POST | `/api/v1/me/connection-requests/{id}/decline` | Participant, Organizer, Volunteer | `Checkpoint 7` | Decline a connection request |
+| POST | `/api/v1/me/connections/{id}/reaction` | Participant, Organizer, Volunteer | `Checkpoint 7` | Play a connection's reaction test |
+| GET | `/api/v1/me/group` | Participant, Organizer, Volunteer | `Checkpoint 7` | The user's own group, or whether they wait |
 | POST | `/api/v1/me/group` | Participant | `Checkpoint 7` | Join the groups |
-| POST | `/api/v1/me/duels/{id}/reaction` | Participant, Organizer | `Checkpoint 7` | Play a duel's reaction test, in a team duels round |
+| POST | `/api/v1/me/duels/{id}/reaction` | Participant, Organizer, Volunteer | `Checkpoint 7` | Play a duel's reaction test, in a team duels round |
 | PUT | `/api/v1/admin/stations/{id}/passport` | Organizer | `Implemented` | Add or change a station's passport settings |
 | PUT | `/api/v1/admin/stations/{id}/game` | Organizer | `Implemented` | Set the game a station runs |
 | PUT | `/api/v1/admin/stations/{id}/booth` | Organizer | `Implemented` | Set the booth a station stands at |
@@ -673,7 +676,8 @@ them.
 | POST | `/api/v1/admin/stations/{id}/disable` | Organizer | `Implemented` | Disable a station |
 | POST | `/api/v1/admin/stations/{id}/enable` | Organizer | `Implemented` | Enable it again |
 | GET | `/api/v1/admin/taps` | Organizer | `Implemented` | Recent taps, newest first |
-| POST | `/api/v1/admin/taps` | Organizer | `Implemented` | QR fallback tap |
+| GET | `/api/v1/admin/fallback-stations` | Organizer, Volunteer | Draft | Station picker (9.4) |
+| POST | `/api/v1/admin/taps` | Organizer, Volunteer | `Implemented` | QR fallback tap |
 | GET | `/api/v1/admin/stats` | Organizer | `Implemented` | Totals for the dashboard |
 | GET | `/api/v1/admin/export.csv` | Organizer | `Implemented` | Raw tap export for Joshua's analysis |
 | GET | `/api/v1/admin/groups` | Organizer | `Checkpoint 7` | The groups board |
@@ -689,9 +693,9 @@ them.
 | PUT | `/api/v1/admin/connections/rule` | Organizer | `Checkpoint 7` | What two people need to connect |
 | PUT | `/api/v1/admin/connections/challenge` | Organizer | `Checkpoint 7` | What a new connection plays |
 | PUT | `/api/v1/admin/groups/phrase` | Organizer | `Checkpoint 7` | Set the phrase, or turn it off |
-| GET | `/api/v1/map` | Organizer, map screen | `Implemented` | Each station's game, booth and counts, for the map |
-| GET | `/api/v1/map/relay` | Organizer, map screen | `Checkpoint 8` | The relay's progress, for the map (BAC-184) |
-| GET | `/api/v1/map/hint-hunt` | Organizer, map screen | Next version, after 0.14 | Each station's hint hunt round, for the map (BAC-203) |
+| GET | `/api/v1/map` | Organizer, Volunteer, map screen | `Implemented` | Each station's game, booth and counts, for the map |
+| GET | `/api/v1/map/relay` | Organizer, Volunteer, map screen | `Checkpoint 8` | The relay's progress, for the map (BAC-184) |
+| GET | `/api/v1/map/hint-hunt` | Organizer, Volunteer, map screen | Next version, after 0.14 | Each station's hint hunt round, for the map (BAC-203) |
 
 ---
 
@@ -1182,8 +1186,8 @@ each service's `pnpm dev` reads. Never enabled in production.
 1. The Event screens' **Sign in with GeekyKey** link opens `GET /auth/login` on their own
    origin. The GeekyKey event chooser also opens this route on the chosen event. The
    optional `return_to` must be a local screen path of up to 900 UTF-8 bytes. It may include a
-   query and fragment. The default landing page is `/admin/stations` for an organizer or `/`
-   for a participant. A token arrival (8.6) uses an opaque `launch` instead of `return_to`.
+   query and fragment. The default landing page is `/admin/stations` for an organizer,
+   `/admin/fallback` for a volunteer or `/` for a participant. A token arrival (8.6) uses an opaque `launch` instead of `return_to`.
    An invalid value or a request with both answers `400 validation_failed`.
 2. The Event Service keeps the validated path or launch ID, a random transaction ID and a ten-minute
    expiry in its signed browser cookie. A new sign-in replaces the pending attempt for that
@@ -1209,7 +1213,7 @@ It marks the transaction spent and saves the user in one database transaction. T
 opens `return_to`. The Event Service takes the login's name for a new user or a name the
 user has never set, and keeps the first known kind (8.1). For a token arrival with group
 intent, `join_group_for` gives the signed-in participant's user ID. It is `null` for
-organizers and arrivals without that intent. The dashboard uses it after setup (8.13).
+organizers, volunteers and arrivals without that intent. The dashboard uses it after setup (8.13).
 
 **Errors:** `validation_failed` (400) or `invalid_login_link` (401), including a missing
 browser transaction, a different event, an expired or changed link, or a spent transaction.
@@ -1222,8 +1226,8 @@ or an optional local
 `return_to` path for GeekyKey itself. An unknown or disabled event answers `404 not_found`.
 An invalid query answers `400 validation_failed`.
 
-With a valid GeekyKey session, the service resumes the requested event or local page with
-`303`. Otherwise it performs discovery at the configured Portal issuer and redirects to
+A valid GeekyKey session resumes the requested event or local page with `303`, except
+for the events in 7.6. Otherwise it performs discovery at the configured Portal issuer and redirects to
 its authorization endpoint. GeekyKey requests authorization code flow with PKCE S256,
 `openid profile`, state and nonce. GeekyKey stores the pending destination, state, nonce,
 PKCE verifier and ten-minute expiry in its signed browser cookie.
@@ -1244,6 +1248,53 @@ and `login_unavailable` (503) when the Portal discovery fails. Top-level request
 HTML get the same statuses with a recovery page. The page offers a way to try again or go
 back to a trusted screen. It does not include the provider's error or callback parameters.
 Other requests receive the JSON error.
+
+### 7.6 Portal event permissions (draft, off by default)
+
+An event opts in with `portal_sign_in: true` and a nonzero, canonical lower-case UUID
+`hackathon_id` in GeekyKey's registry. Event pins the same UUID in `PORTAL_HACKATHON_ID`.
+Events without the mapping keep section 7.5 and `ORGANIZERS`. Enabled events ignore
+`ORGANIZERS`, reject dev login and require a new Event session after the switch.
+
+Each enabled event login runs 7.5 with `openid profile roles`, even with a GeekyKey
+session. Portal may reuse its own session. GeekyKey calls the configured issuer's
+`GET /connect/userinfo?hackathon_id=<uuid>` with the user's access token as bearer.
+It requires the ID token's exact `sub`, the configured `hackathon_id` and an explicit
+`organizer_role` from the table. An invalid or unavailable UserInfo response or grant
+store answers `503 login_unavailable` without issuing a link. The client must receive
+a token lifetime and the requested role scope.
+
+| Portal value | Event `user.role` | Access |
+|---|---|---|
+| `"Admin"` | `organizer` | All event management |
+| `"Volunteer"` | `volunteer` | Manual check-ins and the station picker (9.4), live map including relay and hint hunt |
+| `null` | `participant` | Participant setup, groups and games |
+
+All three retain personal endpoints marked any role. Both staff roles skip participant
+setup and group autojoin. Event removes their group membership on promotion so group
+games also exclude them. A demoted participant can join again. The last verified staff
+membership excludes inactive users from allocation and participant resets until the
+next check. Only a fresh staff role exempts someone from setup, including at a station
+or a meeting. `MAP_SCREENS` grants map access independently. GeekyKey admin and token
+kind permissions remain separate.
+
+GeekyKey keeps the token in its private grant store. Section 11.9 carries a signed
+`permissions` object with `hackathon_id`, `organizer_role`, `grant` (16 random bytes in
+lower-case hex), `checked_at` and `expires_at` (Unix milliseconds). Expiry is the earlier
+of token expiry and 12 hours. Event rejects missing, unexpected, expired, stale or
+mismatched permissions, including a check older than the stored one, with `401 invalid_login_link`. It saves the snapshot in
+`users.permissions` with the spent transaction. A session ends by its grant expiry.
+
+On the first authenticated request at least 120 seconds after the check, Event calls
+GeekyKey's `POST /event-roles/v1/check` with its bearer Event Service key and JSON
+`{ "sub": "<user UUID>", "hackathon_id": "<UUID>", "grant": "<32 hex digits>" }`.
+GeekyKey matches the sending event, mapping, subject and grant, then repeats UserInfo.
+A `200` returns the fields of `permissions` plus `sub` at the top level. Bad input gets
+`400 validation_failed`, a bad key gets `401 invalid_event_service_key`, a binding mismatch
+gets `403 forbidden` and an unavailable or expired grant or failed check gets
+`503 login_unavailable`. Event checks the response against the original identity, grant
+and expiry. It shares the new snapshot across instances. Failure or expiry gives the
+browser `401 unauthenticated`. A valid role without permission gets `403 forbidden`.
 
 ---
 
@@ -1294,8 +1345,7 @@ Organizers keep their current flow. No skip remembered by the browser bypasses t
 }
 ```
 
-- `user.id` is the user's ID from the login (section 2). `user.role` is worked out from the
-  organizer list.
+- `user.id` is the user's ID from the login (section 2). `user.role` follows section 7.6.
 - `user.has_name` is `false` while `display_name` is the default, `Guest`, because neither a
   login nor the user has given a name. Then participant setup asks "What should we call you?" (8.7).
   A name the user sets counts, even `Guest`.
@@ -1863,8 +1913,8 @@ My tokens is a link to the GeekyKey screens (section 3).
 Added in 0.14 (BAC-125). The user's own group ([Groups](#groups)), for the dashboard's group
 card. `GET` reads it, and `POST` joins the groups first.
 
-**Auth:** `event_session`. `GET` takes any role. `POST` takes a participant, and an organizer
-gets `403 forbidden`, since an organizer account is never in a group.
+**Auth:** `event_session`. `GET` takes any role. `POST` takes a participant. Organizers and
+volunteers get `403 forbidden`.
 
 **Request:** no body.
 
@@ -1922,9 +1972,8 @@ and `rate_limited` ([Rate limits](#rate-limits)).
 
 ## 9. Organizer endpoints
 
-On the Event Service. All require `event_session` for a user on the Event Service's organizer
-list, except the map (9.10), which a user on its map screen list may read too. Anyone else gets
-`forbidden`. Organizers also look after their event's stations: 9.7 to 9.9 create them, replace
+The Event Service requires an organizer session except for 9.4 and the map reads listed
+in 7.6. Anyone else gets `forbidden`. Organizers also look after their event's stations: 9.7 to 9.9 create them, replace
 their keys, and disable and enable them.
 
 ### 9.1 `PUT /api/v1/admin/stations/{id}/passport` (`Implemented`)
@@ -2092,6 +2141,13 @@ above, such as a `limit` of 0 or a `status` of `duplicate`, and `rate_limited`
 ([Rate limits](#rate-limits)).
 
 ### 9.4 `POST /api/v1/admin/taps` (`Implemented`)
+
+Organizers and volunteers may post a tap. Volunteers use
+`GET /api/v1/admin/fallback-stations` for the picker. It returns `200` with
+`{"stations":[{"id":"s1","name":"Booth 1","online":true}]}` for passport stamp slots
+only. The name comes from the passport and online follows 9.2. The picker uses the
+same session, permissions and rate limit as the POST. The full station board and
+scan log require an organizer.
 
 The QR fallback, for when a tap can't go through a station, such as a reader that dies during
 the event. An organizer scans a participant's QR code, or types their user ID, and logs a
@@ -2280,7 +2336,7 @@ register, and `rate_limited` ([Rate limits](#rate-limits)).
 What the map on the big screen at our booth draws: each station, with its game, its booth and
 its counts.
 
-**Auth:** `event_session`, for a user on the organizer list or the map screen list
+**Auth:** `event_session`, for an organizer, volunteer or map screen
 ([Who calls what](#who-calls-what)). Anyone else signed in gets `forbidden`, and a request with no
 session gets `unauthenticated`. It isn't under `/admin`, because a map screen isn't an organizer.
 
@@ -2439,7 +2495,7 @@ Added in 0.14 (BAC-184). What the map draws of the relay (6.1): its two stations
 call a station is waiting on, and how far the game has got. It's apart from 9.10 so the map can ask
 for it every second.
 
-**Auth:** as 9.10's, for a user on the organizer list or the map screen list. It has a limit of
+**Auth:** as 9.10's, for an organizer, volunteer or map screen. It has a limit of
 its own, 90 a minute, and doesn't count toward the user's 60 ([Rate limits](#rate-limits)).
 
 **Response `200`**
@@ -2580,8 +2636,7 @@ Added in 0.14 (BAC-132). An organizer's own move of one person. `{user_id}` is f
 - `DELETE` answers `204` and takes the person off the board, as someone who has left, so they
   stop counting toward a group's size. They can join again, as a latecomer once allocation has
   started.
-- A `PUT` that names an account on the organizer list gets `403 forbidden`, since an organizer
-  is never placed. The Groups screen can't send one, because the board never lists an organizer.
+- A `PUT` that names an organizer or volunteer gets `403 forbidden`. The board omits both roles.
 - Each writes a log line, `group_member_moved` or `group_member_removed`.
 
 **Errors:** `unauthenticated`, `forbidden`, `validation_failed`, `not_found` for a `PUT` whose
@@ -2722,7 +2777,7 @@ Added for BAC-203. 9.21 is showcase mode's (BAC-202). What the map shows of the 
 ([Games](#games)): each station's latest round, with the hints shown so far in full. It's apart
 from 9.10 so the map can ask for it every second, as it asks for the relay's (9.13).
 
-**Auth:** as 9.10's, for a user on the organizer list or the map screen list. It has a limit of
+**Auth:** as 9.10's, for an organizer, volunteer or map screen. It has a limit of
 its own, 90 a minute, and doesn't count toward the user's 60 or the relay's 90
 ([Rate limits](#rate-limits)).
 
@@ -3111,14 +3166,15 @@ payload. The second encodes the HMAC-SHA256 of the first part's characters.
 | `jti` | The Event Service's transaction ID from 7.4, 16 random bytes written as 32 lower-case hex characters |
 | `launch` | Optional opaque launch ID from 8.6, in the same format as `jti` |
 | `kind` | Optional kind from GeekyKey's owned-token lookup, 1 to 32 characters. Requires `launch` |
+| `permissions` | Required only for an event using Portal roles (7.6) |
 | `join_group` | Optional `true` for a token arrival with group intent. Requires `launch` |
 
 The Event Service compares the HMAC in constant time and checks the payload and expiry.
 It checks `aud` against its own ID and `jti` against its signed, unexpired browser
 transaction. If either has a launch ID, they must match. The transaction can be spent
 once, even if GeekyKey issued multiple links for it. The Event Service keeps the spent ID
-until after its transaction and link expire. Portal credentials, tokens, NFC UIDs and
-event permissions stay outside the link. Services do not log it.
+until after its transaction and link expire. Portal credentials, access tokens and NFC UIDs
+stay outside the link. Services do not log it.
 
 ---
 
@@ -3394,6 +3450,9 @@ Organisers can open it for totals only.
 - The GeekyKey login offers **Sign in with GeeksHacking Portal**. The Event login offers
   **Sign in with GeekyKey**. A failed Portal sign-in says "Couldn't log you in. Try again."
   and offers recovery links.
+- The account menu labels the Volunteer role **Volunteer**. The volunteer console shows
+  **QR fallback** and **Live map**. When there are no stations, it says
+  "Ask an organiser to set up a passport station." Volunteers see no station creation link.
 - A failed Event login link says "That sign-in link is no longer valid. Start sign-in again."
 - Participants finish setup before the dashboard, passport, activity or group card can render
   (BAC-144). Setup is headed **"Your name and answers"**, or **"Your name"** without questions. When `has_name` is `false`, setup asks **"What should
@@ -3858,3 +3917,4 @@ Closed on 2026-10-10:
 | 2026-11-16 | For the next version, after 0.14: the hint hunt's gaps from the real-station check (BAC-208, HAR-55). The target can be any player who tapped in and has answered a question, whether or not a connection has fixed their answers, and a guess is judged against the player's answers when the tap arrives, so a round whose players haven't connected still plays (section 4 and 6.1). A guess counts from the second hint, or from the only one, and an earlier tap by a player costs no try and shows the hint screen. A win and a third miss each give a 2-second countdown that ends on the result's lines, so a miss's countdown no longer comes back after them. 9.22's `no_target` and section 13's map wording change to match. |
 | 2026-11-16 | For the next version, after 0.14: durable wakes for hint hunt steps (BAC-206). New: `POST /api/v1/station-wakes` on the GeekyKey Service (11.13), with `{ station_id, at }` and `202 { scheduled: true }`, and `POST /geekykey/v1/wake` on the Event Service (11.14), with `{ station_id }` and `204`. Both reuse the Event Service key. Section 6.1 adds alarms beside the timer and map poll, with one message attempt per step. Wake times persist in the station's existing object, failed callbacks use bounded alarm retries, and no firmware or socket frame changes. |
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
+| 2026-12-13 | Version 0.15 draft. Opt-in Portal event roles, signed grants and rechecks (7.6, 11.9), volunteer station picker and manual check-ins (9.4). Qin Guan still needs to confirm the permission table. |

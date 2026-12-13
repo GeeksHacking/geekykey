@@ -20,9 +20,9 @@ import { groupAllocation, groupMembers, participantGroups, users } from "./schem
 */
 
 /**
- * From config.organizers: the accounts kept out of every group (the spec's user story 52). Someone
- * added to the list after joining keeps their row, but no read counts or shows it, so they
- * aren't placed, take no place in a group's size, and read `not_joined`.
+ * The accounts kept out of every group (the spec's user story 52). Someone
+ * added to the local list keeps their row but no read counts or shows it.
+ * Portal promotion removes the row so games also stop using the placement.
  */
 export type Organizers = ReadonlySet<string>;
 
@@ -48,7 +48,7 @@ export type EventGroup = Awaited<ReturnType<typeof loadGroupBoard>>["groups"][nu
  * was waited for, so every read after it is a locking read as well
  * (tap-pipeline.ts says more, at #lockStation).
  */
-async function lockAllocation(tx: Tx): Promise<{ startedAt: string | null }> {
+export async function lockAllocation(tx: Tx): Promise<{ startedAt: string | null }> {
   await tx
     .insert(groupAllocation)
     .values({ id: ALLOCATION_ROW })
@@ -161,9 +161,18 @@ export async function joinGroups(
   userId: string,
   now: Date,
   organizers: Organizers,
+  hackathon?: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const { startedAt } = await lockAllocation(tx);
+    if (hackathon) {
+      const [user] = await tx
+        .select({ permissions: users.permissions })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for("update");
+      if (user?.permissions?.hackathon_id === hackathon && user.permissions.organizer_role) return;
+    }
     const [already] = await tx
       .select({ userId: groupMembers.userId })
       .from(groupMembers)
@@ -200,16 +209,23 @@ export async function placeMember(
   groupId: string | null,
   now: Date,
   organizers: Organizers,
+  hackathon?: string,
 ): Promise<"not_found" | "organizer" | null> {
   if (organizers.has(userId)) return "organizer";
   return db.transaction(async (tx) => {
     await lockAllocation(tx);
     const [user] = await tx
-      .select({ id: users.id })
+      .select({ id: users.id, permissions: users.permissions })
       .from(users)
       .where(eq(users.id, userId))
       .for("update");
     if (!user) return "not_found";
+    if (
+      hackathon &&
+      user.permissions?.hackathon_id === hackathon &&
+      user.permissions.organizer_role
+    )
+      return "organizer";
     if (groupId !== null) {
       const [group] = await tx
         .select({ id: participantGroups.id })

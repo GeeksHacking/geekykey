@@ -18,7 +18,7 @@ import { createTestProviders } from "@/test/providers";
 async function openMenu(api: MockApiClient) {
   const { Providers } = createTestProviders(api);
   const rootRoute = createRootRoute({
-    component: () => <PlaceMenu place="event" isOrganiser={false} />,
+    component: () => <PlaceMenu place="event" role="participant" />,
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([

@@ -1,10 +1,18 @@
-import { Broadcast, ChartBar, ListBullets, QrCode, UsersThree } from "@phosphor-icons/react";
+import {
+  MapTrifold,
+  Broadcast,
+  ChartBar,
+  ListBullets,
+  QrCode,
+  UsersThree,
+} from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { User } from "@/api/types";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { DataSourceNotice } from "@/components/layout/data-source-notice";
+import { homePathFor } from "@/lib/home-path";
 import { PlaceMenu } from "@/components/layout/place-menu";
 import { NavLink } from "@/components/layout/nav-link";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -32,6 +40,14 @@ interface AdminShellProps {
  */
 export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
   useRouteHeadingFocus();
+  const volunteer = user.role === "volunteer";
+  const home = homePathFor(user.role);
+  const navigation = volunteer
+    ? [
+        ...NAV.filter((item) => item.to === "/admin/fallback"),
+        { to: "/map" as const, label: "Live map", icon: MapTrifold },
+      ]
+    : NAV;
 
   return (
     <div className="min-h-[100dvh] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
@@ -43,15 +59,15 @@ export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
       </a>
       <aside className="hidden border-r lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col">
         <div className="flex h-14 items-center gap-2 border-b px-4">
-          <Link to="/admin/stations" aria-label="Organiser console home" className="shrink-0">
+          <Link to={home} aria-label="Organiser console home" className="shrink-0">
             <Wordmark />
           </Link>
         </div>
         <div className="border-b p-3">
-          <PlaceMenu place="organiser" isOrganiser />
+          <PlaceMenu place="organiser" role={user.role} />
         </div>
         <nav aria-label="Console" className="flex flex-1 flex-col gap-1 p-3">
-          {NAV.map((item) => (
+          {navigation.map((item) => (
             <NavLink key={item.to} variant="side" {...item} />
           ))}
         </nav>
@@ -64,7 +80,7 @@ export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
       <div className="flex min-h-[100dvh] min-w-0 flex-col bg-look-grid">
         <header className="border-b bg-background/90 backdrop-blur-sm md:sticky md:top-0 md:z-30 lg:hidden">
           <div className="flex h-14 items-center justify-between px-4">
-            <Link to="/admin/stations" aria-label="Organiser console home" className="shrink-0">
+            <Link to={home} aria-label="Organiser console home" className="shrink-0">
               <Wordmark />
             </Link>
             <div className="flex min-w-0 items-center gap-1">
@@ -73,7 +89,7 @@ export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
             </div>
           </div>
           <div className="border-t px-4 py-2">
-            <PlaceMenu place="organiser" isOrganiser />
+            <PlaceMenu place="organiser" role={user.role} />
           </div>
         </header>
         <main
@@ -91,7 +107,7 @@ export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
           className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
         >
           <div className="mx-auto flex max-w-7xl px-2">
-            {NAV.map((item) => (
+            {navigation.map((item) => (
               <NavLink key={item.to} variant="bar" {...item} />
             ))}
           </div>

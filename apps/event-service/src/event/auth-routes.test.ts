@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { loginLinks, newLoginTransactionId } from "@geekykey/login-link";
 import { test } from "vitest";
-import { screensSchemas, setupFixture, testApp } from "../test-helpers.ts";
+import { fakeClock, screensSchemas, setupFixture, testApp } from "../test-helpers.ts";
 
 const devApp = testApp();
 const productionApp = testApp({
@@ -101,15 +101,26 @@ test("logout stays mounted in production, where dev-login is gone", async () => 
 const portalUser = "cb0d66f9-e88a-4726-92cd-d3f037e3627d";
 const eventKey = "7".repeat(64);
 
-function portalEvent(eventId: string, organizers = "") {
-  const app = testApp({
-    DEV_AUTH_ENABLED: "false",
-    SESSION_SECRET: `test-session-secret-${eventId}`,
-    EVENT_SERVICE_KEY: eventKey,
-    EVENT_ID: eventId,
-    GEEKYKEY_PUBLIC_URL: "https://key.test",
-    ORGANIZERS: organizers,
-  });
+function portalEvent(
+  eventId: string,
+  organizers = "",
+  send?: typeof fetch,
+  mapScreens = "",
+  now?: () => Date,
+) {
+  const app = testApp(
+    {
+      DEV_AUTH_ENABLED: "false",
+      SESSION_SECRET: `test-session-secret-${eventId}`,
+      EVENT_SERVICE_KEY: eventKey,
+      EVENT_ID: eventId,
+      GEEKYKEY_PUBLIC_URL: "https://key.test",
+      ORGANIZERS: organizers,
+      MAP_SCREENS: mapScreens,
+      ...(send && { PORTAL_HACKATHON_ID: hackathon, GEEKYKEY_SERVICE_URL: "https://service.test" }),
+    },
+    { send, now },
+  );
   return {
     app,
     async start(path = "/", launch?: string) {
@@ -252,4 +263,193 @@ test("only a matching token launch saves the kind and returns a participant grou
   const redeemed = await organizer.redeem(signed.link, pending.cookie);
   const reply = screensSchemas.loginLinkResponseSchema.parse(await redeemed.json());
   assert.deepEqual(reply, { return_to: "/admin/stations", join_group_for: null });
+});
+
+const hackathon = "11111111-1111-4111-8111-111111111111";
+test("Portal roles replace the list, change on recheck and fail closed on errors or expiry", async () => {
+  const { stationId, userId } = await setupFixture();
+  const now = Date.now();
+  const clock = fakeClock(new Date(now).toISOString());
+  const permissions = {
+    grant: newLoginTransactionId(),
+    hackathon_id: hackathon,
+    checked_at: now,
+    expires_at: now + 900000,
+    organizer_role: "Admin" as const,
+  };
+  let role: string | null = "Volunteer";
+  let calls = 0;
+  const event = portalEvent(
+    "alpha",
+    portalUser,
+    async (url, init) => {
+      calls++;
+      assert.equal(url, "https://service.test/event-roles/v1/check");
+      assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer " + eventKey);
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        sub: portalUser,
+        hackathon_id: hackathon,
+        grant: permissions.grant,
+      });
+      if (role === "offline") return new Response(null, { status: 503 });
+      return Response.json({
+        ...permissions,
+        sub: portalUser,
+        organizer_role: role,
+        checked_at: clock.now().getTime(),
+      });
+    },
+    "",
+    clock.now,
+  );
+  const launch = newLoginTransactionId();
+  const pending = await event.start("/", launch);
+  const links = loginLinks(eventKey, "alpha");
+  const input = {
+    transactionId: pending.transactionId,
+    userId: portalUser,
+    name: null,
+    launch,
+    joinGroup: true as const,
+  };
+  for (const invalid of [
+    undefined,
+    { ...permissions, hackathon_id: portalUser },
+    { ...permissions, expires_at: now },
+  ]) {
+    const signed = await links.make({ ...input, permissions: invalid });
+    assert.equal((await event.redeem(signed.link, pending.cookie)).status, 401);
+  }
+  const { link } = await links.make({ ...input, permissions });
+  const accepted = await event.redeem(link, pending.cookie);
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(screensSchemas.loginLinkResponseSchema.parse(await accepted.json()), {
+    return_to: "/admin/stations",
+    join_group_for: null,
+  });
+  const Cookie = accepted.headers
+    .getSetCookie()
+    .find((header) => header.startsWith("__Host-event_session="))!
+    .split(";")[0]!;
+  const request = (path: string, method = "GET", body?: unknown) =>
+    event.app.request("/api/v1/" + path, {
+      method,
+      headers: { Cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const me = async () => {
+    const body = (await (await request("me")).json()) as { user: { role: string } };
+    screensSchemas.meResponseSchema.parse(body);
+    return body.user.role;
+  };
+  assert.equal(await me(), "organizer");
+  assert.equal((await request("admin/stats")).status, 200);
+  assert.equal(calls, 0);
+  clock.advanceSeconds(120);
+  assert.equal(await me(), "volunteer");
+  assert.equal(calls, 1);
+  for (const path of [
+    "admin/stats",
+    "admin/stations",
+    "admin/groups",
+    "admin/taps",
+    "admin/export.csv",
+  ])
+    assert.equal((await request(path)).status, 403);
+  assert.equal((await request("admin/stations", "POST", {})).status, 403);
+  assert.equal((await request("me/group", "POST")).status, 403);
+  assert.equal((await request("map")).status, 200);
+  assert.deepEqual(
+    screensSchemas.fallbackStationsSchema.parse(
+      await (await request("admin/fallback-stations")).json(),
+    ),
+    {
+      stations: [{ id: stationId, name: "Booth 1", online: false }],
+    },
+  );
+  assert.equal(
+    (await request("admin/taps", "POST", { station_id: stationId, user_id: userId })).status,
+    201,
+  );
+  role = null;
+  clock.advanceSeconds(120);
+  assert.equal(await me(), "participant");
+  assert.equal((await request("map")).status, 403);
+  assert.equal((await request("admin/fallback-stations")).status, 403);
+  assert.equal((await request("me/group", "POST")).status, 200);
+  const delayed = await event.start();
+  const older = await links.make({
+    transactionId: delayed.transactionId,
+    userId: portalUser,
+    name: null,
+    permissions: { ...permissions, checked_at: now + 239000 },
+  });
+  assert.equal((await event.redeem(older.link, delayed.cookie)).status, 401);
+  assert.equal(await me(), "participant");
+  role = "Admin";
+  clock.advanceSeconds(120);
+  assert.equal(await me(), "organizer");
+  assert.equal(
+    (
+      screensSchemas.myGroupResponseSchema.parse(await (await request("me/group")).json()) as {
+        status: string;
+      }
+    ).status,
+    "not_joined",
+  );
+  assert.ok(!(await (await request("admin/groups/export.csv")).text()).includes(portalUser));
+  clock.advanceSeconds(120);
+  for (role of ["Owner", "offline"]) assert.equal((await request("admin/stats")).status, 401);
+  clock.advanceSeconds(420);
+  role = "Admin";
+  assert.equal((await request("admin/stats")).status, 401);
+});
+
+test("a Portal launch skips autojoin for volunteers and preserves it for a dedicated map participant", async () => {
+  const links = loginLinks(eventKey, "alpha");
+  for (const role of ["Volunteer", null] as const) {
+    const event = portalEvent(
+      "alpha",
+      portalUser,
+      async () => new Response(null, { status: 503 }),
+      portalUser,
+    );
+    const launch = newLoginTransactionId();
+    const pending = await event.start("/", launch);
+    const permissions = {
+      hackathon_id: hackathon,
+      organizer_role: role,
+      grant: newLoginTransactionId(),
+      checked_at: Date.now(),
+      expires_at: Date.now() + 60000,
+    };
+    const { link } = await links.make({
+      userId: portalUser,
+      name: null,
+      transactionId: pending.transactionId,
+      launch,
+      joinGroup: true,
+      permissions,
+    });
+    const accepted = await event.redeem(link, pending.cookie);
+    assert.deepEqual(
+      screensSchemas.loginLinkResponseSchema.parse(await accepted.json()),
+      role
+        ? { return_to: "/admin/fallback", join_group_for: null }
+        : { return_to: "/", join_group_for: portalUser },
+    );
+    const Cookie = accepted.headers
+      .getSetCookie()
+      .find((header) => header.startsWith("__Host-event_session="))!
+      .split(";")[0]!;
+    const read = (path: string) => event.app.request("/api/v1/" + path, { headers: { Cookie } });
+    assert.equal((await read("map")).status, 200);
+    assert.equal((await read("admin/stats")).status, 403);
+    assert.equal((await read("admin/fallback-stations")).status, role ? 200 : 403);
+    assert.equal(
+      (await portalEvent("alpha", portalUser).app.request("/api/v1/me", { headers: { Cookie } }))
+        .status,
+      401,
+    );
+  }
 });

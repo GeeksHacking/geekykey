@@ -1,3 +1,4 @@
+import { portalRoles, setupExempt } from "./event/portal-roles.ts";
 import { isHintHuntGame } from "./event/hint-hunt.ts";
 import { createBaseApp } from "./base-app.ts";
 import { resetParticipants } from "./participant-reset.ts";
@@ -83,7 +84,7 @@ export function createApp(
   {
     send,
     games: gamesForEvent = showcaseGames,
-    now,
+    now = () => new Date(),
     answers = showcaseAnswers,
     connections = showcaseConnections,
     teamDuels = showcaseTeamDuels,
@@ -93,7 +94,10 @@ export function createApp(
   // Built once and shared, so every route that reads or writes a session agrees on it,
   // and counted requests share one limit per user. The relay map poll has its own (9.13).
   const session: SessionOptions = {
-    secret: config.sessionSecret,
+    secret: config.portal?.hackathonId
+      ? JSON.stringify([config.sessionSecret, config.portal.eventId, config.portal.hackathonId])
+      : config.sessionSecret,
+    roles: portalRoles(config, send, now),
     secure: config.sessionCookieSecure,
     organizers: new Set(config.organizers),
     mapScreens: new Set(config.mapScreens),
@@ -103,13 +107,13 @@ export function createApp(
   const messages = stationMessages(config, { send });
   const games = gamesForEvent({
     db,
-    now: now ?? (() => new Date()),
+    now,
     answers,
     stationMessages: messages,
     connections,
     // As the meeting hand-off judges setup (handoff-routes.ts): organizers need none.
     isReady: async (tx, id) =>
-      config.organizers.includes(id) || (await participantIsReady(tx, id, answers)),
+      (await setupExempt(tx, id, config, now)) || (await participantIsReady(tx, id, answers)),
   }).flatMap((entry) =>
     entry.game.id !== "team_duels" ? [entry] : teamDuels ? [{ ...entry, game: teamDuels }] : [],
   );
@@ -125,7 +129,7 @@ export function createApp(
   });
 
   // The Event side: logging in and out, and what a signed-in user sees.
-  app.route("/auth", authRoutes(session, config));
+  app.route("/auth", authRoutes(session, config, now));
   const openSeat = games.map((entry) => entry.game).find(isOpenSeatGame) ?? null;
   app.route("/api/v1/me", meRoutes({ session, answers, connections, teamDuels, openSeat, now }));
   app.route("/api/v1/me/group", myGroupRoutes({ session, connections, now }));

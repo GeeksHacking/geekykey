@@ -7,7 +7,7 @@ import { log } from "../lib/log.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { setChallenge, setConnectAcross, setShowcase } from "./event-settings.ts";
 import type { ConnectionsGame } from "./connections.ts";
-import type { GameOnStations } from "./games.ts";
+import type { GameOnStations, Tx } from "./games.ts";
 import {
   requireRole,
   requireSession,
@@ -45,10 +45,10 @@ export interface AdminRouteDeps {
   /** For the groups' Allocate, at random unless given. */
   shuffle?: Shuffle;
   /**
-   * Resets every participant, keeping the users given (9.22). src/app.ts hands it in, since it
+   * Resets every participant, keeping staff and map screens (9.22). src/app.ts hands it in, since it
    * empties every game's tables, which the base doesn't import.
    */
-  resetParticipants: (db: Db, keep: ReadonlySet<string>) => Promise<{ participants: number }>;
+  resetParticipants: (tx: Tx, session: SessionOptions) => Promise<{ participants: number }>;
 }
 
 /** Who may connect (BAC-140, agreement 0.14). */
@@ -206,12 +206,62 @@ export function adminRoutes({
   resetParticipants,
 }: AdminRouteDeps) {
   const app = new Hono<AppEnv & SessionEnv>();
-  app.use(requireSession(session), requireRole("organizer"));
+  app.use(requireSession(session), requireRole("organizer", "volunteer"));
+  app.get("/fallback-stations", async (c) => {
+    const board = await loadStationBoard(c.var.db, now());
+    return c.json({
+      stations: board.flatMap((s) =>
+        s.game === PASSPORT_GAME_ID && s.passport
+          ? [{ id: s.id, name: s.passport.name, online: s.online }]
+          : [],
+      ),
+    });
+  });
 
-  app.route(
-    "/groups",
-    adminGroupRoutes({ organizers: session.organizers, connections, now, shuffle }),
-  );
+  // The QR fallback (9.4): an organizer or volunteer logs a tap at a station for a
+  // participant. It goes through the station taps' pipeline, so the cooldown
+  // and the games treat it the same, with a client_tap_id of its own. Only a
+  // stamp slot takes one, so the passport counts it or holds it back. It is
+  // stored as no_game only if an organizer changes the station's game between
+  // this check and the pipeline's lock, which can happen only before the
+  // station's first counted tap (9.11).
+  app.post("/taps", jsonBody(fallbackTapSchema), async (c) => {
+    const { station_id, user_id } = c.req.valid("json");
+    const { db, config } = c.var;
+    const [inPassport] = await db
+      .select({ stationId: passportStations.stationId })
+      .from(passportStations)
+      .innerJoin(stations, and(eq(stations.id, passportStations.stationId), runsThePassport))
+      .where(eq(passportStations.stationId, station_id));
+    if (!inPassport) return c.json({ error: "not_found" }, 404);
+    const clientTapId = crypto.randomUUID();
+    const pipeline = new TapPipeline(db, {
+      cooldownSeconds: config.tapCooldownSeconds,
+      games,
+      now,
+    });
+    const [result] = await pipeline.ingest(
+      station_id,
+      [{ clientTapId, userId: user_id, tappedAt: null }],
+      "qr_fallback",
+    );
+    // The tap's ID, which the pipeline doesn't give back. The pipeline has committed, so the
+    // row is there.
+    const [stored] = await db
+      .select({ id: taps.id })
+      .from(taps)
+      .where(and(eq(taps.stationId, station_id), eq(taps.clientTapId, clientTapId)));
+    log("qr_fallback_logged", {
+      user_id: c.var.user.id,
+      station_id,
+      client_tap_id: clientTapId,
+    });
+    return c.json({ result: { id: stored!.id, status: result!.status } }, 201);
+  });
+
+  app.use(requireRole("organizer"));
+
+  app.route("/groups", adminGroupRoutes({ session, connections, now, shuffle }));
 
   // The Groups screen's switch: whether a connection needs different token kinds or different
   // groups. Each tap is judged by the setting at that tap, and connections already made stay.
@@ -245,8 +295,7 @@ export function adminRoutes({
   // connections, requests, places in groups and game records go. The organizers and the map
   // screens keep their accounts and tokens.
   app.post("/participants/reset", jsonBody(resetParticipantsSchema), async (c) => {
-    const keep = new Set([...session.organizers, ...session.mapScreens]);
-    const { participants } = await resetParticipants(c.var.db, keep);
+    const { participants } = await c.var.db.transaction((tx) => resetParticipants(tx, session));
     log("participants_reset", { user_id: c.var.user.id, participants });
     return c.json({ participants });
   });
@@ -290,47 +339,6 @@ export function adminRoutes({
       status,
     });
     return c.json({ taps: page.taps.map(tapBody), next_before_id: page.nextBeforeId });
-  });
-
-  // The QR fallback (9.4): an organizer logs a tap at a station for a
-  // participant. It goes through the station taps' pipeline, so the cooldown
-  // and the games treat it the same, with a client_tap_id of its own. Only a
-  // stamp slot takes one, so the passport counts it or holds it back. It is
-  // stored as no_game only if an organizer changes the station's game between
-  // this check and the pipeline's lock, which can happen only before the
-  // station's first counted tap (9.11).
-  app.post("/taps", jsonBody(fallbackTapSchema), async (c) => {
-    const { station_id, user_id } = c.req.valid("json");
-    const { db, config } = c.var;
-    const [inPassport] = await db
-      .select({ stationId: passportStations.stationId })
-      .from(passportStations)
-      .innerJoin(stations, and(eq(stations.id, passportStations.stationId), runsThePassport))
-      .where(eq(passportStations.stationId, station_id));
-    if (!inPassport) return c.json({ error: "not_found" }, 404);
-    const clientTapId = crypto.randomUUID();
-    const pipeline = new TapPipeline(db, {
-      cooldownSeconds: config.tapCooldownSeconds,
-      games,
-      now,
-    });
-    const [result] = await pipeline.ingest(
-      station_id,
-      [{ clientTapId, userId: user_id, tappedAt: null }],
-      "qr_fallback",
-    );
-    // The tap's ID, which the pipeline doesn't give back. The pipeline has committed, so the
-    // row is there.
-    const [stored] = await db
-      .select({ id: taps.id })
-      .from(taps)
-      .where(and(eq(taps.stationId, station_id), eq(taps.clientTapId, clientTapId)));
-    log("qr_fallback_logged", {
-      user_id: c.var.user.id,
-      station_id,
-      client_tap_id: clientTapId,
-    });
-    return c.json({ result: { id: stored!.id, status: result!.status } }, 201);
   });
 
   // The organizers' totals (9.5).

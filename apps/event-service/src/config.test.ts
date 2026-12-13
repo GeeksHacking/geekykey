@@ -44,3 +44,21 @@ for (const value of [
     });
   });
 }
+
+test("Portal role mode requires a valid mapping, backend and disabled dev login", () => {
+  const settings = {
+    ...SETTINGS,
+    EVENT_ID: "alpha",
+    GEEKYKEY_PUBLIC_URL: "https://key.test",
+    GEEKYKEY_SERVICE_URL: "https://service.test",
+    PORTAL_HACKATHON_ID: "11111111-1111-4111-8111-111111111111",
+    SESSION_SECRET: "long-enough-for-testing",
+    CLAIMS_STAND_IN_KEY: "a".repeat(64),
+    EVENT_SERVICE_KEY: "b".repeat(64),
+  };
+  assert.throws(() => loadConfig(settings), /PORTAL_HACKATHON_ID/);
+  const hosted = { ...settings, DEV_AUTH_ENABLED: "false", ORGANIZERS: "ignore-me" };
+  assert.throws(() => loadConfig({ ...hosted, GEEKYKEY_SERVICE_URL: "" }), /PORTAL_HACKATHON_ID/);
+  assert.throws(() => loadConfig({ ...hosted, PORTAL_HACKATHON_ID: "bad" }), /PORTAL_HACKATHON_ID/);
+  assert.deepEqual(loadConfig(hosted).organizers, []);
+});

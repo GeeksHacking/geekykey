@@ -246,6 +246,13 @@
       "when": 1794835964853,
       "tag": "0034_hint_hunt_rounds_keep_hints_and_tries",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1797137514640,
+      "tag": "0035_portal_permissions",
+      "breakpoints": true
     }
   ]
 }

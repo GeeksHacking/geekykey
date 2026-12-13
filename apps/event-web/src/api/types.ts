@@ -4,7 +4,7 @@
   change to the agreement instead.
 */
 
-export type Role = "participant" | "organizer";
+export type Role = "participant" | "organizer" | "volunteer";
 
 /** Stored tap statuses. `duplicate` is station-only and is not part of the admin/Event log. */
 export type TapStatus = "accepted" | "cooldown" | "no_game";

@@ -25,7 +25,7 @@ staging.
   lower-case UUID as `user_id` in its session and the Event login link. The claims backend must
   return that same UUID when resolving the owner of a station tap. The `profile` scope can give
   `name`, `given_name` and `family_name` in the ID token. GeekyKey reads only `name` for display.
-  Organizer and map access come from Event Service settings.
+  By default, organizer and map access come from Event Service settings.
   [Claims and token destinations](https://github.com/GeeksHacking/portal/blob/21726dca910010b659a0f2443d45b9baf0e53b82/GeeksHackingPortal.Api/Program.cs#L541-L602) · [Profile claims](https://github.com/GeeksHacking/portal/blob/21726dca910010b659a0f2443d45b9baf0e53b82/GeeksHackingPortal.Api/Program.cs#L792-L802)
 - Confirm the exact discovery issuer and signing keys for each environment. The Portal
   infrastructure names `portal-api.geekshacking.com` and `hackomania-api.geekshacking.com`. Use
@@ -136,3 +136,71 @@ After the approved merge, check that Cloud Run and all three Workers deployed su
 
 If sign-in fails, restore the recorded revisions and settings together and verify the
 previous sign-in flow. Claims migration and provider retirement are separate changes.
+
+## Opt in one event to Portal roles (draft)
+
+Keep both role settings absent until the event owner approves the switch. Sign-in alone
+continues to use the local organizer list. The code and tests use the contract in
+[section 7.6](../apps/API-AGREEMENT.md#76-portal-event-permissions-draft-off-by-default).
+The live dependencies are still open.
+
+- Confirm [Portal PR 248](https://github.com/GeeksHacking/portal/pull/248) has reached the
+  target issuer. The Portal team must allow the GeekyKey Web client to request `roles` and
+  include its ID in `OpenIddict:OrganizerRoleClients`. Check that the token response includes
+  `expires_in`, and UserInfo returns an explicit JSON null for a non-organizer.
+- Confirm the permission table with Qin Guan. Admin manages the event. Volunteer can log
+  manual check-ins, read the passport station picker and open the live map. A participant
+  plays games and can join a group. A Portal root account still needs event membership.
+  Keep dedicated map users in `MAP_SCREENS` and platform admins in `GEEKYKEY_ADMINS`.
+- Confirm the event's hackathon UUID with the Portal owner. Each Event Service needs its
+  own database, hostname, session secret and Event Service key. Keep clocks synchronized.
+  Before the repository split, carry the same login-link schema and role tests into both builds.
+
+### Prepare the services
+
+1. Apply Event migration `0035_portal_permissions` before starting the updated Event binary.
+   It adds a nullable JSON column to `users`. Upgrade both services and the Event screens
+   with the role settings absent. Older screens cannot read the volunteer role.
+2. Bind a private Workers KV namespace named `PORTAL_ROLE_GRANTS` to the GeekyKey Service
+   in the target environment only. Restrict access as for secrets. It holds bearer tokens
+   under random grant IDs until expiry, capped at 12 hours. KV keeps entries for at least
+   60 seconds. GeekyKey checks expiry itself and never sends a token to Event or the screens.
+   Keep grant values, authorization headers, links and callback parameters out of logs.
+3. In the chosen `EVENT_SERVICES` entry retain `portal_sign_in: true` and add
+   `"hackathon_id": "11111111-1111-4111-8111-111111111111"` using the actual UUID.
+   Set `PORTAL_HACKATHON_ID` to the same value on that Event Service. Set
+   `GEEKYKEY_SERVICE_URL` to the GeekyKey backend origin for authenticated rechecks.
+   Keep `GEEKYKEY_PUBLIC_URL` pointing at the screens. Leave dev login off.
+   Coordinate both changes. A mismatch blocks new logins. Switch Event first if local
+   permissions must stop immediately. Existing legacy cookies then fail verification.
+
+### Verify and roll back
+
+Run the local fixture tests above with the local databases. The Worker tests use an
+in-memory grant store and mock Portal. The Event tests use signed links and a fake GeekyKey
+recheck endpoint. For a manual local run, add the KV binding to a private local Wrangler
+configuration and set the fixture's `roles` map by hackathon UUID. By default it returns
+null. Use separate local screen hosts and the same test client as the sign-in fixture.
+
+Start from My tokens with an existing session. Open two events with different memberships.
+Each mapped event goes through Portal again to obtain the scope and check its own membership.
+Portal can reuse its login. A token launch still requires the same user and expires after
+60 seconds. Check that a volunteer can submit a tap and open the map, and receives 403 for
+the scan log, key rotation, exports and group changes. Check that a listed local organizer
+with null membership sees participant setup and can join a group.
+
+Change the membership while the screens are open. The next request after two minutes checks
+again through GeekyKey. Promotion removes the existing group place. Demotion allows a new
+join. Event retains the last known staff exclusion while the user is inactive. Event returns 401 when a check fails. A later request with the same cookie can succeed
+if the service recovers before expiry. An expired token requires a new sign-in.
+
+The browser callback and the Event Service recheck can reach different Cloudflare data
+centres. The [Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+keeps entries local to one centre. GeekyKey writes each grant once under a random KV key
+and asks Portal for the current role on each recheck. [KV propagation](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+can lag. If the grant is missing, GeekyKey returns 503 and Event denies the request.
+
+To roll back, verify the intended local `ORGANIZERS` first. Remove the two UUID settings
+together and rotate the Event session secret to prevent earlier local cookies working again.
+Keep the additive migration. Group places removed on promotion need a new join or manual
+placement. Remove the KV binding only after the last mapped event stops using it.

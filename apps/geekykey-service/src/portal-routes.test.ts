@@ -22,7 +22,10 @@ const bravo = "https://bravo.test";
 const alphaKey = "a".repeat(64);
 const bravoKey = "b".repeat(64);
 
-async function setup() {
+const alphaId = "11111111-1111-4111-8111-111111111111";
+const bravoId = "22222222-2222-4222-8222-222222222222";
+async function setup(roles = false) {
+  const grants = new Map<string, string>();
   const provider = await fakePortal(issuer, redirectUri);
   const config = loadConfig({
     ...env,
@@ -30,9 +33,31 @@ async function setup() {
     PORTAL_OIDC_REDIRECT_URI: redirectUri,
     PORTAL_OIDC_CLIENT_ID: PORTAL_TEST_CLIENT,
     PORTAL_OIDC_CLIENT_SECRET: PORTAL_TEST_SECRET,
+    PORTAL_ROLE_GRANTS: {
+      async get(key: string) {
+        return JSON.parse(grants.get(key) ?? "null");
+      },
+      async put(key: string, value: string) {
+        grants.set(key, value);
+      },
+    },
     EVENT_SERVICES: [
-      { id: "alpha", name: "Alpha", url: alpha, public_url: alpha, portal_sign_in: true },
-      { id: "bravo", name: "Bravo", url: bravo, public_url: bravo, portal_sign_in: true },
+      {
+        hackathon_id: roles ? alphaId : undefined,
+        id: "alpha",
+        name: "Alpha",
+        url: alpha,
+        public_url: alpha,
+        portal_sign_in: true,
+      },
+      {
+        hackathon_id: roles ? bravoId : undefined,
+        id: "bravo",
+        name: "Bravo",
+        url: bravo,
+        public_url: bravo,
+        portal_sign_in: true,
+      },
     ],
     EVENT_SERVICE_KEY_ALPHA: alphaKey,
     EVENT_SERVICE_KEY_BRAVO: bravoKey,
@@ -45,7 +70,11 @@ async function setup() {
         return Promise.resolve(new Response(null, { status: 503 }));
       const url = new URL(address);
       return url.hostname === "portal.test"
-        ? provider.respond(url, init.body instanceof URLSearchParams ? init.body : undefined)
+        ? provider.respond(
+            url,
+            init.body instanceof URLSearchParams ? init.body : undefined,
+            new Headers(init.headers).get("authorization"),
+          )
         : services.send(address, init);
     },
     stationSockets: fakeStationSockets(),
@@ -65,6 +94,8 @@ async function setup() {
 
   return {
     provider,
+    app,
+    grants,
     request,
     services,
     launch,
@@ -269,4 +300,92 @@ test("browser sign-in failures offer recovery on a trusted origin without echoin
   assert.equal(page.includes("private-provider-detail"), false);
   assert.equal(page.includes("fixture-authorization-code"), false);
   assert.equal(page.includes(cancelled.searchParams.get("state")!), false);
+});
+
+test("an existing session obtains independent roles for each event and rechecks only its own grant", async () => {
+  const { app, request, provider, grants } = await setup(true);
+  provider.roles.set(alphaId, "Admin");
+  provider.roles.set(bravoId, "Volunteer");
+  async function authorize(path: string, session = "") {
+    const start = await request(path, session);
+    assert.equal(
+      location(start).searchParams.get("scope"),
+      session ? "openid profile roles" : "openid profile",
+    );
+    const callback = location(await provider.respond(location(start)));
+    return request(callback.href, cookie(start, "__Host-gk_portal_login"));
+  }
+  const session = cookie(await authorize("/auth/login"), "__Host-gk_session");
+  const alphaResponse = await authorize(eventStart("alpha", newLoginTransactionId()), session);
+  const link = await loginLinks(alphaKey, "alpha").read(location(alphaResponse).hash.slice(7));
+  const permissions = link?.permissions;
+  assert.ok(permissions);
+  assert.equal(permissions.organizer_role, "Admin");
+  assert.equal(permissions.hackathon_id, alphaId);
+  assert.deepEqual(Object.keys(permissions).sort(), [
+    "checked_at",
+    "expires_at",
+    "grant",
+    "hackathon_id",
+    "organizer_role",
+  ]);
+  const other = await authorize(eventStart("bravo", newLoginTransactionId()), session);
+  assert.equal(
+    (await loginLinks(bravoKey, "bravo").read(location(other).hash.slice(7)))?.permissions
+      ?.organizer_role,
+    "Volunteer",
+  );
+  const check = (key: string, hackathon_id = alphaId, sub = PORTAL_TEST_USER) =>
+    app.request("/event-roles/v1/check", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ grant: permissions.grant, sub, hackathon_id }),
+    });
+  assert.equal((await check("bad")).status, 401);
+  assert.equal((await check(bravoKey, bravoId)).status, 403);
+  assert.equal((await check(alphaKey, alphaId, "other")).status, 400);
+  assert.equal((await check(alphaKey, alphaId, bravoId)).status, 403);
+  provider.roles.delete(alphaId);
+  const revoked = await check(alphaKey);
+  assert.equal(revoked.status, 200);
+  assert.equal(revoked.headers.get("Cache-Control"), "no-store");
+  assert.equal((await revoked.json<{ organizer_role: unknown }>()).organizer_role, null);
+  for (const overrides of [
+    { sub: "other" },
+    { hackathon_id: bravoId },
+    { organizer_role: "Owner" },
+    { organizer_role: undefined },
+  ]) {
+    Object.assign(provider.userInfoOverrides, overrides);
+    assert.equal((await check(alphaKey)).status, 503);
+    assert.equal(
+      (await authorize(eventStart("alpha", newLoginTransactionId()), session)).status,
+      503,
+    );
+    for (const key of Object.keys(overrides)) delete provider.userInfoOverrides[key];
+  }
+  grants.clear();
+  assert.equal((await check(alphaKey)).status, 503);
+});
+
+test("a role-scoped authorization preserves the token launch and rejects a reduced scope", async () => {
+  const env = await setup(true);
+  const session = await signedIn(env);
+  const result = await env.launch(session, { event_id: "alpha" });
+  const launch = location(result).searchParams.get("launch")!;
+  const context = cookie(result, "__Host-gk_event_launch");
+  const path = eventStart("alpha", newLoginTransactionId()) + "&launch=" + launch;
+  async function authorize() {
+    const start = await env.request(path, session + "; " + context);
+    const callback = location(await env.provider.respond(location(start)));
+    return env.request(callback.href, cookie(start, "__Host-gk_portal_login") + "; " + context);
+  }
+  env.provider.tokenOverrides.scope = "openid profile";
+  assert.equal((await authorize()).status, 401);
+  delete env.provider.tokenOverrides.scope;
+  const signed = await authorize();
+  const link = await loginLinks(alphaKey, "alpha").read(location(signed).hash.slice(7));
+  assert.equal(link?.permissions?.organizer_role, null);
+  assert.equal(link?.launch, launch);
+  assert.equal(link?.joinGroup, true);
 });

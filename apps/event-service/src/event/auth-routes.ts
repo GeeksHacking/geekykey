@@ -12,8 +12,10 @@ import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import type { Config } from "../config.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { eventRole, fresh } from "./portal-roles.ts";
 import { saveLogin } from "./display-names.ts";
-import { users } from "./schema.ts";
+import { lockAllocation } from "./groups.ts";
+import { groupMembers, users } from "./schema.ts";
 import { clearSession, issueSession, type SessionOptions } from "./session-auth.ts";
 import { keepKinds } from "./user-kinds.ts";
 import { useLoginLink } from "./used-login-links.ts";
@@ -28,7 +30,7 @@ const transactionSchema = z.object({
 });
 
 /** Browser sign-in and sign-out, mounted at /auth. */
-export function authRoutes(session: SessionOptions, config: Config) {
+export function authRoutes(session: SessionOptions, config: Config, now: () => Date) {
   const app = new Hono<AppEnv>();
   const { portal } = config;
 
@@ -93,6 +95,8 @@ export function authRoutes(session: SessionOptions, config: Config) {
 
       const transaction = transactionSchema.parse(JSON.parse(cookie));
       if (
+        link.permissions?.hackathon_id !== portal.hackathonId ||
+        (link.permissions && !fresh(link.permissions, now().getTime())) ||
         transaction.expiresAt <= Date.now() ||
         transaction.id !== link.jti ||
         transaction.launch !== link.launch
@@ -104,18 +108,51 @@ export function authRoutes(session: SessionOptions, config: Config) {
       const expiresAt = new Date(Math.max(transaction.expiresAt, link.expiresAt.getTime()));
       const accepted = await c.var.db.transaction(async (tx) => {
         if (!(await useLoginLink(tx, { jti: link.jti, expiresAt }))) return false;
+        if (link.permissions) {
+          // A delayed browser must not restore a role superseded by another sign-in or recheck.
+          if (link.permissions.organizer_role) await lockAllocation(tx);
+          const [existing] = await tx
+            .select({ permissions: users.permissions })
+            .from(users)
+            .where(eq(users.id, link.userId))
+            .for("update");
+          const previous = existing?.permissions;
+          if (
+            previous &&
+            previous.hackathon_id === link.permissions.hackathon_id &&
+            previous.checked_at > link.permissions.checked_at
+          )
+            return false;
+          if (link.permissions.organizer_role)
+            await tx.delete(groupMembers).where(eq(groupMembers.userId, link.userId));
+        }
         await saveLogin(tx, link.userId, link.name);
+        if (link.permissions)
+          await tx
+            .update(users)
+            .set({ permissions: link.permissions })
+            .where(eq(users.id, link.userId));
         if (link.kind) await keepKinds(tx, [{ userId: link.userId, kind: link.kind }]);
         return true;
       });
       if (!accepted) return c.json({ error: "invalid_login_link" }, 401);
 
       deleteCookie(c, cookieName, cookieOptions);
-      await issueSession(c, link.userId, session);
-      const organizer = session.organizers.has(link.userId);
+      await issueSession(c, link.userId, session, link.permissions?.expires_at);
+      const role = link.permissions
+        ? eventRole(link.permissions)
+        : session.organizers.has(link.userId)
+          ? "organizer"
+          : "participant";
       return c.json({
-        join_group_for: link.joinGroup === true && !organizer ? link.userId : null,
-        return_to: transaction.returnTo ?? (organizer ? "/admin/stations" : "/"),
+        join_group_for: link.joinGroup === true && role === "participant" ? link.userId : null,
+        return_to:
+          transaction.returnTo ??
+          (role === "organizer"
+            ? "/admin/stations"
+            : role === "volunteer"
+              ? "/admin/fallback"
+              : "/"),
       });
     });
   }

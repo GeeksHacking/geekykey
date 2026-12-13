@@ -14,7 +14,7 @@ createServer(async (request, response) => {
     const result =
       url.pathname === "/test-authorizations"
         ? Response.json(provider.authorizations)
-        : await provider.respond(url, body);
+        : await provider.respond(url, body, request.headers.authorization);
     response.writeHead(result.status, Object.fromEntries(result.headers));
     response.end(Buffer.from(await result.arrayBuffer()));
   } catch {

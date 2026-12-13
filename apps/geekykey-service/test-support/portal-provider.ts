@@ -35,6 +35,10 @@ export async function fakePortal(issuer: string, redirectUri: string) {
     use: "sig",
   };
   const codes = new Map<string, URLSearchParams>();
+  const tokenOverrides: Record<string, unknown> = {};
+  const userInfoOverrides: Record<string, unknown> = {};
+  const roles = new Map<string, "Admin" | "Volunteer" | null>();
+  const tokens = new Set<string>();
   let authorizations = 0;
   const idTokenOverrides: Record<string, unknown> = {};
 
@@ -42,7 +46,7 @@ export async function fakePortal(issuer: string, redirectUri: string) {
     return Response.json({ error: code }, { status: 400 });
   }
 
-  async function respond(url: URL, body?: URLSearchParams) {
+  async function respond(url: URL, body?: URLSearchParams, authorization?: string | null) {
     switch (url.pathname) {
       case "/.well-known/openid-configuration":
         return Response.json({
@@ -63,7 +67,7 @@ export async function fakePortal(issuer: string, redirectUri: string) {
           query.get("client_id") !== PORTAL_TEST_CLIENT ||
           query.get("redirect_uri") !== redirectUri ||
           query.get("response_type") !== "code" ||
-          query.get("scope") !== "openid profile" ||
+          !["openid profile", "openid profile roles"].includes(query.get("scope") ?? "") ||
           query.get("code_challenge_method") !== "S256" ||
           !query.has("code_challenge") ||
           !query.has("state") ||
@@ -117,10 +121,25 @@ export async function fakePortal(issuer: string, redirectUri: string) {
           privateKey,
           encoder.encode(unsigned),
         );
+        const token = crypto.randomUUID();
+        if (query.get("scope") === "openid profile roles") tokens.add("Bearer " + token);
         return Response.json({
+          expires_in: 3600,
           id_token: `${unsigned}.${base64Url(new Uint8Array(signature))}`,
-          access_token: "local-access-token",
+          access_token: token,
           token_type: "Bearer",
+          ...tokenOverrides,
+        });
+      }
+      case "/connect/userinfo": {
+        if (!tokens.has(authorization ?? "")) return new Response(null, { status: 403 });
+        const hackathon_id = url.searchParams.get("hackathon_id");
+        if (!hackathon_id) return error("invalid_request");
+        return Response.json({
+          sub: PORTAL_TEST_USER,
+          hackathon_id,
+          organizer_role: roles.get(hackathon_id) ?? null,
+          ...userInfoOverrides,
         });
       }
       default:
@@ -131,6 +150,9 @@ export async function fakePortal(issuer: string, redirectUri: string) {
   return {
     respond,
     idTokenOverrides,
+    tokenOverrides,
+    roles,
+    userInfoOverrides,
     get authorizations() {
       return authorizations;
     },

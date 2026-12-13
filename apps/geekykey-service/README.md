@@ -71,7 +71,8 @@ the Worker's `waitUntil`, so the station doesn't wait for it.
 
 GeekyKey signs Portal users in, then returns them to their local page or to an event's screen
 origin from `EVENT_SERVICES`. An event login link is bound to the event and its browser
-transaction. See [Portal sign-in setup](../../docs/portal-sign-in.md).
+transaction. Adding `hackathon_id` to a Portal event enables role checks and requires the
+private `PORTAL_ROLE_GRANTS` KV binding. Only GeekyKey handles the access token. See [Portal sign-in setup](../../docs/portal-sign-in.md).
 
 **`GET /api/v1/me`** reads the session, asks the claims stand-in for the user's tokens, and
 lists the events configured for Portal sign-in. The stand-in has four seconds to answer.

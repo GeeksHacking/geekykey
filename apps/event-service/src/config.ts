@@ -1,4 +1,4 @@
-import { eventIdSchema, loginOrigin } from "@geekykey/login-link";
+import { hackathonId, eventIdSchema, loginOrigin } from "@geekykey/login-link";
 
 export interface Config {
   /**
@@ -49,7 +49,7 @@ export interface Config {
    */
   mapScreens: string[];
   /** The identity of this Event Service in GeekyKey's registry. */
-  portal?: { eventId: string; geekykeyOrigin: string };
+  portal?: { hackathonId?: string; eventId: string; geekykeyOrigin: string };
 }
 
 /**
@@ -225,13 +225,25 @@ function geekykeyServiceUrlFromEnv(env: Env): string | undefined {
 
 function portalFromEnv(env: Env): Config["portal"] {
   const { EVENT_ID, GEEKYKEY_PUBLIC_URL } = env;
-  if (!EVENT_ID && !GEEKYKEY_PUBLIC_URL) return undefined;
+  if (!EVENT_ID && !GEEKYKEY_PUBLIC_URL && !env.PORTAL_HACKATHON_ID) return undefined;
   const eventId = eventIdSchema.safeParse(EVENT_ID);
   if (!eventId.success)
     throw new ConfigError("EVENT_ID must contain lower-case letters, digits or _");
   const origin = loginOrigin.safeParse(GEEKYKEY_PUBLIC_URL);
   if (!origin.success)
     throw new ConfigError("GEEKYKEY_PUBLIC_URL must be an HTTPS or local HTTP origin");
+  if (env.PORTAL_HACKATHON_ID) {
+    const id = hackathonId.safeParse(env.PORTAL_HACKATHON_ID);
+    if (
+      !id.success ||
+      !geekykeyServiceUrlFromEnv(env) ||
+      boolFromEnv(env, "DEV_AUTH_ENABLED", false)
+    )
+      throw new ConfigError(
+        "PORTAL_HACKATHON_ID requires a canonical UUID, GEEKYKEY_SERVICE_URL and dev auth off",
+      );
+    return { eventId: eventId.data, geekykeyOrigin: origin.data, hackathonId: id.data };
+  }
   return { eventId: eventId.data, geekykeyOrigin: origin.data };
 }
 
@@ -252,7 +264,9 @@ export function loadConfig(env: Env): Config {
     claimsStandInKey: keyFromEnv(env, "CLAIMS_STAND_IN_KEY", devAuthEnabled),
     eventServiceKey: keyFromEnv(env, "EVENT_SERVICE_KEY", devAuthEnabled),
     geekykeyServiceUrl: geekykeyServiceUrlFromEnv(env),
-    organizers: userIdsFromEnv(env, "ORGANIZERS", devAuthEnabled, DEV_ORGANIZERS),
+    organizers: env.PORTAL_HACKATHON_ID
+      ? []
+      : userIdsFromEnv(env, "ORGANIZERS", devAuthEnabled, DEV_ORGANIZERS),
     // Locally the organizer reads the map, so there's no map screen until one is listed.
     mapScreens: userIdsFromEnv(env, "MAP_SCREENS", devAuthEnabled, []),
     portal: portalFromEnv(env),

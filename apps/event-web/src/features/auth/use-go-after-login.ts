@@ -3,7 +3,7 @@ import { useCallback } from "react";
 
 import type { Role } from "@/api/types";
 import { isSafeReturnTo } from "@/lib/return-path";
-import { homePathFor } from "@/features/auth/paths";
+import { homePathFor } from "@/lib/home-path";
 
 /**
  * After sign-in, go back to where the user was, or to their role's home.

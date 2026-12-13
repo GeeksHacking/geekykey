@@ -1,4 +1,4 @@
-import { eventIdSchema, loginOrigin, loginUrl } from "@geekykey/login-link";
+import { hackathonId, eventIdSchema, loginOrigin, loginUrl } from "@geekykey/login-link";
 import { z } from "zod";
 
 /** An Event Service this Worker takes stations' taps for: one entry in EVENT_SERVICES. */
@@ -24,6 +24,7 @@ export interface EventServiceEntry {
   meetings: boolean;
   /** Whether its public screens use GeekyKey Portal sign-in. */
   portalSignIn: boolean;
+  hackathonId?: string;
   /**
    * The Event Service key its requests carry, from the secret
    * EVENT_SERVICE_KEY_<ID>. 64 lower-case hex characters, as `openssl rand
@@ -83,6 +84,7 @@ export interface Config {
 }
 
 export interface PortalConfig {
+  grants?: Pick<KVNamespace, "get" | "put">;
   issuer: URL;
   clientId: string;
   clientSecret: string;
@@ -166,6 +168,7 @@ const eventServicesSetting = z
       // No key goes there, but it's where a browser is sent, so the same rule holds.
       public_url: address.optional(),
       meetings: z.boolean().optional(),
+      hackathon_id: hackathonId.optional(),
       portal_sign_in: z.boolean().optional(),
     }),
   )
@@ -252,16 +255,25 @@ export function loadConfig(settings: object): Config {
     "EVENT_SERVICES",
     eventServicesSetting,
     jsonSetting(env, "EVENT_SERVICES"),
-  ).map(({ id, name, url, public_url, meetings, portal_sign_in }) => ({
+  ).map(({ id, name, url, public_url, meetings, portal_sign_in, hackathon_id }) => ({
     id,
     name,
     url,
     publicUrl: public_url ?? null,
     meetings: meetings ?? false,
+    ...(hackathon_id && { hackathonId: hackathon_id }),
     portalSignIn: portal_sign_in ?? false,
     key: keyFromEnv(env, `EVENT_SERVICE_KEY_${id.toUpperCase()}`),
   }));
   const portal = portalFromEnv(env);
+  if (eventServices.some((e) => e.hackathonId)) {
+    if (!portal || eventServices.some((e) => e.hackathonId && !e.portalSignIn))
+      throw new ConfigError("hackathon_id requires portal_sign_in and Portal settings");
+    const grants = required(env, "PORTAL_ROLE_GRANTS") as KVNamespace;
+    if (typeof grants?.get !== "function" || typeof grants.put !== "function")
+      throw new ConfigError("PORTAL_ROLE_GRANTS must be a KV binding");
+    portal.grants = grants;
+  }
   const portalEvents = eventServices.filter(({ portalSignIn }) => portalSignIn);
   if (portalEvents.length > 0 && !portal) {
     throw new ConfigError("Portal events require PORTAL_OIDC settings");

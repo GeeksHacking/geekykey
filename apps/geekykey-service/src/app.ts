@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { roleRoutes } from "./portal-roles.ts";
 import { authRoutes } from "./auth-routes.ts";
 import { StandInClaims } from "./claims.ts";
 import type { Config } from "./config.ts";
@@ -79,6 +80,7 @@ export function createApp(
 
   app.use("/api/*", noStore);
   app.use("/auth/*", noStore);
+  app.use("/event-roles/*", noStore);
 
   // Hono's default is a plain-text body; the agreement puts every error in the JSON envelope.
   app.notFound((c) => c.json({ error: "not_found" }, 404));
@@ -131,6 +133,8 @@ export function createApp(
   }));
   const eventServices = eventServiceEntries.map(({ service }) => service);
 
+  if (config.portal?.grants)
+    app.route("/event-roles/v1", roleRoutes(config.portal, config.eventServices, send));
   app.route("/auth", authRoutes(session, config, send, claims, claimsDeadlineMs));
   // Starts empty, and lives as long as the Worker's isolate.
   const stationsCopy = new StationsCopy({

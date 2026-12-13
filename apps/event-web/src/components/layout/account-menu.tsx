@@ -52,7 +52,11 @@ export function AccountMenu({ user, onSignOut }: AccountMenuProps) {
             {user.display_name ?? "Participant"}
           </p>
           <p className="text-xs text-muted-foreground">
-            {user.role === "organizer" ? "Organiser" : "Participant"}
+            {user.role === "organizer"
+              ? "Organiser"
+              : user.role === "volunteer"
+                ? "Volunteer"
+                : "Participant"}
           </p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

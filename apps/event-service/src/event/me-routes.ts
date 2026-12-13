@@ -12,6 +12,7 @@ import {
   type SessionOptions,
   type SessionUser,
 } from "./session-auth.ts";
+import { staff, setupExempt } from "./portal-roles.ts";
 import { participantIsReady } from "./participant-setup.ts";
 import { loadMyPhrase, type MyPhrase } from "./phrase.ts";
 import { loadMe } from "./me.ts";
@@ -179,7 +180,14 @@ export function meRoutes({
     const rounds = teamDuels
       ? await teamDuels.roundsOf(c.var.db, user.id, now())
       : { round: null, round_wins: 0 };
-    const phrase = await loadMyPhrase(c.var.db, user.id, session.organizers, connections);
+    const phrase = await loadMyPhrase(
+      c.var.db,
+      user.id,
+      await staff(c.var.db, session, {
+        ids: [user.id, ...connections.map((connection) => connection.withUserId)],
+      }),
+      connections,
+    );
     const seat = openSeat ? await openSeat.seatOf(c.var.db, user.id, now()) : null;
     return c.json({
       round_wins: rounds.round_wins,
@@ -290,7 +298,9 @@ export function meRoutes({
           db,
           answer,
           now(),
-          async (tx, id) => session.organizers.has(id) || (await participantIsReady(tx, id, game)),
+          async (tx, id) =>
+            (await setupExempt(tx, id, c.var.config, now)) ||
+            (await participantIsReady(tx, id, game)),
         )
       : { status: "not_found" as const };
     if (result.status === "not_found") return c.json({ error: "not_found" }, 404);
