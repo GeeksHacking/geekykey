@@ -1,3 +1,4 @@
+import type { RoleGrant } from "@geekykey/login-link";
 import { type AvatarLook, TOKEN_KIND_MAX } from "@geekykey/handoff";
 import {
   boolean,
@@ -19,8 +20,7 @@ import { groupId, isoNow, isoTimestamp, stationId, userId } from "../db/columns.
  */
 
 /**
- * The users who have logged in to this Event Service, by their user ID. Who
- * is an organizer comes from the ORGANIZERS setting, not from here.
+ * The users who have logged in to this Event Service, by their user ID. Portal events share the latest verified grant across instances.
  */
 export const users = mysqlTable("users", {
   id: userId("id").primaryKey(),
@@ -40,6 +40,7 @@ export const users = mysqlTable("users", {
    * BAC-191). Only its shape is checked, so it can hold a colour the screens added later.
    */
   avatar: json("avatar").$type<AvatarLook>(),
+  permissions: json("permissions").$type<RoleGrant>(),
   createdAt: isoTimestamp("created_at").notNull().$defaultFn(isoNow),
 });
 

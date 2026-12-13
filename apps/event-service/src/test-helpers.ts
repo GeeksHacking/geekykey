@@ -38,6 +38,7 @@ export const screensSchemas = (await import(
   | "stationResponseSchema"
   | "setStationPassportResponseSchema"
   | "listTapsResponseSchema"
+  | "fallbackStationsSchema"
   | "fallbackTapResponseSchema"
   | "statsResponseSchema"
   | "meResponseSchema"

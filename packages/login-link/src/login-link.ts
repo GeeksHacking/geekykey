@@ -13,6 +13,22 @@ export const loginTransactionId = z.string().regex(/^[0-9a-f]{32}$/);
 export const eventIdSchema = z.string().regex(/^[a-z0-9_]+$/);
 
 /** The payload's rules (the API agreement's 11.9). */
+export const hackathonId = z
+  .string()
+  .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+  .refine((id) => id !== "00000000-0000-0000-0000-000000000000");
+export const roleGrant = z
+  .object({
+    hackathon_id: hackathonId,
+    organizer_role: z.enum(["Admin", "Volunteer"]).nullable(),
+    grant: loginTransactionId,
+    checked_at: z.int().positive(),
+    expires_at: z.int().positive(),
+  })
+  .strict();
+export type RoleGrant = z.infer<typeof roleGrant>;
+export const ROLE_CHECK_MS = 120_000;
+
 const payloadSchema = z.object({
   v: z.literal(2),
   aud: eventIdSchema,
@@ -27,6 +43,7 @@ const payloadSchema = z.object({
   jti: loginTransactionId,
   launch: loginTransactionId.optional(),
   kind: loginKind.optional(),
+  permissions: roleGrant.optional(),
   join_group: z.literal(true).optional(),
 });
 
@@ -43,6 +60,7 @@ export interface LoginLink {
   jti: string;
   launch?: string;
   kind?: string;
+  permissions?: RoleGrant;
   joinGroup?: true;
   /** `exp`: when it stops working. */
   expiresAt: Date;
@@ -62,6 +80,7 @@ export interface LoginLinks {
     transactionId: string;
     launch?: string;
     kind?: string;
+    permissions?: RoleGrant;
     joinGroup?: true;
     now?: Date;
   }): Promise<MadeLoginLink>;
@@ -78,7 +97,16 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
   const key = loginLinkKey(eventServiceKey, "geekykey login link v2");
 
   return {
-    async make({ userId, name, transactionId, launch, kind, joinGroup, now = new Date() }) {
+    async make({
+      userId,
+      name,
+      transactionId,
+      launch,
+      kind,
+      joinGroup,
+      permissions,
+      now = new Date(),
+    }) {
       const exp = Math.floor(now.getTime() / 1000) + LIFETIME_SECONDS;
       // Cut by code points, so a name is never cut through the middle of one.
       const cutName = name === null ? null : [...name].slice(0, LOGIN_LINK_NAME_MAX).join("");
@@ -92,6 +120,7 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
         launch,
         kind,
         join_group: joinGroup,
+        permissions,
       };
       const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
       const signature = await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(body));
@@ -131,7 +160,7 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
       }
       const payload = payloadSchema.safeParse(json);
       if (!payload.success) return null;
-      const { aud, sub, name, exp, jti, launch, kind, join_group } = payload.data;
+      const { aud, sub, name, exp, jti, launch, kind, join_group, permissions } = payload.data;
       if (aud !== eventId || exp * 1000 <= now.getTime() || (!launch && (kind || join_group)))
         return null;
       return {
@@ -139,6 +168,7 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
         name,
         jti,
         expiresAt: new Date(exp * 1000),
+        ...(permissions && { permissions }),
         ...(launch && { launch }),
         ...(kind && { kind }),
         ...(join_group && { joinGroup: join_group }),

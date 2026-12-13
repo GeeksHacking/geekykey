@@ -16,6 +16,23 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 describe("FallbackScreen", () => {
+  it("volunteers use the limited picker and see no station management link", async () => {
+    const api = createMockClient({ latencyMs: [0, 0], storage: null });
+    api.mock.setSession(SEEDED_ORGANIZER_ID);
+    api.mock.data.users.find((u) => u.id === SEEDED_ORGANIZER_ID)!.role = "volunteer";
+    api.mock.data.stations = [];
+    const board = vi.spyOn(api, "listStationBoard");
+    const { Providers } = createTestProviders(api);
+    render(
+      <Providers>
+        <FallbackScreen volunteer />
+      </Providers>,
+    );
+    expect(await screen.findByText("No stations to log for")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(board).not.toHaveBeenCalled();
+  });
+
   it("offers station setup when the station list is empty", async () => {
     const api = createMockClient({ latencyMs: [0, 0], storage: null });
     api.mock.setSession(SEEDED_ORGANIZER_ID);

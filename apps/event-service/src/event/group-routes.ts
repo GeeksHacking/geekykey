@@ -1,3 +1,4 @@
+import { staff } from "./portal-roles.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
@@ -16,7 +17,6 @@ import {
   loadGroupBoard,
   loadMyGroup,
   MIN_PER_GROUP,
-  type Organizers,
   placeMember,
   removeMember,
   resetAllocation,
@@ -116,15 +116,18 @@ export function myGroupRoutes({
 }) {
   const app = new Hono<AppEnv & SessionEnv>();
 
-  const { organizers } = session;
-
   app.get("/", requireSession(session), async (c) =>
-    c.json(myGroupBody(await loadMyGroup(c.var.db, c.var.user.id, organizers, connections))),
+    c.json(
+      myGroupBody(
+        await loadMyGroup(c.var.db, c.var.user.id, await staff(c.var.db, session), connections),
+      ),
+    ),
   );
 
   app.post("/", requireSession(session), requireRole("participant"), async (c) => {
     const { db, user } = c.var;
-    await joinGroups(db, user.id, now(), organizers);
+    const organizers = await staff(db, session);
+    await joinGroups(db, user.id, now(), organizers, session.roles?.hackathon);
     return c.json(myGroupBody(await loadMyGroup(db, user.id, organizers, connections)));
   });
 
@@ -183,13 +186,12 @@ const placeMemberSchema = z.object({ group_id: z.string().nullable() });
  * organizers through.
  */
 export function adminGroupRoutes({
-  organizers,
+  session,
   connections,
   now = () => new Date(),
   shuffle = shuffleAtRandom,
 }: {
-  /** From config.organizers: the accounts kept out of every group. */
-  organizers: Organizers;
+  session: SessionOptions;
   /** The event's connections game, for the groups each group has reached, or null for none. */
   connections: ConnectionsGame | null;
   now?: () => Date;
@@ -199,7 +201,7 @@ export function adminGroupRoutes({
   const app = new Hono<AppEnv & SessionEnv>();
 
   /** The board as it is now, which every route that changes it answers with. */
-  const loadBoard = (db: Db) => loadGroupBoard(db, organizers, connections);
+  const loadBoard = async (db: Db) => loadGroupBoard(db, await staff(db, session), connections);
 
   app.get("/", async (c) => c.json(groupBoardBody(await loadBoard(c.var.db))));
 
@@ -214,7 +216,7 @@ export function adminGroupRoutes({
   app.put("/phrase", jsonBody(setPhraseSchema), async (c) => {
     const { db, user } = c.var;
     const words = c.req.valid("json").phrase;
-    await setPhrase(db, words, organizers);
+    await setPhrase(db, words, await staff(db, session));
     // The word count, not the words, which participants are there to find out.
     log("phrase_changed", { user_id: user.id, word_count: words?.length ?? 0 });
     return c.json(groupBoardBody(await loadBoard(db)));
@@ -246,7 +248,14 @@ export function adminGroupRoutes({
     const { db, user } = c.var;
     const userId = c.req.param("userId");
     const groupId = c.req.valid("json").group_id;
-    const refusal = await placeMember(db, userId, groupId, now(), organizers);
+    const refusal = await placeMember(
+      db,
+      userId,
+      groupId,
+      now(),
+      await staff(db, session),
+      session.roles?.hackathon,
+    );
     if (refusal === "not_found") return c.json({ error: "not_found" }, 404);
     if (refusal === "organizer") return c.json({ error: "forbidden" }, 403);
     log("group_member_moved", { user_id: user.id, member_id: userId, group_id: groupId });
@@ -263,7 +272,7 @@ export function adminGroupRoutes({
   });
 
   app.post("/allocate", async (c) => {
-    const refusal = await allocateWaiting(c.var.db, now(), shuffle, organizers);
+    const refusal = await allocateWaiting(c.var.db, now(), shuffle, await staff(c.var.db, session));
     if (refusal) return c.json(refusal, 409);
     log("groups_allocated", { user_id: c.var.user.id });
     return c.json(groupBoardBody(await loadBoard(c.var.db)));
@@ -283,7 +292,7 @@ export function adminGroupRoutes({
       },
       now(),
       shuffle,
-      organizers,
+      await staff(c.var.db, session),
     );
     if (refusal) return c.json(refusal, 409);
     const board = await loadBoard(c.var.db);
@@ -300,10 +309,14 @@ export function adminGroupRoutes({
 
   // Each person's group, times and how they were placed, as a file for the report.
   app.get("/export.csv", async (c) =>
-    c.body(await exportGroupsCsv(c.var.db), 200, {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="geekykey-groups.csv"',
-    }),
+    c.body(
+      await exportGroupsCsv(c.var.db, session.roles ? await staff(c.var.db, session) : undefined),
+      200,
+      {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="geekykey-groups.csv"',
+      },
+    ),
   );
 
   return app;

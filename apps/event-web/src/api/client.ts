@@ -90,6 +90,9 @@ export interface ApiClient {
    */
   listStationBoard(): Promise<EventStationBoardResponse>;
 
+  /** GET /api/v1/admin/fallback-stations (agreement 9.4). */
+  listFallbackStations(): Promise<{ stations: { id: string; name: string; online: boolean }[] }>;
+
   /** POST /api/v1/admin/stations (agreement 9.7). The key in the response is shown once. */
   createStation(input: CreateStationRequest): Promise<StationKeyResponse>;
 

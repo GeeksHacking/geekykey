@@ -286,3 +286,27 @@ test("the optional writer hash never prevents startup and only valid hashes enab
     "a".repeat(64),
   );
 });
+
+test("Portal roles require a canonical hackathon, Portal sign-in and a private grant store", () => {
+  const entry = {
+    ...env.EVENT_SERVICES[0],
+    portal_sign_in: true,
+    public_url: "https://event.test",
+  };
+  const hackathon_id = "11111111-1111-4111-8111-111111111111";
+  for (const id of ["bad", "00000000-0000-0000-0000-000000000000"]) {
+    assert.throws(
+      () => loadConfig({ ...env, EVENT_SERVICES: [{ ...entry, hackathon_id: id }] }),
+      /EVENT_SERVICES/,
+    );
+  }
+  assert.throws(
+    () =>
+      loadConfig({ ...env, EVENT_SERVICES: [{ ...entry, hackathon_id, portal_sign_in: false }] }),
+    /portal_sign_in/,
+  );
+  assert.throws(
+    () => loadConfig({ ...env, EVENT_SERVICES: [{ ...entry, hackathon_id }] }),
+    /PORTAL_ROLE_GRANTS/,
+  );
+});

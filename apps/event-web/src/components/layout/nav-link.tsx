@@ -8,6 +8,7 @@ export type NavTarget =
   | "/connections"
   | "/passport"
   | "/profile"
+  | "/map"
   | "/admin/stations"
   | "/admin/groups"
   | "/admin/taps"

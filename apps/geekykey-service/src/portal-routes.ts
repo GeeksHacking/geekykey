@@ -1,4 +1,5 @@
 import {
+  type RoleGrant,
   eventIdSchema,
   LOGIN_LAUNCH_SECONDS,
   LOGIN_LINK_NAME_MAX,
@@ -15,6 +16,7 @@ import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import * as oauth from "oauth4webapi";
 import { z } from "zod";
 import { type Claims, ClaimsUnavailable } from "./claims.ts";
+import { issueGrant, portalUserId } from "./portal-roles.ts";
 import { loginFailure } from "./login-failure.ts";
 import { tokenUid } from "./lib/token-uid.ts";
 import type { EventServiceEntry, PortalConfig } from "./config.ts";
@@ -55,10 +57,6 @@ const pendingLogin = z.object({
   expiresAt: z.number(),
 });
 
-// The Portal sets sub to User.Id.ToString(). Keep the canonical UUID as the
-// same user_id the claims backend supplies for station taps.
-const portalUserId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
 export function portalRoutes(
   session: SessionOptions,
   portal: PortalConfig,
@@ -72,8 +70,10 @@ export function portalRoutes(
   const launchCookie = `${session.secure ? "__Host-" : ""}gk_event_launch`;
   const cookieOptions = { path: "/", secure: session.secure } as const;
   const configuredEvents = new Map(
-    events.flatMap(({ id, key, portalSignIn, publicUrl }) =>
-      portalSignIn && publicUrl ? [[id, { links: loginLinks(key, id), publicUrl }] as const] : [],
+    events.flatMap(({ id, key, portalSignIn, hackathonId, publicUrl }) =>
+      portalSignIn && publicUrl
+        ? [[id, { links: loginLinks(key, id), hackathonId, publicUrl }] as const]
+        : [],
     ),
   );
 
@@ -123,7 +123,12 @@ export function portalRoutes(
     return { back: `/login${search}`, retry: `/auth/login${search}` };
   }
 
-  async function resume(c: Context, target: z.infer<typeof destination>, user: SessionUser) {
+  async function resume(
+    c: Context,
+    target: z.infer<typeof destination>,
+    user: SessionUser,
+    permissions?: RoleGrant,
+  ) {
     if (!("event_id" in target)) return c.redirect(target.return_to ?? "/", 303);
 
     const event = configuredEvents.get(target.event_id);
@@ -147,6 +152,7 @@ export function portalRoutes(
 
     const { link } = await event.links.make({
       ...user,
+      permissions,
       transactionId: target.transaction,
       launch: context?.id,
       kind: context?.kind,
@@ -241,10 +247,16 @@ export function portalRoutes(
     }
 
     const user = await readSession(c, session);
-    if (user && portalUserId.test(user.userId)) {
+    const needsRoles =
+      "event_id" in target.data && configuredEvents.get(target.data.event_id)?.hackathonId;
+    if (!needsRoles && user && portalUserId.test(user.userId)) {
       return resume(c, target.data, user);
     }
-    if ("event_id" in target.data && target.data.launch) {
+    if (
+      "event_id" in target.data &&
+      target.data.launch &&
+      (!user || !portalUserId.test(user.userId))
+    ) {
       return loginFailure(c, { error: "invalid_login_link" }, 401, { back: "/" });
     }
 
@@ -263,7 +275,7 @@ export function portalRoutes(
         redirect_uri: portal.redirectUri.href,
         response_type: "code",
         response_mode: "query",
-        scope: "openid profile",
+        scope: needsRoles ? "openid profile roles" : "openid profile",
         state: transaction.state,
         nonce: transaction.nonce,
         code_challenge: await oauth.calculatePKCECodeChallenge(transaction.verifier),
@@ -306,6 +318,7 @@ export function portalRoutes(
     }
 
     let user: SessionUser;
+    let permissions: RoleGrant | undefined;
     try {
       const params = oauth.validateAuthResponse(server, client, query, transaction.state);
       const response = await oauth.authorizationCodeGrantRequest(
@@ -325,6 +338,30 @@ export function portalRoutes(
       if (!claims || !portalUserId.test(claims.sub)) {
         return loginFailure(c, { error: "invalid_token" }, 401, recovery(transaction.destination));
       }
+      const target = transaction.destination;
+      if ("event_id" in target) {
+        const id = configuredEvents.get(target.event_id)?.hackathonId;
+        if (id) {
+          if (
+            !tokens.expires_in ||
+            (tokens.scope !== undefined && !tokens.scope.split(" ").includes("roles"))
+          )
+            throw new Error("Missing roles scope");
+          try {
+            permissions = await issueGrant(
+              portal,
+              send,
+              target.event_id,
+              id,
+              claims.sub,
+              tokens.access_token,
+              tokens.expires_in,
+            );
+          } catch {
+            return loginFailure(c, { error: "login_unavailable" }, 503, recovery(target));
+          }
+        }
+      }
       const name = typeof claims.name === "string" ? claims.name.trim() : "";
       user = { userId: claims.sub, name: [...name].slice(0, LOGIN_LINK_NAME_MAX).join("") || null };
     } catch {
@@ -340,7 +377,7 @@ export function portalRoutes(
       return loginFailure(c, { error: "not_found" }, 404);
     }
     await issueSession(c, user, session);
-    return resume(c, transaction.destination, user);
+    return resume(c, transaction.destination, user, permissions);
   });
 
   return app;

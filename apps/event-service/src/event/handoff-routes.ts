@@ -13,6 +13,7 @@ import { requireBearerKey } from "../lib/bearer-key.ts";
 import { log } from "../lib/log.ts";
 import { jsonBody, validationFailed } from "../lib/validate.ts";
 import type { AnswersGame } from "./answers.ts";
+import { setupExempt } from "./portal-roles.ts";
 import { participantIsReady } from "./participant-setup.ts";
 import type { ConnectionsGame } from "./connections.ts";
 import { isHintHuntGame } from "./hint-hunt.ts";
@@ -174,7 +175,8 @@ export function handoffRoutes({
       { userId: user_id, userKind: user_kind, ownerId: owner_id, ownerKind: owner_kind },
       now(),
       async (db, id) =>
-        c.var.config.organizers.includes(id) || (await participantIsReady(db, id, answers)),
+        (await setupExempt(db, id, c.var.config, now)) ||
+        (await participantIsReady(db, id, answers)),
     );
     log("meeting_handled", { user_id, owner_id, status });
     return c.json({

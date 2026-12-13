@@ -43,7 +43,12 @@ export const parseLoginLinkResponse = (input: unknown) =>
   parseOrganizerResponse(loginLinkResponseSchema, input);
 
 const isoTimestamp = z.iso.datetime({ offset: true });
-const role = z.enum(["participant", "organizer"]);
+const role = z.enum(["participant", "organizer", "volunteer"]);
+export const fallbackStationsSchema = z.object({
+  stations: z.array(z.object({ id: z.string(), name: z.string(), online: z.boolean() })),
+});
+export const parseFallbackStations = (input: unknown) =>
+  parseOrganizerResponse(fallbackStationsSchema, input);
 const tapStatus = z.enum(["accepted", "cooldown", "no_game"]);
 const tapSource = z.enum(["nfc", "qr_fallback"]);
 

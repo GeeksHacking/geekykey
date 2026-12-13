@@ -75,7 +75,7 @@ function tapRow(tap: LoggedTap): string[] {
  * time to group (agreement 0.14). Someone still waiting has
  * an empty group, placed time and how.
  */
-export async function exportGroupsCsv(db: Db): Promise<string> {
+export async function exportGroupsCsv(db: Db, excluded?: ReadonlySet<string>): Promise<string> {
   const members = await db
     .select({
       userId: groupMembers.userId,
@@ -91,13 +91,15 @@ export async function exportGroupsCsv(db: Db): Promise<string> {
     .orderBy(asc(groupMembers.joinedAt), asc(groupMembers.userId));
   return csvFile(
     GROUP_COLUMNS,
-    members.map((member) => [
-      member.userId,
-      member.displayName,
-      member.groupName ?? "",
-      member.joinedAt,
-      member.placedAt ?? "",
-      member.how ?? "",
-    ]),
+    members
+      .filter((member) => !excluded?.has(member.userId))
+      .map((member) => [
+        member.userId,
+        member.displayName,
+        member.groupName ?? "",
+        member.joinedAt,
+        member.placedAt ?? "",
+        member.how ?? "",
+      ]),
   );
 }

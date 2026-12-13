@@ -2,6 +2,7 @@ import type { ApiClient } from "@/api/client";
 import { ApiError, NetworkError, publishAuthError } from "@/api/errors";
 import type { ApiIssue, ErrorCode, ListTapsQuery } from "@/api/types";
 import {
+  parseFallbackStations,
   parseEventGroup,
   parseEventStationBoardResponse,
   parseAcceptConnectionRequestResponse,
@@ -139,6 +140,8 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
 
     // Agreement 9.2. The Event Service answers with its own registered stations, so
     // this is the only call to this path that reads.
+    listFallbackStations: () =>
+      sendJson("/api/v1/admin/fallback-stations").then(parseFallbackStations),
     listStationBoard: () => sendJson("/api/v1/admin/stations").then(parseEventStationBoardResponse),
 
     // Agreement 9.7. The response is the one place the key is ever sent.

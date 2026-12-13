@@ -64,7 +64,7 @@ export function ParticipantShell({
         </div>
         {showNavigation ? (
           <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 border-t px-4 py-2">
-            <PlaceMenu place="event" isOrganiser={user.role === "organizer"} />
+            <PlaceMenu place="event" role={user.role} />
             <nav aria-label="Sections" className="hidden items-center gap-1 md:flex">
               {NAV.map((item) => (
                 <NavLink key={item.to} variant="top" count={countFor(item.to)} {...item} />

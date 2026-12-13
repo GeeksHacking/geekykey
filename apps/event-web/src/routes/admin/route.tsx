@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 
 import { AdminFrame } from "@/features/auth/admin-frame";
 import { RequireRole } from "@/features/auth/require-role";
@@ -10,9 +10,10 @@ export const Route = createFileRoute("/admin")({
 });
 
 function AdminLayout() {
+  const fallback = useLocation({ select: (location) => location.pathname === "/admin/fallback" });
   return (
     <RequireSession>
-      <RequireRole role="organizer">
+      <RequireRole role="organizer" allowVolunteer={fallback}>
         <AdminFrame>
           <Outlet />
         </AdminFrame>

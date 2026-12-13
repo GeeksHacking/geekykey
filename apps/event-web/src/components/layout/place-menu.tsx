@@ -1,6 +1,8 @@
 import { CalendarBlank, CaretDown, Key, SlidersHorizontal } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 
+import type { Role } from "@/api/types";
+import { homePathFor } from "@/lib/home-path";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,11 +20,11 @@ const CURRENT_ITEM =
 
 interface PlaceMenuProps {
   place: "event" | "organiser";
-  isOrganiser: boolean;
+  role: Role;
 }
 
 /** Switching places lives above page navigation, separate from the account menu. */
-export function PlaceMenu({ place, isOrganiser }: PlaceMenuProps) {
+export function PlaceMenu({ place, role }: PlaceMenuProps) {
   const label = place === "event" ? "Event screens" : "Organiser console";
   const Icon = place === "event" ? CalendarBlank : SlidersHorizontal;
 
@@ -56,13 +58,15 @@ export function PlaceMenu({ place, isOrganiser }: PlaceMenuProps) {
             Event screens
           </Link>
         </DropdownMenuItem>
-        {isOrganiser ? (
+        {role !== "participant" ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Manage event</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              {role === "volunteer" ? "Volunteer tools" : "Manage event"}
+            </DropdownMenuLabel>
             <DropdownMenuItem asChild data-current={place === "organiser"} className={CURRENT_ITEM}>
               <Link
-                to="/admin/stations"
+                to={homePathFor(role)}
                 aria-current={place === "organiser" ? "location" : undefined}
               >
                 <SlidersHorizontal aria-hidden />

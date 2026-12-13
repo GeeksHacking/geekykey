@@ -284,6 +284,10 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
     return request;
   }
 
+  function requireStaff() {
+    if (currentUser().role === "participant") fail("forbidden");
+  }
+
   function currentOrganizer(): MockUser {
     const user = currentUser();
     return user.role === "organizer" ? user : fail("forbidden");
@@ -1017,6 +1021,19 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         setSession(null);
       }),
 
+    listFallbackStations: () =>
+      call(() => {
+        requireStaff();
+        return {
+          stations: data.stations
+            .map(toStationBoardStation)
+            .flatMap((s) =>
+              s.passport && s.game === "passport"
+                ? [{ id: s.id, name: s.passport.name, online: s.online }]
+                : [],
+            ),
+        };
+      }),
     listStationBoard: () =>
       call((): EventStationBoardResponse => {
         currentOrganizer();
@@ -1171,7 +1188,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
 
     createFallbackTap: (input: FallbackTapRequest) =>
       call((): FallbackTapResponse => {
-        currentOrganizer();
+        requireStaff();
         const station = stationById(input.station_id);
         if (!station?.passport) fail("not_found");
         const at = now();
@@ -1243,11 +1260,11 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         return csvFile(EXPORT_CSV_COLUMNS, rows);
       }),
 
-    // Agreement 9.10. The mock keeps no map screen list, so only an organizer may read it.
+    // Agreement 9.10. The mock keeps no map screen list, so only staff may read it.
     // Stamp slots come first in slot order, then the other stations, oldest first.
     map: () =>
       call((): MapResponse => {
-        currentOrganizer();
+        requireStaff();
         const demo =
           typeof location === "undefined" ? null : new URLSearchParams(location.search).get("seat");
         const hideSeat = demo === "taken" && mapReads > 0;
@@ -1269,7 +1286,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
       }),
     mapRelay: () =>
       call(() => {
-        currentOrganizer();
+        requireStaff();
         const at = now();
         relayStarted ??= at;
         return mockMapRelay(data.stations, relayStarted, at);
@@ -1277,7 +1294,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
 
     mapHintHunt: () =>
       call(() => {
-        currentOrganizer();
+        requireStaff();
         const at = now();
         hintHuntStarted ??= at;
         return mockMapHintHunt(data.stations, hintHuntStarted, at, data.questions);
@@ -1289,7 +1306,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
     joinGroups: () =>
       call(() => {
         const user = currentUser();
-        if (user.role === "organizer") fail("forbidden");
+        if (user.role !== "participant") fail("forbidden");
         if (!data.groupMembers.some((member) => member.user_id === user.id)) {
           // After Allocate, a latecomer is placed as they join, or waits with no groups.
           const place = data.groupAllocationStartedAt === null ? undefined : choosePlace();
@@ -1353,7 +1370,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
       call(() => {
         currentOrganizer();
         const user = userById(userId);
-        if (user?.role === "organizer") fail("forbidden");
+        if (user && user.role !== "participant") fail("forbidden");
         if (!user) fail("not_found");
         if (groupId !== null && !data.groups.some(({ id }) => id === groupId)) fail("not_found");
         const at = iso(Date.now());
@@ -1469,7 +1486,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
     resetParticipants: () =>
       call(() => {
         currentOrganizer();
-        const participants = data.users.filter((user) => user.role !== "organizer");
+        const participants = data.users.filter((user) => user.role === "participant");
         const gone = new Set(participants.map((user) => user.id));
         data.users = data.users.filter((user) => !gone.has(user.id));
         for (const user of data.users) {

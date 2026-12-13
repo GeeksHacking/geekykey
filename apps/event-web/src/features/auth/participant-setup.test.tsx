@@ -153,6 +153,19 @@ it("an event without answers asks for the name, then the bio", async () => {
   expect(await screen.findByText("Dashboard and group card")).toBeInTheDocument();
 });
 
+it("volunteers skip setup and can reach manual check-ins", async () => {
+  const { user } = renderEvent(false, false, (api) => {
+    guestOf(api).role = "volunteer";
+  });
+  expect(await screen.findByText("Dashboard and group card")).toBeInTheDocument();
+  const [menu] = screen.getAllByRole("button", { name: "Switch place, Event screens" });
+  await user.click(menu!);
+  expect(await screen.findByRole("menuitem", { name: "Organiser console" })).toHaveAttribute(
+    "href",
+    "/admin/fallback",
+  );
+});
+
 it("organisers see the event without the new setup step", async () => {
   renderEvent(true);
   expect(await screen.findByText("Dashboard and group card")).toBeInTheDocument();

@@ -5,10 +5,21 @@ import type { Role } from "@/api/types";
 import { ForbiddenView } from "@/features/auth/forbidden-view";
 import { useMe, useSession } from "@/lib/session";
 
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+export function RequireRole({
+  role,
+  children,
+  allowVolunteer,
+}: {
+  role: Role;
+  allowVolunteer?: boolean;
+  children: ReactNode;
+}) {
   const { me } = useMe();
   const session = useSession();
-  if (me.user.role !== role || isApiErrorCode(session.authorizationError, "forbidden")) {
+  if (
+    (me.user.role !== role && !(allowVolunteer && me.user.role === "volunteer")) ||
+    isApiErrorCode(session.authorizationError, "forbidden")
+  ) {
     return <ForbiddenView />;
   }
   return <>{children}</>;
