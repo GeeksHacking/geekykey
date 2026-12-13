@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 
 /*
   The user ID an organiser asks for when logging a QR fallback. Agreement 0.4:
-  a Firebase UID at the showcase, the Portal's user ID once events log in through
-  the Portal. It stays small and always visible because a station can fail at any
+  the Portal's user UUID. It stays small and always visible because a station can fail at any
   point in the event, not only for someone who has never tapped. Copied the same
   way as the station key reveal: write to the clipboard, then confirm briefly.
 */

@@ -81,27 +81,19 @@ describe("TokenPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the event's screens when the button is pressed", async () => {
+  it("posts the owned token only to GeekyKey's event launch route", async () => {
     api.mock.setSession(SEEDED_PARTICIPANT_ID);
     renderAs(api, OWNED_BY_PARTICIPANT);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Open Capstone Showcase" }));
-
-    await waitFor(() =>
-      expect(location.assign).toHaveBeenCalledWith("http://localhost:5173/#login=mock"),
-    );
-  });
-
-  it("asks for the link with the token's uid, so the Event screens learn its kind", async () => {
-    // Agreement 8.6: the token page sends its token's UID, and 11.9 carries the
-    // token's kind in the link, so the passport knows it before the first tap.
-    const create = vi.spyOn(api, "createLoginLink");
-    api.mock.setSession(SEEDED_PARTICIPANT_ID);
-    renderAs(api, "04:a1:b2:c3:d4:e5:f6");
-
-    await userEvent.click(await screen.findByRole("button", { name: "Open Capstone Showcase" }));
-
-    await waitFor(() => expect(create).toHaveBeenCalledWith("showcase", OWNED_BY_PARTICIPANT));
+    const form = (await screen.findByRole("button", { name: "Open Capstone Showcase" })).closest(
+      "form",
+    )!;
+    expect(form).toHaveAttribute("action", "/auth/event");
+    expect(form).toHaveAttribute("method", "post");
+    const fields = new FormData(form);
+    expect(fields.get("event_id")).toBe("showcase");
+    expect(fields.get("uid")).toBe(OWNED_BY_PARTICIPANT);
+    expect(fields.has("kind")).toBe(false);
   });
 
   it("shows no event button on a token nobody has claimed", async () => {
@@ -109,7 +101,7 @@ describe("TokenPage", () => {
     renderAs(api, UNCLAIMED);
 
     expect(await screen.findByText("Nobody has claimed this token yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
   });
 
   it("shows no event button on a token someone else holds, unless the tap's answer gives one", async () => {
@@ -119,7 +111,7 @@ describe("TokenPage", () => {
 
     expect(await screen.findByText("This token belongs to someone else.")).toBeInTheDocument();
     expect(await screen.findByText(/same token kind/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
   });
 
   it("shows no event button when /me lists no events", async () => {
@@ -128,7 +120,7 @@ describe("TokenPage", () => {
     renderAs(api, OWNED_BY_PARTICIPANT);
 
     expect(await screen.findByText("This is your token.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
   });
 
   it("shows an unclaimed token as nobody's, with nothing to act on", async () => {
@@ -403,14 +395,22 @@ describe("TokenPage", () => {
     it.each(["answers_needed", "waiting", "connected", "already_connected", "no_group"] as const)(
       "offers the event's button on %s, so the dashboard can take it from there",
       async (status) => {
-        // Section 13: the button opens the event's screens through a login link (8.6).
         api.mock.setSession(SEEDED_PARTICIPANT_ID);
         api.mock.setMeetingStatus(status);
         renderAs(api, OWNED_BY_SOMEONE_ELSE);
 
-        expect(
-          await screen.findByRole("button", { name: "Open Capstone Showcase" }),
-        ).toBeInTheDocument();
+        const entry = await screen.findByRole(status === "no_group" ? "button" : "link", {
+          name: "Open Capstone Showcase",
+        });
+        if (status === "no_group") {
+          const form = entry.closest("form")!;
+          expect(form).toHaveAttribute("action", "/auth/event");
+          const fields = new FormData(form);
+          expect(fields.get("event_id")).toBe("showcase");
+          expect(fields.has("uid")).toBe(false);
+        } else {
+          expect(entry).toHaveAttribute("href", "https://event.geekshacking.com/auth/login");
+        }
       },
     );
 
@@ -444,22 +444,6 @@ describe("TokenPage", () => {
       }
     });
 
-    it("opens the event through a login link on no_group, so the tapper can join", async () => {
-      // Section 13: the button opens the event's screens through a login link (8.6), which
-      // joins the participant on arrival and places a latecomer (FRO-118, FRO-146).
-      const create = vi.spyOn(api, "createLoginLink");
-      api.mock.setSession(SEEDED_PARTICIPANT_ID);
-      api.mock.setMeetingStatus("no_group");
-      renderAs(api, OWNED_BY_SOMEONE_ELSE);
-
-      await userEvent.click(await screen.findByRole("button", { name: "Open Capstone Showcase" }));
-
-      await waitFor(() => expect(create).toHaveBeenCalledWith("showcase", OWNED_BY_SOMEONE_ELSE));
-      await waitFor(() =>
-        expect(location.assign).toHaveBeenCalledWith("http://localhost:5173/#login=mock"),
-      );
-    });
-
     it.each(["same_kind", "no_kind", "same_group", "unavailable"] as const)(
       "offers no event button on %s, which has nothing to open yet",
       async (status) => {
@@ -468,7 +452,7 @@ describe("TokenPage", () => {
         renderAs(api, OWNED_BY_SOMEONE_ELSE);
 
         expect(await screen.findByText(SENTENCES[status])).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
       },
     );
 
@@ -611,7 +595,7 @@ describe("TokenPage", () => {
       for (const sentence of Object.values(SENTENCES)) {
         expect(screen.queryByText(sentence)).not.toBeInTheDocument();
       }
-      expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
     });
 
     it("sends no half for a GeekyKey admin, who may be holding a lost token", async () => {
@@ -651,7 +635,7 @@ describe("TokenPage", () => {
           ).toBeInTheDocument();
           expect(meet).not.toHaveBeenCalled();
           expect(screen.queryByText(SENTENCES.waiting)).not.toBeInTheDocument();
-          expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+          expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
         },
       );
 

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakeGoogle } from "@geekykey/firebase-login/testing";
 import { getTableName } from "drizzle-orm";
 import type { MySqlTable } from "drizzle-orm/mysql-core";
 import { type Connection, createConnection, type RowDataPacket } from "mysql2/promise";
@@ -16,7 +15,7 @@ import {
 } from "../src/event/event-settings.ts";
 import { createGroup, placeMember, setPhrase } from "../src/event/groups.ts";
 import { phraseWords, users } from "../src/event/schema.ts";
-import { screensSchemas, TEST_FIREBASE_PROJECT_ID, testApp, testDb } from "../src/test-helpers.ts";
+import { screensSchemas, testApp, testDb } from "../src/test-helpers.ts";
 import { fillEveryTable } from "../test-support/fill-every-table.ts";
 import { clearedTables, keptTables } from "../src/event-tables.ts";
 import { type ClearOptions, clearEvent } from "./event-clear.ts";
@@ -201,14 +200,17 @@ test("a table on neither list stops the clear before anything changes", async ()
 });
 
 test("everyone logs in afresh after the clear, and a name used before is free again", async () => {
-  const google = await fakeGoogle(TEST_FIREBASE_PROJECT_ID);
-  const app = testApp({}, { googleKeys: google.keys });
-  /** POST /auth/firebase, giving back the cookie a browser would send. */
+  const app = testApp();
+  /** POST /auth/dev-login, giving back the cookie a browser would send. */
   const logIn = async (sub: string) => {
-    const res = await app.request("/auth/firebase", {
+    await testDb()
+      .insert(users)
+      .values({ id: sub, displayName: "Guest" })
+      .onDuplicateKeyUpdate({ set: { id: sub } });
+    const res = await app.request("/auth/dev-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id_token: await google.signIdToken({ sub }) }),
+      body: JSON.stringify({ user_id: sub }),
     });
     assert.equal(res.status, 204);
     return (res.headers.get("Set-Cookie") ?? "").split(";")[0]!;

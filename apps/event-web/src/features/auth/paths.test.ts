@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isSafeReturnTo } from "@/features/auth/paths";
+import { isSafeReturnTo } from "@/lib/return-path";
 
 describe("isSafeReturnTo", () => {
   it("accepts same-origin paths with query strings and hashes", () => {

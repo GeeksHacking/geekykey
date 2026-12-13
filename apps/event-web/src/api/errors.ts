@@ -47,7 +47,7 @@ export function isApiErrorCode(error: unknown, code: ErrorCode): boolean {
 }
 
 /** Agreement section 13: what the Event screens say on invalid_login_link. */
-export const LOGIN_LINK_EXPIRED = "That link has expired. Tap your token again to get back in.";
+export const LOGIN_LINK_EXPIRED = "That sign-in link is no longer valid. Start sign-in again.";
 
 /** How many more people too_few_participants needs, as words that fit the count. */
 function morePeople(needed: number | null): string {

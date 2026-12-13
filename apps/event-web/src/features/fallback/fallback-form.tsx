@@ -29,8 +29,7 @@ import type { StationOption } from "@/features/stations/station-options";
 import { useLogFallbackTap } from "@/features/fallback/use-log-fallback-tap";
 import { applyApiIssues } from "@/lib/form-errors";
 
-// Agreement 0.4: a user ID is a Firebase UID at the showcase, and the Portal's ID only once
-// events log in through the Portal. The field is the user ID either way.
+// The Event Service expects the user ID, as in the station hand-off. The field is the user ID either way.
 const MAX_USER_ID_LENGTH = 128;
 
 const schema = z.object({

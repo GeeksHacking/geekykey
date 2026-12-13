@@ -18,14 +18,6 @@ export function eventApiUrl(value: unknown): string {
   return origin("EVENT_API_URL", value);
 }
 
-/**
- * Firebase's address from FIREBASE_AUTH_URL, with no `/` at the end, under the same rules as
- * EVENT_API_URL. The sign-in popup's pages go there (firebase.ts).
- */
-export function firebaseAuthUrl(value: unknown): string {
-  return origin("FIREBASE_AUTH_URL", value);
-}
-
 /** An address with no path, from the setting `name`: `https://`, or `http://` to this machine. */
 function origin(name: string, value: unknown): string {
   if (typeof value !== "string" || !URL.canParse(value)) {

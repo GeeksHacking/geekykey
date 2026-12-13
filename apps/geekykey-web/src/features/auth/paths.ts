@@ -1,6 +1,6 @@
 /**
  * return_to must be a relative path on this origin, never a full URL or a
- * protocol-relative one. Agreement 7.2 says the same: "`return_to` must be a relative
+ * protocol-relative one. Agreement 7.5 says the same: "`return_to` must be a relative
  * path on the screens' hostname."
  *
  * The token page is the reason this matters: it logs in with `return_to=/t/<UID>`, so

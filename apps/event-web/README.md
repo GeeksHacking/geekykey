@@ -3,7 +3,7 @@
 The Event screens are a React single-page app at `https://event.geekshacking.com`. They call the
 Event Service (`apps/event-service`) and nothing else. They have two audiences:
 
-- **Participants**, on their own phones. The dashboard (`/`) is where a login link lands, and has
+- **Participants**, on their own phones. The dashboard (`/`) has
   connection requests, connections and the avatar. The passport (`/passport`) shows stamps and
   points, and `/activity` lists their taps.
 - **Organizers**, on a laptop, under `/admin`: the station board, groups and the connection rule,
@@ -65,11 +65,9 @@ booths and counts, never a person or group. Tests can enable the same devices wi
 simulation with `relayDemo: true` on `createMockClient`. The timeline runs when exactly two enabled
 stations have game `relay`.
 
-Firebase's committed web config is in `.env.development`; a shell variable or `.env.local`
-overrides it. These public values are the only committed `.env` exception. Keep private config
-and station keys out of git. Firebase sign-in works on `localhost`, where the app uses Firebase's
-hosted sign-in pages. On `127.0.0.1` or a LAN address the popup opens locally, where those pages
-are not forwarded. Use `localhost` for Firebase login.
+Use the dev sign-in form with the default local stack. To run an Event screen against a second
+local service, set `EVENT_API_URL` before starting Vite. For Portal sign-in and My tokens
+configuration, see [Portal sign-in setup](../../docs/portal-sign-in.md).
 
 ### Checking the real service
 
@@ -93,15 +91,13 @@ without it Playwright stops with "Executable doesn't exist" before running a tes
 To try a screen on a phone on your Tailscale network, run `pnpm dev --host 127.0.0.1`; plain
 `pnpm dev` can listen on IPv6 only. Check `tailscale serve status` for a free port, then run
 `tailscale serve --bg --https=<free port> http://127.0.0.1:5173` once. Open
-`https://<machine>.<tailnet>.ts.net:<port>` on the phone. Use a mock session there; Firebase login
-needs the hostname described above.
+`https://<machine>.<tailnet>.ts.net:<port>` on the phone. Use a mock session there.
 
 ## The Worker
 
 In production a Cloudflare Worker, `event-web`, serves the built files from `dist/`. It sends
 `/api/*` and `/auth/*` to the Event Service at `EVENT_API_URL`, unchanged both ways, so the
-browser only ever talks to one address and needs no CORS. It also passes Firebase's sign-in pages
-(`/__/auth/*`) to Firebase, without the cookie. The code is in `worker/`, and its settings are in
+browser uses its Event screen origin. The code is in `worker/`, and its settings are in
 `wrangler.jsonc`. Cloudflare's Workers Builds deploys it from `main`
 ([docs/operations.md](../../docs/operations.md)).
 

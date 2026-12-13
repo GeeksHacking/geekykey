@@ -48,7 +48,7 @@ export function DashboardScreen() {
           connections={me.connections}
         />
       ) : null}
-      {/* First, because the token page's login link lands on this screen (agreement 8.6). */}
+      {/* Show connection outcomes as soon as the dashboard opens. */}
       <ConnectionReveal me={me} />
       <ConnectionRequests requests={otherRequests} />
       {/* An organizer sees this screen too, and is kept out of allocation. */}

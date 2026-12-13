@@ -13,7 +13,6 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MapRouteImport } from './routes/map'
-import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as WhatStaysRouteImport } from './routes/what-stays'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppActivityRouteImport } from './routes/_app/activity'
@@ -45,11 +44,6 @@ const LoginRoute = LoginRouteImport.update({
 const MapRoute = MapRouteImport.update({
   id: '/map',
   path: '/map',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignOutRoute = SignOutRouteImport.update({
-  id: '/sign-out',
-  path: '/sign-out',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WhatStaysRoute = WhatStaysRouteImport.update({
@@ -123,7 +117,6 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
-  '/sign-out': typeof SignOutRoute
   '/what-stays': typeof WhatStaysRoute
   '/activity': typeof AppActivityRoute
   '/connections': typeof AppConnectionsRoute
@@ -140,7 +133,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
-  '/sign-out': typeof SignOutRoute
   '/what-stays': typeof WhatStaysRoute
   '/activity': typeof AppActivityRoute
   '/connections': typeof AppConnectionsRoute
@@ -161,7 +153,6 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
-  '/sign-out': typeof SignOutRoute
   '/what-stays': typeof WhatStaysRoute
   '/_app/activity': typeof AppActivityRoute
   '/_app/connections': typeof AppConnectionsRoute
@@ -183,7 +174,6 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/map'
-    | '/sign-out'
     | '/what-stays'
     | '/activity'
     | '/connections'
@@ -200,7 +190,6 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/map'
-    | '/sign-out'
     | '/what-stays'
     | '/activity'
     | '/connections'
@@ -220,7 +209,6 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/map'
-    | '/sign-out'
     | '/what-stays'
     | '/_app/activity'
     | '/_app/connections'
@@ -241,7 +229,6 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   MapRoute: typeof MapRoute
-  SignOutRoute: typeof SignOutRoute
   WhatStaysRoute: typeof WhatStaysRoute
 }
 
@@ -273,13 +260,6 @@ declare module '@tanstack/react-router' {
       path: '/map'
       fullPath: '/map'
       preLoaderRoute: typeof MapRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sign-out': {
-      id: '/sign-out'
-      path: '/sign-out'
-      fullPath: '/sign-out'
-      preLoaderRoute: typeof SignOutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/what-stays': {
@@ -423,7 +403,6 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   MapRoute: MapRoute,
-  SignOutRoute: SignOutRoute,
   WhatStaysRoute: WhatStaysRoute,
 }
 export const routeTree = rootRouteImport

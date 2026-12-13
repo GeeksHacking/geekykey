@@ -77,18 +77,27 @@ export async function issueSession(
 ): Promise<void> {
   const maxAge = options.maxAgeSeconds ?? SESSION_MAX_AGE_SECONDS;
   const expiresAt = Date.now() + maxAge * 1000;
-  await setSignedCookie(c, SESSION_COOKIE, `${expiresAt}:${userId}`, options.secret, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: "/",
-    secure: options.secure,
-    maxAge,
-  });
+  await setSignedCookie(
+    c,
+    options.secure ? "__Host-event_session" : SESSION_COOKIE,
+    `${expiresAt}:${userId}`,
+    options.secret,
+    {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: options.secure,
+      maxAge,
+    },
+  );
 }
 
 /** Signs out the browser holding the cookie. Used by POST /auth/logout. */
 export function clearSession(c: Context, options: Pick<SessionOptions, "secure">): void {
-  deleteCookie(c, SESSION_COOKIE, { path: "/", secure: options.secure });
+  deleteCookie(c, options.secure ? "__Host-event_session" : SESSION_COOKIE, {
+    path: "/",
+    secure: options.secure,
+  });
 }
 
 /**
@@ -98,7 +107,11 @@ export function clearSession(c: Context, options: Pick<SessionOptions, "secure">
  */
 async function sessionUserId(c: Context, options: SessionOptions): Promise<string | null> {
   // false means the signature did not verify, undefined means there was no cookie.
-  const value = await getSignedCookie(c, options.secret, SESSION_COOKIE);
+  const value = await getSignedCookie(
+    c,
+    options.secret,
+    options.secure ? "__Host-event_session" : SESSION_COOKIE,
+  );
   if (!value) return null;
 
   // `expiry:userId`. Split on the first colon only: portal user IDs may contain one.

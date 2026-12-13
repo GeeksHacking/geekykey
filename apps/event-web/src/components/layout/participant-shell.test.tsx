@@ -5,15 +5,13 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { createMockClient } from "@/api/mock/client";
 import type { User } from "@/api/types";
 import { ParticipantShell } from "@/components/layout/participant-shell";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { createTestProviders } from "@/test/providers";
-
-vi.mock("@/lib/firebase", () => ({ signOutOfFirebase: vi.fn() }));
 
 const user = { id: "user-1", display_name: "Alex Tan", role: "participant" } as User;
 

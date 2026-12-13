@@ -12,17 +12,9 @@ interface TokenHeaderProps {
   user: MeResponse["user"];
   events: MeResponse["events"];
   onSignOut: () => void;
-  onEvent: (eventId: string) => void;
-  eventLinkPending: boolean;
 }
 
-export function TokenHeader({
-  user,
-  events,
-  onSignOut,
-  onEvent,
-  eventLinkPending,
-}: TokenHeaderProps) {
+export function TokenHeader({ user, events, onSignOut }: TokenHeaderProps) {
   return (
     <header className="border-b bg-background/90 backdrop-blur-sm md:sticky md:top-0 md:z-30">
       <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-4 px-4">
@@ -39,7 +31,7 @@ export function TokenHeader({
         </div>
       </div>
       <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
-        <PlaceMenu events={events} onEvent={onEvent} eventLinkPending={eventLinkPending} />
+        <PlaceMenu events={events} />
         {user.can_view_token_kinds ? (
           <nav aria-label="Token pages" className="flex items-center gap-1">
             {[

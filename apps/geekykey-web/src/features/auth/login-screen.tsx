@@ -2,9 +2,8 @@ import { useEffect, useRef } from "react";
 
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Wordmark } from "@/components/layout/wordmark";
+import { Button } from "@/components/ui/button";
 import { DevLoginForm } from "@/features/auth/dev-login-form";
-import { FirebaseSignIn } from "@/features/auth/firebase-sign-in";
-import { LoginLinkNotice } from "@/features/auth/login-link-notice";
 import { useGoAfterLogin } from "@/features/auth/use-go-after-login";
 import { useSession } from "@/lib/session";
 
@@ -34,8 +33,13 @@ export function LoginScreen({ returnTo }: { returnTo?: string }) {
       <Wordmark size="lg" />
       <h1 className="mt-10 text-3xl font-semibold tracking-heading">Sign in to GeekyKey</h1>
       <p className="mt-3 text-muted-foreground">Sign in to see your tokens.</p>
-      <LoginLinkNotice className="mt-6" />
-      <FirebaseSignIn />
+      <Button asChild className="mt-6">
+        <a
+          href={returnTo ? `/auth/login?return_to=${encodeURIComponent(returnTo)}` : "/auth/login"}
+        >
+          Sign in with GeeksHacking Portal
+        </a>
+      </Button>
       {import.meta.env.DEV ? <DevLoginForm /> : null}
     </main>
   );

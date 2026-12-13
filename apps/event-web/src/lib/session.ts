@@ -19,27 +19,15 @@ export interface SessionState {
    * someone signs in or out. The session it had carries on underneath.
    */
   loginLinkError?: unknown;
-  /**
-   * True while an accepted login link's arrival has not been consumed. The dashboard keeps its
-   * loading card and joins, so the away-from-event Join hint never flashes on the way in.
-   */
-  loginLinkArrival?: boolean;
-  /**
-   * Whether the page arrived with a login link that was accepted (agreement 7.4). Answers true
-   * once, then false, so the dashboard joins the participant once.
-   */
-  consumeLoginLinkArrival: () => boolean;
+  /** One group join requested by a token launch, kept until participant setup finishes. */
+  groupJoinFor?: string | null;
+  takeGroupJoin?: () => boolean;
   /** A recent 403 from an identity-scoped request, consumed by the role gate. */
   authorizationError?: unknown;
   /** Re-fetch /me. Call after anything that changes stamps, points, or recent taps. */
   refresh: () => Promise<void>;
   /** Dev-login with a seeded user ID. Resolves with the fresh /me payload. */
   signIn: (userId: string) => Promise<MeResponse>;
-  /**
-   * Sign in with the ID token Firebase's web SDK gave the screens (agreement 7.2).
-   * Resolves with the fresh /me payload.
-   */
-  signInWithFirebase: (idToken: string) => Promise<MeResponse>;
   signOut: () => Promise<void>;
 }
 

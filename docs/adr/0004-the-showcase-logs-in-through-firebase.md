@@ -1,5 +1,7 @@
 # The showcase logs in through Firebase, not the Portal
 
+> The deployed showcase revision uses this decision. [ADR 0010](0010-geekykey-signs-portal-users-in-to-events.md) covers later sign-ins.
+
 At the capstone showcase, people log in through Firebase Authentication instead of the GeeksHacking
 Portal: with Google, or with GeeksHacking's own login, added to Firebase as an OpenID Connect
 provider, for people who have a GeeksHacking account. A user ID at the showcase is a Firebase UID.

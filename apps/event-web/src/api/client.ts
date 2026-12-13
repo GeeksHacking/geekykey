@@ -18,7 +18,6 @@ import type {
   MapHintHuntResponse,
   MeResponse,
   MyGroupResponse,
-  GeekykeyLoginLinkResponse,
   PlayReactionResponse,
   ReactionPlayRequest,
   SetPhraseRequest,
@@ -75,25 +74,11 @@ export interface ApiClient {
   devLogin(userId: string): Promise<void>;
 
   /**
-   * POST /auth/firebase (agreement 7.2). Signs in with the ID token Firebase's web SDK
-   * gave the screens. The service checks it and sets its own cookie, and the screens read
-   * GET /api/v1/me as usual afterwards.
-   */
-  firebaseLogin(idToken: string): Promise<void>;
-
-  /**
    * POST /auth/login-link (agreement 7.4). Logs in with the login link the GeekyKey screens'
    * event buttons put in the address, as the user who was logged in there. It replaces any
    * session the browser had, and one that fails leaves that session as it was.
    */
-  loginLink(link: string): Promise<void>;
-
-  /**
-   * POST /api/v1/login-links (agreement 8.12, BAC-157, agreement 0.14). A login link to
-   * the GeekyKey screens for the signed-in user, which My tokens opens there so the same user
-   * is logged in, a guest included. It works once and expires after 60 seconds.
-   */
-  createGeekykeyLoginLink(): Promise<GeekykeyLoginLinkResponse>;
+  loginLink(link: string): Promise<{ return_to: string; join_group_for: string | null }>;
 
   /** POST /auth/logout */
   logout(): Promise<void>;

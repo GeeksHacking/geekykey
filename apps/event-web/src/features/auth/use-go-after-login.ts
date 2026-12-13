@@ -2,7 +2,8 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
 import type { Role } from "@/api/types";
-import { homePathFor, isSafeReturnTo } from "@/features/auth/paths";
+import { isSafeReturnTo } from "@/lib/return-path";
+import { homePathFor } from "@/features/auth/paths";
 
 /**
  * After sign-in, go back to where the user was, or to their role's home.

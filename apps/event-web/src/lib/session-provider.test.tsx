@@ -11,15 +11,6 @@ import { useSession } from "@/lib/session";
 import { holdNextMe } from "@/test/hold-next-me";
 import { createTestProviders } from "@/test/providers";
 
-const { signOutOfFirebase } = vi.hoisted(() => ({ signOutOfFirebase: vi.fn() }));
-
-vi.mock("@/lib/firebase", () => ({ signOutOfFirebase }));
-
-beforeEach(() => {
-  signOutOfFirebase.mockReset();
-  signOutOfFirebase.mockResolvedValue(undefined);
-});
-
 function setup(prepare?: (api: MockApiClient) => void, loginLink?: string) {
   const api = createMockClient({ latencyMs: [0, 0], storage: null });
   prepare?.(api);
@@ -81,55 +72,6 @@ describe("SessionProvider", () => {
     await waitFor(() => expect(result.current.error).toBeDefined());
     expect(result.current.status).toBe("authenticated");
     expect(result.current.me?.user.id).toBe(SEEDED_PARTICIPANT_ID);
-  });
-
-  it("signs out of Firebase before it signs out of the service", async () => {
-    const { api, result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("anonymous"));
-    await act(async () => {
-      await result.current.signIn(SEEDED_PARTICIPANT_ID);
-    });
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
-
-    const order: string[] = [];
-    signOutOfFirebase.mockImplementation(async () => {
-      order.push("firebase");
-    });
-    vi.spyOn(api, "logout").mockImplementation(async () => {
-      order.push("service");
-    });
-
-    await act(async () => {
-      await result.current.signOut();
-    });
-
-    // Firebase goes first, because the screens sign a returning user in again whenever
-    // Firebase still has them.
-    expect(order).toEqual(["firebase", "service"]);
-  });
-
-  it("still signs out of the service when Firebase's sign-out fails", async () => {
-    const { api, result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("anonymous"));
-    await act(async () => {
-      await result.current.signIn(SEEDED_PARTICIPANT_ID);
-    });
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
-
-    signOutOfFirebase.mockRejectedValue(new Error("firebase is down"));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const logout = vi.spyOn(api, "logout");
-
-    await act(async () => {
-      await result.current.signOut();
-    });
-
-    // The service's cookie is the session, so a Firebase failure must not stop the
-    // sign-out. It is logged, not shown to the user.
-    expect(logout).toHaveBeenCalled();
-    expect(consoleError).toHaveBeenCalled();
-    await waitFor(() => expect(result.current.status).toBe("anonymous"));
-    expect(result.current.me).toBeNull();
   });
 
   it("clears identity queries even when logout fails", async () => {
@@ -335,7 +277,7 @@ describe("SessionProvider", () => {
     });
     await waitFor(() => expect(result.current.status).toBe("authenticated"));
 
-    // The next sign-in fails, like a Firebase ID token the service refuses.
+    // The service refuses the next development sign-in.
     const realDevLogin = api.devLogin.bind(api);
     vi.spyOn(api, "devLogin").mockImplementation(async (userId: string) => {
       await realDevLogin(userId);
@@ -465,52 +407,6 @@ describe("SessionProvider with a login link", () => {
     expect(api.loginLink).toHaveBeenCalledTimes(1);
   });
 
-  it("answers the arrival once, so the dashboard joins once", async () => {
-    const { result } = setup(undefined, "mock");
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
-
-    expect(result.current.loginLinkArrival).toBe(true);
-    let consumed = false;
-    act(() => {
-      consumed = result.current.consumeLoginLinkArrival();
-    });
-    expect(consumed).toBe(true);
-    await waitFor(() => expect(result.current.loginLinkArrival).toBe(false));
-    expect(result.current.consumeLoginLinkArrival()).toBe(false);
-  });
-
-  it("answers no arrival when the link was refused", async () => {
-    const { result } = setup(undefined, "expired-link");
-    await waitFor(() => expect(result.current.status).toBe("anonymous"));
-
-    expect(result.current.loginLinkArrival).toBe(false);
-    expect(result.current.consumeLoginLinkArrival()).toBe(false);
-  });
-
-  it("drops an unused arrival when someone signs in", async () => {
-    const { result } = setup(undefined, "mock");
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
-
-    await act(async () => {
-      await result.current.signIn(SEEDED_PARTICIPANT_ID);
-    });
-
-    expect(result.current.loginLinkArrival).toBe(false);
-    expect(result.current.consumeLoginLinkArrival()).toBe(false);
-  });
-
-  it("drops an unused arrival on sign-out", async () => {
-    const { result } = setup(undefined, "mock");
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
-
-    await act(async () => {
-      await result.current.signOut();
-    });
-
-    expect(result.current.loginLinkArrival).toBe(false);
-    expect(result.current.consumeLoginLinkArrival()).toBe(false);
-  });
-
   it("forgets the link's error once someone signs in", async () => {
     const { result } = setup(undefined, "expired-link");
     await waitFor(() => expect(result.current.loginLinkError).toBeDefined());
@@ -528,8 +424,6 @@ describe("SessionProvider with a login link", () => {
     await waitFor(() => expect(result.current.status).toBe("anonymous"));
     expect(api.loginLink).not.toHaveBeenCalled();
     expect(result.current.loginLinkError).toBeUndefined();
-    expect(result.current.loginLinkArrival).toBe(false);
-    expect(result.current.consumeLoginLinkArrival()).toBe(false);
   });
 });
 

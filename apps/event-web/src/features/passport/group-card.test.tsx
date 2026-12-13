@@ -30,7 +30,7 @@ function renderCard({
   prepare,
 }: {
   onArrival?: boolean;
-  loginLink?: "mock" | "guest";
+  loginLink?: "mock" | "mock-plain" | "guest";
   userId?: string;
   prepare?: (api: MockApiClient) => void;
 } = {}) {
@@ -118,78 +118,42 @@ describe("GroupCard", () => {
     ).toBe(false);
   });
 
-  it("joins once when the page arrived through a login link", async () => {
+  it("joins once after a token launch and immediately places a late arrival", async () => {
     let join: ReturnType<typeof countJoins> | undefined;
-    renderCard({
+    const { api } = renderCard({
       onArrival: true,
-      prepare: (client) => {
+      prepare(client) {
+        placeInOneGroup(client, []);
         join = countJoins(client);
       },
     });
-
-    expect(await screen.findByText(WAITING)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Your group" })).toBeInTheDocument();
     expect(join?.calls).toBe(1);
+    expect((await api.myGroup()).status).toBe("placed");
   });
 
-  it("spends the arrival without posting when the participant already joined", async () => {
+  it("offers Join without enrolling a plain event sign-in", async () => {
     let join: ReturnType<typeof countJoins> | undefined;
     renderCard({
       onArrival: true,
-      prepare: (client) => {
-        client.mock.data.groupMembers.push({
-          user_id: SEEDED_PARTICIPANT_ID,
-          group_id: null,
-          joined_at: new Date().toISOString(),
-          placed_at: null,
-          how: null,
-        });
+      loginLink: "mock-plain",
+      prepare(client) {
         join = countJoins(client);
       },
     });
-
-    expect(await screen.findByText(WAITING)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Join" })).toBeInTheDocument();
     expect(join?.calls).toBe(0);
   });
 
-  it("offers the Join button when the join on arrival fails", async () => {
-    renderCard({
+  it("offers a manual retry when the automatic join fails", async () => {
+    const { user } = renderCard({
       onArrival: true,
-      prepare: (client) => {
+      prepare(client) {
         vi.spyOn(client, "joinGroups").mockRejectedValueOnce(new ApiError(500, "internal_error"));
       },
     });
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Something went wrong on the server. Try again in a moment.",
-    );
-    expect(screen.getByRole("button", { name: "Join" })).toBeInTheDocument();
-  });
-
-  it("keeps its loading card while the join on arrival is sent", async () => {
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let joins = 0;
-    renderCard({
-      onArrival: true,
-      prepare: (client) => {
-        const real = client.joinGroups.bind(client);
-        vi.spyOn(client, "joinGroups").mockImplementationOnce(async () => {
-          joins += 1;
-          await held;
-          return real();
-        });
-      },
-    });
-
-    await waitFor(() => expect(joins).toBe(1));
-    expect(screen.getByRole("status", { name: "Loading your group" })).toBeInTheDocument();
-    expect(screen.queryByText(JOIN_HINT)).not.toBeInTheDocument();
-
-    await act(async () => {
-      release();
-    });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Join" }));
     expect(await screen.findByText(WAITING)).toBeInTheDocument();
   });
 
@@ -362,14 +326,6 @@ describe("GroupCard", () => {
 });
 
 describe("GroupCard's name prompt (agreement 8.1, 8.7 and 13)", () => {
-  it("asks a guest above the group card, and the Join button is still there", async () => {
-    renderCard({ userId: SEEDED_GUEST_ID });
-
-    expect(await screen.findByRole("heading", { name: PROMPT })).toBeInTheDocument();
-    expect(await screen.findByText(JOIN_HINT)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Join" })).toBeInTheDocument();
-  });
-
   it("doesn't ask a participant who has a name", async () => {
     renderCard();
 
@@ -425,21 +381,6 @@ describe("GroupCard's name prompt (agreement 8.1, 8.7 and 13)", () => {
     expect(screen.queryByRole("heading", { name: PROMPT })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Join" }));
     expect(await screen.findByText(WAITING)).toBeInTheDocument();
-  });
-
-  it("asks a guest who arrives through a login link, and still joins them once", async () => {
-    let join: ReturnType<typeof countJoins> | undefined;
-    renderCard({
-      onArrival: true,
-      loginLink: "guest",
-      prepare: (client) => {
-        join = countJoins(client);
-      },
-    });
-
-    expect(await screen.findByRole("heading", { name: PROMPT })).toBeInTheDocument();
-    expect(await screen.findByText(WAITING)).toBeInTheDocument();
-    expect(join?.calls).toBe(1);
   });
 });
 

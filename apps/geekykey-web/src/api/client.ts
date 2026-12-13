@@ -1,5 +1,4 @@
 import type {
-  LoginLink,
   Meeting,
   MeResponse,
   Token,
@@ -31,20 +30,6 @@ export interface ApiClient {
   /** POST /auth/dev-login. Local development only. */
   devLogin(userId: string): Promise<void>;
 
-  /**
-   * POST /auth/firebase (agreement 7.2). Signs in with the ID token Firebase's web SDK
-   * gave the screens. The service checks it and sets its own cookie, and the screens read
-   * GET /api/v1/me as usual afterwards.
-   */
-  firebaseLogin(idToken: string): Promise<void>;
-
-  /**
-   * POST /auth/login-link (agreement 7.5, BAC-157). Logs in with a login link the Event
-   * screens' My tokens opened here, as the same user, and the service sets its own cookie.
-   * It replaces any session the browser had. The screens read GET /api/v1/me afterwards.
-   */
-  loginLink(link: string): Promise<void>;
-
   /** POST /auth/logout */
   logout(): Promise<void>;
 
@@ -63,18 +48,6 @@ export interface ApiClient {
    * showed.
    */
   releaseToken(uid: string, ownerId?: string): Promise<void>;
-
-  /**
-   * POST /api/v1/login-links. Agreement 8.6. A link to one event's screens for the
-   * current user, which works once and expires 60 seconds after it is made. The
-   * event buttons on My tokens and the token page open the url it answers and
-   * keep nothing.
-   *
-   * `uid` is the token page's token, in any separator style. With it, the service
-   * carries that token's kind in the link (11.9) while the user owns it. My tokens
-   * sends none, because it shows several tokens and no single one made the link.
-   */
-  createLoginLink(eventId: string, uid?: string): Promise<LoginLink>;
 
   /**
    * POST /api/v1/tokens/{uid}/meet. Agreement 8.8. The current user tapped someone

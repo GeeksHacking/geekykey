@@ -10,7 +10,6 @@ import {
 } from "./station-messages.ts";
 import { stationsAnswer } from "./stations.ts";
 import { tapsAnswer, tapsRequest } from "./taps.ts";
-import { usedLoginLinksAnswer, usedLoginLinksRequest } from "./used-login-links.ts";
 
 /** Each body's schema, by the file its JSON Schema goes in. */
 const SCHEMAS = {
@@ -47,12 +46,6 @@ const SCHEMAS = {
   }),
   "meetings-answer.schema.json": meetingsAnswer.meta({
     title: "The answer to the meeting hand-off: POST /geekykey/v1/meetings",
-  }),
-  "used-login-links-request.schema.json": usedLoginLinksRequest.meta({
-    title: "Marking a login link used: POST /geekykey/v1/used-login-links",
-  }),
-  "used-login-links-answer.schema.json": usedLoginLinksAnswer.meta({
-    title: "The answer to marking a login link used: POST /geekykey/v1/used-login-links",
   }),
   "station-messages-request.schema.json": stationMessageRequest.meta({
     title: "A station message: POST /api/v1/station-messages on the GeekyKey Service",

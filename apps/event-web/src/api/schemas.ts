@@ -1,3 +1,4 @@
+import { isSafeReturnTo } from "@/lib/return-path";
 import * as z from "zod/mini";
 
 import { NetworkError } from "@/api/errors";
@@ -11,7 +12,6 @@ import type {
   EventGroup,
   EventStationBoardResponse,
   FallbackTapResponse,
-  GeekykeyLoginLinkResponse,
   GroupBoardResponse,
   ListTapsResponse,
   MapResponse,
@@ -33,6 +33,14 @@ import type {
   (apps/event-service/src/test-helpers.ts). TypeScript cannot see that caller, so a
   dead-export sweep must leave those alone.
 */
+
+export const loginLinkResponseSchema = z.object({
+  return_to: z.string().check(z.refine(isSafeReturnTo)),
+  join_group_for: z.nullable(z.string().check(z.minLength(1), z.maxLength(128))),
+});
+
+export const parseLoginLinkResponse = (input: unknown) =>
+  parseOrganizerResponse(loginLinkResponseSchema, input);
 
 const isoTimestamp = z.iso.datetime({ offset: true });
 const role = z.enum(["participant", "organizer"]);
@@ -385,12 +393,6 @@ export const playReactionResponseSchema: z.ZodMiniType<PlayReactionResponse> = z
   reaction: reactionSchema,
 });
 
-/** A login link to the GeekyKey screens (BAC-157, agreement 0.14, 8.12). */
-export const geekykeyLoginLinkResponseSchema: z.ZodMiniType<GeekykeyLoginLinkResponse> = z.object({
-  login_link: z.string().check(z.minLength(1)),
-  expires_at: isoTimestamp,
-});
-
 /** PATCH /api/v1/me's answer (agreement 8.7), which goes straight into the ["me"] cache. */
 export const updateMeResponseSchema: z.ZodMiniType<UpdateMeResponse> = z.object({
   user: userSchema,
@@ -560,9 +562,6 @@ export const parseResetParticipantsResponse = (input: unknown) =>
 
 export const parseAcceptConnectionRequestResponse = (input: unknown) =>
   parseOrganizerResponse(acceptConnectionRequestResponseSchema, input);
-
-export const parseGeekykeyLoginLinkResponse = (input: unknown) =>
-  parseOrganizerResponse(geekykeyLoginLinkResponseSchema, input);
 
 export const parsePlayReactionResponse = (input: unknown) =>
   parseOrganizerResponse(playReactionResponseSchema, input);

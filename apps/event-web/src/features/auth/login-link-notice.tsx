@@ -10,8 +10,7 @@ import { cn } from "@/lib/utils";
  * that session shows: the login, or the dashboard.
  *
  * Every failure gets section 13's sentence for invalid_login_link, which FRO-60 extends to
- * validation_failed. The link is out of the address and works once, so trying again cannot
- * help whatever stopped it, and tapping the token again makes a new one.
+ * validation_failed. Starting sign-in again creates a new browser transaction.
  */
 export function LoginLinkNotice({ className }: { className?: string }) {
   const { loginLinkError } = useSession();

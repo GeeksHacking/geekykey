@@ -34,13 +34,12 @@ test("unknown routes and methods get the JSON not_found error", async () => {
 
 test("the login and /me are mounted, and need a token and a session", async () => {
   // A body with no id_token fails before Google's keys are needed.
-  const login = await exports.default.fetch("http://localhost/auth/firebase", {
+  const login = await exports.default.fetch("http://localhost/auth/logout", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
   });
-  assert.equal(login.status, 400);
-  assert.equal(((await login.json()) as { error: string }).error, "validation_failed");
+  assert.equal(login.status, 204);
 
   const me = await exports.default.fetch("http://localhost/api/v1/me");
   assert.equal(me.status, 401);

@@ -49,8 +49,6 @@ the automated checks cannot fully enforce, design rules and the checks for a fin
 
 - Keep TypeScript on the repo's pinned 6.0 release. The reason and installation gotchas are in
   [scaffold notes](docs/scaffold-notes.md#typescript-version).
-- Keep `@firebase/app` and `@firebase/auth` on the versions one `firebase` release uses, behind
-  `src/lib/firebase.ts`. The separate packages avoid pulling in Firestore and the other products.
 - Import `zod/mini` for forms and response schemas. Classic zod would add about 10 KB gzipped to
   every screen; lint rejects that import. Mini uses `z.nullable(...)` and
   `.check(z.minLength(1, "..."))` rather than `.nullable()` and `.min(1, "...")`.

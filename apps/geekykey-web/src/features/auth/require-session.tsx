@@ -14,7 +14,7 @@ import { useSession } from "@/lib/session";
  * for /me happens inside the page rather than over a blank one (FRO-163).
  *
  * The token page depends on the return: it logs in with `return_to=/t/<UID>` so the user
- * lands back on the token they tapped (agreement 7.2). The /login route validates that
+ * lands back on the token they tapped (agreement 7.5). The /login route validates that
  * value with isSafeReturnTo before anything navigates with it.
  */
 export function RequireSession({ children }: { children: ReactNode }) {

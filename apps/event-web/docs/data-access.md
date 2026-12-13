@@ -35,7 +35,7 @@ person on a shared laptop sees none of the previous person's data.
 
 A login link must be sent before the first `/me` read. Keep that write inside the query function
 in `src/lib/session-provider.tsx`, rather than in a separate mutation that could race the read.
-See agreement [7.4](../../API-AGREEMENT.md#74-post-authlogin-link-on-the-event-service-implemented).
+The reply supplies a local destination and, for a qualifying arrival, the participant ID for the dashboard's group join after setup. See agreement [7.4](../../API-AGREEMENT.md#74-event-sign-in-implemented).
 
 The scan log needs two queries: a polled head without a cursor, merged by `id` with older pages
 fetched only on demand. Polling a plain infinite query would refetch every loaded page each tick.

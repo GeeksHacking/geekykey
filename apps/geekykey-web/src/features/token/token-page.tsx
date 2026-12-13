@@ -33,7 +33,7 @@ import { useToken } from "@/features/token/use-token";
  * and the mock enforces that. The only name and bio here come from the half's answer (8.8).
  *
  * Your own token carries a button for each event in /me as well, which opens that
- * event's screens as the same user through a login link (8.6). A token someone else holds
+ * event's sign-in using the current GeekyKey session (7.4). A token someone else holds
  * also sends the half of a connection (8.8) and says what the event answered.
  */
 export function TokenPage({ uid }: { uid: string }) {
@@ -124,7 +124,7 @@ function OwnerView({
     owner === "nobody" ? (
       <NobodyHasIt claim={claim} uid={lookup.uid} />
     ) : owner === "you" ? (
-      <YouOwnIt claimedAt={claimedAt} release={release} events={events} uid={lookup.uid} />
+      <YouOwnIt uid={lookup.uid} claimedAt={claimedAt} release={release} events={events} />
     ) : (
       <SomeoneElseHasIt
         release={release}
@@ -163,19 +163,18 @@ function NobodyHasIt({ claim, uid }: { claim: ReturnType<typeof useClaimToken>; 
 /**
  * Your own token: when you claimed it, the Release, and a button for each event in /me.
  * Agreement 8.5's table puts those side by side, and the button opens that event's
- * screens as the same user through a login link (8.6). The page names its token, so
- * the link carries the token's kind (11.9).
+ * sign-in route (7.4).
  */
 function YouOwnIt({
+  uid,
   claimedAt,
   release,
   events,
-  uid,
 }: {
+  uid: string;
   claimedAt: string | null;
   release: ReturnType<typeof useReleaseToken>;
   events: EventServiceLink[];
-  uid: string;
 }) {
   return (
     <div className="flex flex-col items-start gap-4">
@@ -186,7 +185,7 @@ function YouOwnIt({
         ) : null}
       </div>
       <ReleaseTokenBlock release={release} mine />
-      <EventButtons events={events} uid={uid} />
+      <EventButtons events={events} tokenLaunch={{ uid }} />
     </div>
   );
 }
@@ -232,7 +231,7 @@ function SomeoneElseHasIt({
               <span className="sr-only">Loading</span>
             </div>
           ) : null}
-          <MeetingNotice meetings={meeting.data ?? []} events={events} uid={uid} />
+          <MeetingNotice meetings={meeting.data ?? []} events={events} />
           <MeetingError error={meeting.error} />
         </>
       )}

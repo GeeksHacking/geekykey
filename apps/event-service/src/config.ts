@@ -1,3 +1,5 @@
+import { eventIdSchema, loginOrigin } from "@geekykey/login-link";
+
 export interface Config {
   /**
    * The database's `mysql://user:password@host:port/db` URL. The server uses
@@ -10,7 +12,7 @@ export interface Config {
   tapCooldownSeconds: number;
   /**
    * Mounts POST /auth/dev-login, which signs in a seeded user without the
-   * portal. Local development only, never true in production.
+   * Portal. Local development only, never true in production.
    */
   devAuthEnabled: boolean;
   /** HMAC key the event_session cookie is signed with. Changing it signs everyone out. */
@@ -46,12 +48,8 @@ export interface Config {
    * checked on every request.
    */
   mapScreens: string[];
-  /**
-   * The Firebase project whose ID tokens POST /auth/firebase accepts, at the
-   * showcase (ADR 0004): `geekykey-b035a`, the same as the GeekyKey
-   * Service's, so a user has the same ID in both.
-   */
-  firebaseProjectId: string;
+  /** The identity of this Event Service in GeekyKey's registry. */
+  portal?: { eventId: string; geekykeyOrigin: string };
 }
 
 /**
@@ -225,19 +223,16 @@ function geekykeyServiceUrlFromEnv(env: Env): string | undefined {
   return url.href.replace(/\/+$/, "");
 }
 
-/**
- * No default, not even locally: every sign-in but dev-login checks the token
- * against it, and a wrong one would turn every real token away. A Google
- * Cloud project ID is 6 to 30 lower-case letters, digits and hyphens,
- * starting with a letter and not ending with a hyphen.
- */
-function firebaseProjectIdFromEnv(env: Env): string {
-  const id = env.FIREBASE_PROJECT_ID;
-  if (!id) throw new ConfigError("FIREBASE_PROJECT_ID is required");
-  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(id)) {
-    throw new ConfigError(`FIREBASE_PROJECT_ID must be a Firebase project ID, got "${id}"`);
-  }
-  return id;
+function portalFromEnv(env: Env): Config["portal"] {
+  const { EVENT_ID, GEEKYKEY_PUBLIC_URL } = env;
+  if (!EVENT_ID && !GEEKYKEY_PUBLIC_URL) return undefined;
+  const eventId = eventIdSchema.safeParse(EVENT_ID);
+  if (!eventId.success)
+    throw new ConfigError("EVENT_ID must contain lower-case letters, digits or _");
+  const origin = loginOrigin.safeParse(GEEKYKEY_PUBLIC_URL);
+  if (!origin.success)
+    throw new ConfigError("GEEKYKEY_PUBLIC_URL must be an HTTPS or local HTTP origin");
+  return { eventId: eventId.data, geekykeyOrigin: origin.data };
 }
 
 /**
@@ -260,6 +255,6 @@ export function loadConfig(env: Env): Config {
     organizers: userIdsFromEnv(env, "ORGANIZERS", devAuthEnabled, DEV_ORGANIZERS),
     // Locally the organizer reads the map, so there's no map screen until one is listed.
     mapScreens: userIdsFromEnv(env, "MAP_SCREENS", devAuthEnabled, []),
-    firebaseProjectId: firebaseProjectIdFromEnv(env),
+    portal: portalFromEnv(env),
   };
 }

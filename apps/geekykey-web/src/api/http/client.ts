@@ -2,7 +2,6 @@ import type { ApiClient } from "@/api/client";
 import { ApiError, NetworkError, publishAuthError } from "@/api/errors";
 import {
   parseClaimResponse,
-  parseLoginLinkResponse,
   parseMeetingResponse,
   parseMeResponse,
   parseTokenKindsLoaded,
@@ -67,7 +66,7 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
     const parsed = parseErrorBody(body);
     const error = new ApiError(
       response.status,
-      errorCodeFor(path, response.status, parsed.code),
+      parsed.code ?? errorCodeForStatus(response.status),
       parsed.issues,
     );
     if (path !== "/api/v1/me") publishAuthError(error);
@@ -110,18 +109,6 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
       await send("/auth/dev-login", postJson({ user_id: userId }));
     },
 
-    // Agreement 7.2. The ID token comes from Firebase's web SDK, and the service sets its
-    // own cookie, so there is nothing for the screens to keep.
-    firebaseLogin: async (idToken) => {
-      await send("/auth/firebase", postJson({ id_token: idToken }));
-    },
-
-    // Agreement 7.5. The link came from the address's fragment, and the service sets its own
-    // cookie, so there is nothing for the screens to keep.
-    loginLink: async (link) => {
-      await send("/auth/login-link", postJson({ login_link: link }));
-    },
-
     logout: () => sendNoContent("/auth/logout", { method: "POST" }),
 
     getToken: (uid) => sendJson<unknown>(tokenPath(uid)).then(parseTokenLookupResponse),
@@ -134,15 +121,6 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
       const query = ownerId === undefined ? "" : `?owner_id=${encodeURIComponent(ownerId)}`;
       await sendNoContent(`${tokenPath(uid)}${query}`, { method: "DELETE" });
     },
-
-    // Agreement 8.6. The request carries the event's id, and the token page also names
-    // its token so the link can carry its kind (11.9). My tokens sends no uid. The
-    // answer carries the link, and the screens open the url as it is.
-    createLoginLink: (eventId, uid) =>
-      sendJson<unknown>(
-        "/api/v1/login-links",
-        postJson(uid === undefined ? { event_id: eventId } : { event_id: eventId, uid }),
-      ).then(parseLoginLinkResponse),
 
     // Agreement 8.8. No body: the token is in the path and the session says who tapped.
     // One item for each Event Service that takes meetings, in /me's order.
@@ -181,24 +159,6 @@ const ERROR_CODES: ReadonlySet<ErrorCode> = new Set([
   "event_service_unavailable",
   "internal_error",
 ]);
-
-/**
- * The codes an endpoint's status means, where the status alone would say the wrong thing.
- *
- * Agreement 7.2's login answers 401 invalid_token and 503 login_unavailable, and neither is
- * the code the status gives everywhere else: a 401 is unauthenticated, which reads as a lost
- * session, and a 503 here would be the claims stand-in, which has nothing to do with a login.
- * The table says so for what a body the client cannot read cannot say. A body it can read
- * wins: it is the service's own answer, and the Worker in front of the screens answers 503
- * service_unavailable under /api and /auth (agreement 2).
- */
-const ENDPOINT_CODES: Record<string, Record<number, ErrorCode>> = {
-  "/auth/firebase": { 401: "invalid_token", 503: "login_unavailable" },
-};
-
-function errorCodeFor(path: string, status: number, fromBody?: ErrorCode): ErrorCode {
-  return fromBody ?? ENDPOINT_CODES[path]?.[status] ?? errorCodeForStatus(status);
-}
 
 function errorCodeForStatus(status: number): ErrorCode {
   if (status === 400 || status === 422) return "validation_failed";

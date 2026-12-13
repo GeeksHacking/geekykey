@@ -9,7 +9,7 @@ these are the first screens a phone opens when it taps a token.
 | `/t/{uid}` | The token page. It claims an unclaimed token, shows the owner their own token with a button into each event, and sends half a connection when someone else opens it. A GeekyKey admin can release the token here |
 | `/` | My tokens: the user's tokens, a QR code of each one's address, releasing one, the event buttons, and claiming one by typing its UID behind "Claim a token manually" |
 | `/admin/token-kinds` | Token kinds, for a GeekyKey admin: paste the token writer's log, check it, and load it |
-| `/login` | Google sign-in, or "Continue as guest" |
+| `/login` | Sign in with GeeksHacking Portal |
 
 The stack matches the Event screens: React 19, Vite, TanStack Router and Query, Tailwind 4 and
 shadcn/ui. The two apps share no component package. A few files are copies of the Event screens'
@@ -25,8 +25,8 @@ mise run dev                # the whole stack, with these screens calling the Ge
 
 As with the Event screens, `VITE_LIVE_API=1` sends every call to the service, and without it an
 in-memory mock in `src/api/mock/` answers. The dev server forwards `/api` and `/auth` to
-`localhost:8000`. Sign in on `localhost`, not `127.0.0.1` or a network address, because only
-`localhost` can reach Firebase's sign-in pages in development.
+`localhost:8000`. Use the dev sign-in form with the default local stack, or follow
+[Portal sign-in setup](../../docs/portal-sign-in.md) to configure a local issuer.
 
 Locally, sign in as `dev-organizer-1` to act as a GeekyKey admin, since the service's `dev.env`
 lists that user.
@@ -34,8 +34,7 @@ lists that user.
 ## The Worker
 
 In production a Cloudflare Worker, `geekykey-web`, serves the built files from `dist/`. It passes
-`/api/*` and `/auth/*` to `geekykey-service` through a service binding, and Firebase's sign-in
-pages to Firebase. The code is in `worker/`, its settings in `wrangler.jsonc`, and Cloudflare's
+`/api/*` and `/auth/*` to `geekykey-service` through a service binding. The code is in `worker/`, its settings in `wrangler.jsonc`, and Cloudflare's
 Workers Builds deploys it from `main`. `pnpm worker:dev` runs it locally on `localhost:8174`, with
 `mise run dev:geekykey-service` running.
 

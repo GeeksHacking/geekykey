@@ -1,5 +1,7 @@
 # An Event Service's login link logs a user in on the GeekyKey screens
 
+> This flow belongs to the showcase. [ADR 0010](0010-geekykey-signs-portal-users-in-to-events.md) covers Portal sign-in and My tokens for later events.
+
 Login links went one way: the GeekyKey Service made them, and an Event Service took them
 ([ADR 0005](0005-guests-reach-the-passport-through-a-login-link.md)). Now they go both ways. My
 tokens on the Event screens asks the Event Service for a link, and opens it on the GeekyKey

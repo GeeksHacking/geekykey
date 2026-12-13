@@ -1,5 +1,3 @@
-import { type GoogleSigningKeys, googleSigningKeys } from "@geekykey/firebase-login";
-import { loginLinks } from "@geekykey/login-link";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authRoutes } from "./auth-routes.ts";
@@ -8,7 +6,6 @@ import type { Config } from "./config.ts";
 import { EventService } from "./event-service.ts";
 import { log, errorFields } from "./lib/log.ts";
 import { noStore } from "./lib/no-store.ts";
-import { loginLinkRoutes } from "./login-link-routes.ts";
 import { meRoutes } from "./me-routes.ts";
 import type { Send } from "./service-request.ts";
 import type { SessionCheck, SessionOptions } from "./session.ts";
@@ -27,8 +24,6 @@ export interface AppDeps {
   send: Send;
   /** Holds each station's socket and sends its messages. */
   stationSockets: StationConnections;
-  /** Google's keys, which POST /auth/firebase checks ID tokens against. */
-  googleKeys: GoogleSigningKeys;
   /** Milliseconds a user's request gives the claims stand-in. Only a test changes it. */
   claimsDeadlineMs: number;
   /**
@@ -62,16 +57,13 @@ const CLAIMS_DEADLINE_MS = 4000;
  * `send`: `fetch`, unless a test fakes them. Every address it sends to
  * starts with `https://`, or is this machine in local development
  * (src/config.ts), and askService never follows a redirect.
- *
- * Google's keys default to googleSigningKeys(), made here once, so they're
- * cached for the isolate's life rather than fetched for every login.
+
  */
 export function createApp(
   config: Config,
   {
     send,
     stationSockets,
-    googleKeys = googleSigningKeys(),
     claimsDeadlineMs = CLAIMS_DEADLINE_MS,
     stationLimit,
     userLimit,
@@ -111,9 +103,10 @@ export function createApp(
   const session: SessionOptions = {
     secret: config.sessionSecret,
     secure: config.sessionCookieSecure,
+    cookieName: config.portal && config.sessionCookieSecure ? "__Host-gk_session" : undefined,
   };
   // What every user route under /api/v1 checks a session with, and counts it by.
-  const sessionCheck: SessionCheck = { secret: config.sessionSecret, userLimit };
+  const sessionCheck: SessionCheck = { ...session, userLimit };
 
   app.get("/", (c) => c.text("App is running"));
 
@@ -138,21 +131,7 @@ export function createApp(
   }));
   const eventServices = eventServiceEntries.map(({ service }) => service);
 
-  app.route(
-    "/auth",
-    authRoutes({
-      session,
-      devAuthEnabled: config.devAuthEnabled,
-      firebase: { projectId: config.firebaseProjectId, keys: googleKeys },
-      // Only the Event Services trusted to log a user in here (BAC-157), each with its own key.
-      loginLinkSenders: eventServiceEntries.flatMap(({ entry, service }) =>
-        entry.loginLinksToGeekykey
-          ? [{ service, links: loginLinks(entry.key, { to: "geekykey" }) }]
-          : [],
-      ),
-      markUsedDeadlineMs: claimsDeadlineMs,
-    }),
-  );
+  app.route("/auth", authRoutes(session, config, send, claims, claimsDeadlineMs));
   // Starts empty, and lives as long as the Worker's isolate.
   const stationsCopy = new StationsCopy({
     eventServices,
@@ -236,15 +215,5 @@ export function createApp(
       deadlineMs: claimsDeadlineMs,
     }),
   );
-  app.route(
-    "/api/v1/login-links",
-    loginLinkRoutes({
-      session: sessionCheck,
-      eventServices: config.eventServices,
-      claims,
-      deadlineMs: claimsDeadlineMs,
-    }),
-  );
-
   return app;
 }

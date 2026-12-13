@@ -69,26 +69,6 @@ describe("sessions and roles", () => {
     await expectApiError(client().me(), "unauthenticated", 401);
   });
 
-  it("signs in as the seeded participant when the login comes from Firebase", async () => {
-    // The mock has no Firebase to ask, so it picks the account the fixtures were built
-    // around, and the screens read /me as they do live.
-    const api = client();
-
-    await api.firebaseLogin("id-token");
-
-    await expect(api.me()).resolves.toMatchObject({ user: { id: SEEDED_PARTICIPANT_ID } });
-  });
-
-  it("signs in as the seeded participant with the mock's login link", async () => {
-    // The mock has no GeekyKey Service to make a real link, so `#login=mock` stands in for
-    // one, and the screens read /me afterwards as they do live.
-    const api = client();
-
-    await api.loginLink("mock");
-
-    await expect(api.me()).resolves.toMatchObject({ user: { id: SEEDED_PARTICIPANT_ID } });
-  });
-
   it("signs in as a guest with no name of their own with `#login=guest`", async () => {
     // A guest reaches the Event screens from the GeekyKey screens' event buttons, so the
     // prompt for a name (agreement 8.1) is developed through a login link too.
@@ -100,16 +80,6 @@ describe("sessions and roles", () => {
       user: { display_name: "Guest", role: "participant", has_name: false },
       recent_taps: [],
     });
-  });
-
-  it("refuses any other login link and keeps the session it had", async () => {
-    // Agreement 7.4: a link that fails leaves the existing session as it was.
-    const api = client();
-    await api.devLogin(SEEDED_ORGANIZER_ID);
-
-    await expectApiError(api.loginLink("eyJ2IjoxfQ.c2ln"), "invalid_login_link", 401);
-
-    await expect(api.me()).resolves.toMatchObject({ user: { id: SEEDED_ORGANIZER_ID } });
   });
 
   it("gives participants 403 on organiser endpoints", async () => {

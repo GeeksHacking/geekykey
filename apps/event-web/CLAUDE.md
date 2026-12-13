@@ -35,7 +35,7 @@ to this product UI. Use that version; the newer default is for public pages.
 
 When changing data access, read [docs/data-access.md](docs/data-access.md) for the client boundary
 and server-state patterns. When switching modes or testing login links, read
-[README.md](README.md#mock-and-live-builds) for session and Firebase gotchas.
+[Portal sign-in setup](../../docs/portal-sign-in.md) for the hosted login settings.
 
 ## The real backend
 

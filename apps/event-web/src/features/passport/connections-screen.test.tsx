@@ -9,7 +9,7 @@ import {
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { createMockClient, type MockApiClient } from "@/api/mock/client";
 import { type MockConnectionRequest, SEEDED_GUEST_ID } from "@/api/mock/fixtures";
@@ -19,8 +19,6 @@ import { DashboardScreen } from "@/features/passport/dashboard-screen";
 import { useSession } from "@/lib/session";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { createTestProviders } from "@/test/providers";
-
-vi.mock("@/lib/firebase", () => ({ signOutOfFirebase: vi.fn() }));
 
 /** The screens are only ever shown inside RequireSession, so the test waits for a session too. */
 function SignedIn({ children }: { children: ReactNode }) {

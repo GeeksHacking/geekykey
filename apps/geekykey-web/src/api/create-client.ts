@@ -5,7 +5,7 @@ import { createMockClient } from "@/api/mock/client";
 /*
   Which client the app runs on. With VITE_LIVE_API every method goes to the GeekyKey
   Service: the session, the token lookup, claiming and releasing (agreement 8.2, 8.3
-  and 8.5), and the login link (8.6). Without it every method answers from the mock.
+  and 8.5). Without it every method answers from the mock.
 */
 export const LIVE_API = ["1", "true"].includes(import.meta.env.VITE_LIVE_API ?? "");
 

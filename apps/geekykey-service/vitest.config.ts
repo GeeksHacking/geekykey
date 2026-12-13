@@ -21,6 +21,7 @@ export default defineConfig({
           // The secrets the Worker can't start without, as stand-ins, since CI
           // has no .dev.vars. They're the ones the fakes check. Wrangler still
           // warns that they're missing, which is harmless.
+          PORTAL_OIDC_CLIENT_SECRET: "test-client-secret",
           SESSION_SECRET: "test-session-secret-not-a-secret",
           CLAIMS_STAND_IN_KEY: "5".repeat(64),
           EVENT_SERVICE_KEY_SHOWCASE: "e".repeat(64),

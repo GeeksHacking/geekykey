@@ -16,6 +16,7 @@ export interface SessionOptions {
   secret: string;
   /** From config.sessionCookieSecure. */
   secure: boolean;
+  cookieName?: string;
 }
 
 /**
@@ -25,6 +26,7 @@ export interface SessionOptions {
 export interface SessionCheck {
   /** From config.sessionSecret. */
   secret: string;
+  cookieName?: string;
   /** Counts each user's requests to the API: the USER_LIMIT binding in wrangler.jsonc. */
   userLimit: RateLimit;
 }
@@ -32,7 +34,7 @@ export interface SessionCheck {
 /** Who a session is for. */
 export interface SessionUser {
   userId: string;
-  /** The name from their login, which a login link carries (the API agreement's 7.2), or null when it had none. */
+  /** The name from their login, which a login link carries (the API agreement's 7.5), or null when it had none. */
   name: string | null;
 }
 
@@ -47,7 +49,7 @@ export type SessionEnv = { Variables: { userId: string; loginName: string | null
   user ID and the name from their login, signed with SESSION_SECRET, so a
   forged or edited cookie fails to verify. The GeekyKey Service keeps no
   users, so the cookie is all there is, and it holds the name for the
-  login links (the API agreement's 7.2 and 8.6).
+  login links (the API agreement's 7.5).
   The cookie's name is its own, gk_session, because locally both sets of
   screens are on localhost, where cookies ignore the port, and the Event
   Service's is event_session.
@@ -62,7 +64,7 @@ const sessionValue = z.object({
 
 /**
  * Signs in `user` by setting gk_session. The one place cookie attributes are
- * chosen, so POST /auth/dev-login and POST /auth/firebase cannot drift apart.
+ * chosen, used by both Portal and local dev sign-in.
  */
 export async function issueSession(
   c: Context,
@@ -70,18 +72,27 @@ export async function issueSession(
   options: SessionOptions,
 ): Promise<void> {
   const value = { exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000, sub: userId, name };
-  await setSignedCookie(c, SESSION_COOKIE, JSON.stringify(value), options.secret, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: "/",
-    secure: options.secure,
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  await setSignedCookie(
+    c,
+    options.cookieName ?? SESSION_COOKIE,
+    JSON.stringify(value),
+    options.secret,
+    {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: options.secure,
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    },
+  );
 }
 
 /** Signs out the browser holding the cookie. Used by POST /auth/logout. */
-export function clearSession(c: Context, options: Pick<SessionOptions, "secure">): void {
-  deleteCookie(c, SESSION_COOKIE, { path: "/", secure: options.secure });
+export function clearSession(
+  c: Context,
+  options: Pick<SessionOptions, "secure" | "cookieName">,
+): void {
+  deleteCookie(c, options.cookieName ?? SESSION_COOKIE, { path: "/", secure: options.secure });
 }
 
 /**
@@ -89,14 +100,14 @@ export function clearSession(c: Context, options: Pick<SessionOptions, "secure">
  * cookie, one whose signature fails, or one that has expired. There are no
  * users to look up, so a session that checks out is the whole answer. A
  * cookie from before the name was added, `expiry:userId`, isn't JSON, so it
- * reads as none, and the screens log the user in again (7.2).
+ * reads as none, and the browser needs a new sign-in (7.5).
  */
 export async function readSession(
   c: Context,
-  options: Pick<SessionOptions, "secret">,
+  options: Pick<SessionOptions, "secret" | "cookieName">,
 ): Promise<SessionUser | null> {
   // false means the signature didn't verify, undefined means there was no cookie.
-  const value = await getSignedCookie(c, options.secret, SESSION_COOKIE);
+  const value = await getSignedCookie(c, options.secret, options.cookieName ?? SESSION_COOKIE);
   if (!value) return null;
 
   let json: unknown;

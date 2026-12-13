@@ -1,5 +1,7 @@
 # Spec: GeekyKey on Cloudflare Workers, Cloud Run and TiDB
 
+> The showcase plan below records its deployed design. [ADR 0010](../../docs/adr/0010-geekykey-signs-portal-users-in-to-events.md) and API agreement sections 7.4 and 7.5 give the Portal sign-in for GeeksHacking-run events.
+
 The hand-off spec for the map [Move GeekyKey to TiDB and Cloudflare](map.md), written on 29 Sep 2026 from its resolved tickets, and rewritten on 7 Oct 2026 after the map was redrawn. **Adam reviews this spec before any code changes.**
 
 > **Rewritten 7 Oct 2026.** Checkpoint 2 couldn't be done as first written: Hyperdrive can't reach TiDB Cloud. On 2 Oct the Event Service moved to Google Cloud Run with TiDB, and the GeekyKey Service stays on Workers with no database ([ADR 0003](../../docs/adr/0003-event-service-on-cloud-run-geekykey-service-without-a-database.md)). The answers of the redrawn map's tickets are folded in here, from "What does Cloud Run "v1" mean, and what does running the Event Service there involve?" to "How is the Event Service built, deployed and staged on Cloud Run?". Checkpoint 1 is done. Several decisions are provisional until Adam meets Julian and Qing Guan on Thu 8 Oct; section 11.3 lists them.
@@ -1027,7 +1029,7 @@ Waits on Qing Guan's tag APIs, and on events logging in through the Portal. Juli
 
 - `PortalClaims` (section 4), with its owners cache, and the Portal client secret on `geekykey-service`.
 - **Changed on 8 Oct: nothing is copied.** The showcase's users are Firebase users (ADR 0004), so its claims don't belong to Portal users. They're deleted with the showcase's data, and the Portal's tag APIs start empty. "Copy claims to the Portal" and the stand-in's fifth route are gone.
-- **The login moves to the Portal too** (Adam, 10 Oct, ADR 0004). Each service gets `GET /auth/login` and `GET /auth/callback`, as the API agreement has them, and drops the Firebase route. Firebase's sign-in providers are turned off once the showcase's users are deleted; the project stays, as the Event Service's Google Cloud project.
+- **Portal sign-in.** The October plan gave each service its own Portal callback. [ADR 0010](../../docs/adr/0010-geekykey-signs-portal-users-in-to-events.md) supersedes that plan for GeeksHacking-run events. Removing the Firebase code from new builds is separate from retiring the showcase providers. The Event Service keeps its Google Cloud project.
 - The order: deploy the version with `PortalClaims`; then delete the stand-in's routes and folder, drop `tokens` in a later migration, and delete `CLAIMS_STAND_IN_KEY` on both sides.
 - The API agreement doesn't change: `503 claims_unavailable` already covers the Portal.
 
@@ -1260,7 +1262,7 @@ Sources for section 10: [How do we notice trouble on event day, and who watches?
 - **What a showcase day's requests use:** the 60,000 to 90,000 Worker requests above, nearly all of which reach Cloud Run, at about 0.1 vCPU-second each when warm, come to at most 9,000 vCPU-seconds: about 5% of the month's free CPU and 4.5% of its free requests, each day.
 - **Not yet known: the warm instance.** Kept from the morning of 16 Nov to the end of 17 Nov, about 40 hours, plus the rehearsal and about 10 hours for the grad tea, it is up to about 190,000 instance-seconds. If Cloud Run bills its idle time as vCPU-seconds against the free tier, that alone is more than the month's 180,000, and the rest is paid. Google's billing page doesn't say how idle time is billed under request-based billing, so it's measured before the rehearsal: `--min=1` on staging for an hour, then `billable_instance_time` read for that hour.
 
-**Firebase.** Google sign-in is free for up to 50,000 users a month. GeeksHacking's login, as an OIDC provider, is free for 49 users a month, then US$0.015 each, on GeeksHacking's billing account.
+**Showcase Firebase costs (historical).** Google sign-in was free for up to 50,000 users a month. GeeksHacking's login, as an OIDC provider, was free for 49 users a month, then US$0.015 each, on GeeksHacking's billing account. See [ADR 0010](../../docs/adr/0010-geekykey-signs-portal-users-in-to-events.md) for the new builds.
 
 **TiDB.** Starter's free 50 million Request Units a month, after which TiDB refuses new connections. The passport's and organizers' polls reach it from Cloud Run, and staging draws on the same allowance. Only Julian can see the console. A spending limit above $0 would also keep backups for up to 30 days, at a time we choose, instead of one day at a random time.
 

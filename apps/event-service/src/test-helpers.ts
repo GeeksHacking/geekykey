@@ -1,4 +1,3 @@
-import { unreachableGoogleKeys } from "@geekykey/firebase-login/testing";
 import { fileURLToPath } from "node:url";
 import { afterAll } from "vitest";
 import { localDatabaseUrl } from "../scripts/local-tidb.ts";
@@ -51,7 +50,7 @@ export const screensSchemas = (await import(
   | "showcaseSettingSchema"
   | "resetParticipantsResponseSchema"
   | "acceptConnectionRequestResponseSchema"
-  | "geekykeyLoginLinkResponseSchema"
+  | "loginLinkResponseSchema"
   | "playReactionResponseSchema",
   ScreensSchema
 >;
@@ -70,9 +69,6 @@ export const TEST_CLAIMS_STAND_IN_KEY = "5".repeat(64);
 
 /** The Event Service key in testApp(), which tests send to the Event side's hand-off routes. */
 export const TEST_EVENT_SERVICE_KEY = "e".repeat(64);
-
-/** The Firebase project testApp() accepts ID tokens for. */
-export const TEST_FIREBASE_PROJECT_ID = "geekykey-test";
 
 /** One pool to geekykey_test for each test file, closed once its tests are done. */
 const testPool = createDbPool(localDatabaseUrl("geekykey_test"));
@@ -111,9 +107,7 @@ export function testDb(): Db {
  * geekykey_test. `settings` are added to, or replace, its environment
  * variables. Send it a request with `app.request(path, init)`.
  *
- * It never fetches Google's keys: a test that logs in with Firebase passes
- * `googleKeys` from fakeGoogle() (@geekykey/firebase-login/testing). A test
- * of the station board's online light pins the clock with `now`. It runs no
+ * A test of the station board's online light pins the clock with `now`. It runs no
  * answers game, so /me's `questions` is null, unless a test of the game gives
  * its own `answers`, and no connections game, so it takes no meetings, unless
  * a test of that game gives its own `connections`. Allocate shuffles the
@@ -124,7 +118,6 @@ export function testDb(): Db {
 export function testApp(
   settings: Record<string, string> = {},
   {
-    googleKeys = unreachableGoogleKeys,
     now,
     answers = null,
     connections = null,
@@ -140,11 +133,9 @@ export function testApp(
     DEV_AUTH_ENABLED: "true",
     CLAIMS_STAND_IN_KEY: TEST_CLAIMS_STAND_IN_KEY,
     EVENT_SERVICE_KEY: TEST_EVENT_SERVICE_KEY,
-    FIREBASE_PROJECT_ID: TEST_FIREBASE_PROJECT_ID,
     ...settings,
   });
   return createApp(config, db, {
-    googleKeys,
     now,
     answers,
     connections,
