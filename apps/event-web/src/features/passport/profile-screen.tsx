@@ -45,7 +45,7 @@ export function ProfileScreen() {
           key={me.user.id}
           questions={me.questions}
           answers={me.user.answers}
-          answersFixed={me.connections.length > 0 && !me.showcase}
+          answersFixed={me.connections.length > 0}
           onAnswersFixed={() => void refresh()}
         />
       ) : null}

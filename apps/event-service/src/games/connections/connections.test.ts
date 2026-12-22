@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { Question } from "../../event/answers.ts";
 import { connections } from "./schema.ts";
-import { users } from "../../event/schema.ts";
+import { eventSettings, users } from "../../event/schema.ts";
 import {
   fakeClock,
   screensSchemas,
@@ -214,6 +214,14 @@ test("a pair connects once, and their halves after it change nothing", async () 
   assert.equal(await statusOf(meet("bea", "B", "alex", "E")), "already_connected");
   assert.equal((await meOf("alex")).connections.length, 1);
   assert.equal((await meOf("bea")).connections.length, 1);
+});
+
+test("a saved showcase flag cannot bypass the connection rule", async () => {
+  await testDb()
+    .insert(eventSettings)
+    .values({ id: 1, connectAcross: "token_kinds", showcase: true });
+  const { meet, statusOf } = harness();
+  assert.equal(await statusOf(meet("alex", "E", "bea", "E")), "same_kind");
 });
 
 test("two of the same kind get same_kind, and nothing is kept", async () => {

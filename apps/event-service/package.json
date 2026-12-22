@@ -33,7 +33,7 @@
     "@hono/zod-validator": "^0.9.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
-    "mysql2": "^3.24.6",
+    "mysql2": "^3.25.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

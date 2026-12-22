@@ -86,8 +86,7 @@ Built and running in production since October 2026:
   stations, the open seat, and the hint hunt
 - station messages: the Event Service sends a station new lines, a beep and a countdown through a
   Durable Object on the GeekyKey Service ([ADR 0009](docs/adr/0009-the-geekykey-service-carries-station-messages-in-a-durable-object.md))
-- showcase mode, which lets a booth demo connections again and again with the same tokens, and a
-  reset of every participant
+- an organiser action to reset all participants while keeping groups and settings
 - token kinds, loaded by a GeekyKey admin from the token writer's log
 - the map of the hall, and the export of every tap
 

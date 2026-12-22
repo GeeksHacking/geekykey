@@ -34,7 +34,7 @@ import { and, eq, isNotNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { createConnection } from "mysql2/promise";
 import { tokenKinds } from "../src/claims-stand-in/schema.ts";
-import { setConnectAcross, setShowcase } from "../src/event/event-settings.ts";
+import { setConnectAcross } from "../src/event/event-settings.ts";
 import { stations, taps } from "../src/event/schema.ts";
 import { connections, meetingHalves } from "../src/games/connections/schema.ts";
 import { normaliseUid } from "../src/lib/token-uid.ts";
@@ -247,7 +247,6 @@ test("a meeting through the Worker and an accept on the Event Service connect tw
   );
   // What a new event has, whatever an earlier test left in geekykey_test.
   await setConnectAcross(db, "token_kinds");
-  await setShowcase(db, false);
   for (const person of [a, b]) await setUp(person.eventCookie, person.name);
 
   // A's phone on B's token (8.8): the Worker asks the claims stand-in and hands the half on.

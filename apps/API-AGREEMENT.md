@@ -2718,7 +2718,7 @@ and `rate_limited` ([Rate limits](#rate-limits)).
 
 ### 9.22 `GET /api/v1/map/hint-hunt` (for the next version, after 0.14)
 
-Added for BAC-203. 9.21 is showcase mode's (BAC-202). What the map shows of the hint hunt
+Added for BAC-203. What the map shows of the hint hunt
 ([Games](#games)): each station's latest round, with the hints shown so far in full. It's apart
 from 9.10 so the map can ask for it every second, as it asks for the relay's (9.13).
 

@@ -6,9 +6,8 @@ import { userKinds, users } from "./event/schema.ts";
 import { clearedTables } from "./event-tables.ts";
 
 /*
-  The Groups screen's reset of every participant (the API agreement's 9.22), for a booth that
-  demos with the same phones and tokens again and again. It empties what the event clear
-  empties, all in one transaction, but keeps the accounts of the organizers and the map screens,
+  The Groups screen resets all participants in one transaction (BAC-202). It clears the same
+  tables as the event clear, but keeps the accounts of the organizers and the map screens,
   with their tokens and kinds, so they stay logged in. Everyone else is logged out at their next
   request, as after the clear, and their tokens are free to claim again. Stations, the groups
   themselves, token kinds and the event's settings stay, as the clear keeps them.

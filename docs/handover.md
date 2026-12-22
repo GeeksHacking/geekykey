@@ -85,7 +85,7 @@ The README's [status at handover](../README.md#status-at-handover) has the list,
 [CONTEXT.md](../CONTEXT.md) defines each game. Participants claim tokens, collect stamps in the
 passport, and connect with each other through the answers game and a challenge. Organizers split
 them into groups and watch the map. Stations can also run team duels, the relay, the open seat and
-the hint hunt. Showcase mode lets one booth demo connections again and again with the same tokens.
+the hint hunt.
 
 ## Known problems
 
