@@ -8,6 +8,8 @@
     "dev:mock": "VITE_LIVE_API=0 vite",
     "dev:live": "VITE_LIVE_API=1 vite",
     "build": "pnpm typecheck && vite build",
+    "build:starter": "vite build --mode starter --outDir dist-starter && node scripts/check-starter.ts",
+    "dev:starter": "vite --mode starter",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
     "lint": "oxlint && node scripts/check-dashes.ts",

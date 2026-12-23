@@ -40,6 +40,7 @@ export const screensSchemas = (await import(
   | "listTapsResponseSchema"
   | "fallbackTapResponseSchema"
   | "statsResponseSchema"
+  | "mapResponseSchema"
   | "meResponseSchema"
   | "setDisplayNameResponseSchema"
   | "myGroupResponseSchema"

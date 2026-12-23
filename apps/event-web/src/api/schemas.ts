@@ -222,7 +222,7 @@ export const statsResponseSchema: z.ZodMiniType<StatsResponse> = z.object({
 });
 
 /** Agreement 9.10. Has no user ID, display name or token UID, so nothing here can carry one. */
-const mapResponseSchema: z.ZodMiniType<MapResponse> = z.object({
+export const mapResponseSchema: z.ZodMiniType<MapResponse> = z.object({
   stations: z.array(
     z.object({
       station_id: z.string(),

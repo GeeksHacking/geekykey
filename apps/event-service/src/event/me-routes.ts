@@ -57,6 +57,7 @@ function connectionBody(
   phrase: MyPhrase | null,
   avatars: boolean,
   kinds: boolean,
+  answers: boolean,
 ) {
   const word = phrase?.byConnection.get(connection.id);
   return {
@@ -70,7 +71,7 @@ function connectionBody(
     contact_line: connection.contactLine,
     avatar: avatars ? connection.avatar : null,
     kind: kinds ? connection.kind : null,
-    match: connection.match,
+    match: answers ? connection.match : null,
     dice:
       connection.dice === null
         ? null
@@ -80,7 +81,7 @@ function connectionBody(
             result: connection.dice.result,
           },
     reaction: connection.reaction === null ? null : reactionBody(connection.reaction),
-    shared: connection.shared,
+    shared: answers ? connection.shared : null,
     shared_at: connection.sharedAt,
   };
 }
@@ -238,7 +239,7 @@ export function meRoutes({
             },
       connection_requests: requests.map((request) => connectionRequestBody(request, avatars)),
       connections: connections.map((connection) =>
-        connectionBody(connection, phrase, avatars, kinds),
+        connectionBody(connection, phrase, avatars, kinds, modules?.includes("answers") ?? true),
       ),
       // Only for a participant in a group while a phrase is set (BAC-169, agreement 0.14).
       // Anyone else's answer is as it was before the phrase.

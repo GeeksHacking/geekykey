@@ -1,3 +1,4 @@
+import { profile } from "@/event-profile";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -57,8 +58,8 @@ export function MemoryCardDialog({ slots, colours, name }: MemoryCardDialogProps
       </DialogTrigger>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Your card from the showcase</DialogTitle>
-          <DialogDescription>Save it as a picture to remember the evening.</DialogDescription>
+          <DialogTitle>{profile.card.heading}</DialogTitle>
+          <DialogDescription>{profile.card.description}</DialogDescription>
         </DialogHeader>
         <TiltCard slots={slots} colours={colours} name={name} />
         {picture.state === "failed" ? (

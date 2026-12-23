@@ -304,6 +304,7 @@
   }
 }
 
+/* exhibit-print:start */
 /*
   The booth visual at /what-stays prints on one A3 landscape sheet, read from a step or two
   away. Its screen type is larger than the app's scale, so print sets its own sizes in points.
@@ -395,3 +396,4 @@
     break-after: avoid;
   }
 }
+/* exhibit-print:end */

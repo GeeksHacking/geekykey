@@ -44,7 +44,7 @@ export function LoginScreen({ returnTo }: { returnTo?: string }) {
           Sign in with GeekyKey
         </a>
       </Button>
-      {import.meta.env.DEV ? <DevLoginForm /> : null}
+      {import.meta.env.DEV && import.meta.env.MODE !== "starter" ? <DevLoginForm /> : null}
     </main>
   );
 }

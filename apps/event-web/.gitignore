@@ -13,3 +13,4 @@ ONBOARDING.md
 .wrangler/
 worker/worker-configuration.d.ts
 .dev.vars*
+dist-starter/

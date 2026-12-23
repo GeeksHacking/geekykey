@@ -3,7 +3,7 @@ import { meetingsAnswer } from "@geekykey/handoff";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { configureEvent } from "./event-modules.ts";
-import { eventSettings, stations, users } from "./event/schema.ts";
+import { eventSettings, groupMembers, stations, users } from "./event/schema.ts";
 import { TEST_EVENT_SERVICE_KEY, screensSchemas, testDb, testApp } from "./test-helpers.ts";
 
 test("organisers can only enable available modules with their dependencies", () => {
@@ -117,6 +117,15 @@ test("an organiser can add the first station and a hand-off awards a Passport st
   assert.equal(stamps.length, 1);
   assert.equal(stamps[0]?.name, "Welcome");
   assert.ok(stamps[0]?.earned_at);
+  const csv = await app.request("/api/v1/admin/export.csv", { headers });
+  assert.equal(csv.status, 200);
+  assert.ok((await csv.text()).includes(",first," + station.id + ",Welcome,admin,Admin,accepted,"));
+  const stats = await app.request("/api/v1/admin/stats", { headers });
+  assert.equal(
+    (screensSchemas.statsResponseSchema.parse(await stats.json()) as { accepted_taps: number })
+      .accepted_taps,
+    1,
+  );
 });
 
 test("groups can run without phrase or networking, even for a direct organiser request", async () => {
@@ -126,7 +135,36 @@ test("groups can run without phrase or networking, even for a direct organiser r
   const headers = await login(app);
   const board = await app.request("/api/v1/admin/groups", { headers });
   assert.equal(board.status, 200);
-  screensSchemas.groupBoardResponseSchema.parse(await board.json());
+  const report = await board.json();
+  screensSchemas.groupBoardResponseSchema.parse(report);
+  assert.ok(!Object.hasOwn(report as object, "challenge"));
+  const created = await app.request("/api/v1/admin/groups", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name: "Green", tags: [], location: "Hall", capacity: 5 }),
+  });
+  assert.equal(created.status, 201);
+  const group = (await created.json()) as { id: string };
+  screensSchemas.eventGroupSchema.parse(group);
+  assert.ok(!Object.hasOwn(group, "reached_group_ids"));
+  await testDb().insert(users).values({ id: "member", displayName: "Member" });
+  await testDb()
+    .insert(groupMembers)
+    .values({ userId: "member", groupId: group.id, joinedAt: new Date().toISOString() });
+  const csv = () => app.request("/api/v1/admin/groups/export.csv", { headers });
+  const original = await (await csv()).text();
+  assert.ok(original.includes("member,Member,Green,"));
+  for (const enabled of [false, true]) {
+    const result = await app.request("/api/v1/admin/modules", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ module: "groups", enabled }),
+    });
+    assert.equal(result.status, 204);
+    const download = await csv();
+    assert.equal(download.status, enabled ? 200 : 404);
+    if (enabled) assert.equal(await download.text(), original);
+  }
   for (const path of ["groups/phrase", "connections/rule", "connections/challenge"]) {
     const result = await app.request("/api/v1/admin/" + path, {
       method: "PUT",
@@ -261,19 +299,21 @@ test("only organisers change modules, and switching off keeps the saved phrase a
   assert.equal((await testDb().select().from(eventSettings))[0]?.phrase, "hello world");
 });
 
+const colourQuestions = [
+  {
+    id: "colour",
+    text: "Colour?",
+    choices: [
+      { id: "red", text: "Red" },
+      { id: "blue", text: "Blue" },
+    ],
+  },
+];
+
 test("saved answers return after re-enabling questions, including on another instance", async () => {
   const settings = configureEvent({
     available: ["answers"],
-    questions: [
-      {
-        id: "colour",
-        text: "Colour?",
-        choices: [
-          { id: "red", text: "Red" },
-          { id: "blue", text: "Blue" },
-        ],
-      },
-    ],
+    questions: colourQuestions,
   });
   const app = eventApp(settings);
   const other = eventApp(settings);
@@ -331,20 +371,27 @@ test("an assignment racing a disable cannot leave a disabled game on a station",
 });
 
 test("networking hides previous results while off and restores the same rolls when enabled", async () => {
-  const app = eventApp(configureEvent({ available: ["networking"] }, ["networking"]));
+  const app = eventApp(
+    configureEvent({ available: ["networking", "answers"], questions: colourQuestions }, [
+      "networking",
+    ]),
+  );
   const headers = await login(app);
   await testDb().insert(users).values({ id: "bob", displayName: "Bob" });
-  await testDb().insert(connections).values({
-    userA: "admin",
-    userB: "bob",
-    kindA: "A",
-    kindB: "B",
-    connectedAt: new Date().toISOString(),
-    shared: [],
-    game: "dice",
-    rollA: 4,
-    rollB: 6,
-  });
+  await testDb()
+    .insert(connections)
+    .values({
+      userA: "admin",
+      userB: "bob",
+      kindA: "A",
+      kindB: "B",
+      connectedAt: "2026-01-01T00:00:00.000Z",
+      matchPercent: 100,
+      shared: ["colour"],
+      game: "dice",
+      rollA: 4,
+      rollB: 6,
+    });
   const results = async () => {
     const me = await app.request("/api/v1/me", { headers });
     const body = (await me.json()) as { connections: unknown[] };
@@ -353,6 +400,8 @@ test("networking hides previous results while off and restores the same rolls wh
   };
   const before = await results();
   assert.equal(before.length, 1);
+  const { match, shared, kind } = before[0] as Record<string, unknown>;
+  assert.deepEqual({ match, shared, kind }, { match: null, shared: null, kind: null });
   for (const enabled of [false, true]) {
     const result = await app.request("/api/v1/admin/modules", {
       method: "PUT",
@@ -362,6 +411,17 @@ test("networking hides previous results while off and restores the same rolls wh
     assert.equal(result.status, 204);
     assert.deepEqual(await results(), enabled ? before : []);
   }
+  const restored = await app.request("/api/v1/admin/modules", {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ module: "answers", enabled: true }),
+  });
+  assert.equal(restored.status, 204);
+  assert.deepEqual((await results())[0], {
+    ...(before[0] as object),
+    match: 100,
+    shared: ["colour"],
+  });
 });
 
 test("a narrower catalogue cannot reactivate a saved game or bypass the group rule", async () => {
@@ -448,4 +508,19 @@ test("plain networking ignores legacy kinds and only an event catalogue can rest
   await toggle(false);
   assert.equal(await kind(), null);
   assert.equal(await meet("alice", ref), "waiting");
+});
+
+test("a map with a narrower catalogue keeps the station without advertising a disabled relay", async () => {
+  const app = eventApp(configureEvent({ available: ["map"] }, ["map"]));
+  const headers = await login(app);
+  await testDb()
+    .insert(stations)
+    .values({ id: "old", label: "Entrance", game: "relay", apiKeyHash: "hash" });
+  const response = await app.request("/api/v1/map", { headers });
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { stations: { game: string | null }[] };
+  screensSchemas.mapResponseSchema.parse(body);
+  assert.equal(body.stations[0]?.game, null);
+  assert.ok(!("connections" in body));
+  assert.equal((await testDb().select().from(stations))[0]?.game, "relay");
 });

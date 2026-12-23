@@ -126,7 +126,10 @@ export function createApp(config: Config, db: Db, deps: AppDeps = configureEvent
       meRoutes({ modules, session, answers, connections, teamDuels, openSeat, now }),
     );
     if (!modules || modules.includes("groups"))
-      app.route("/api/v1/me/group", myGroupRoutes({ session, connections, now }));
+      app.route(
+        "/api/v1/me/group",
+        myGroupRoutes({ session, connections, networking: modules?.includes("networking"), now }),
+      );
     app.route(
       "/api/v1/admin",
       adminRoutes({
@@ -144,6 +147,7 @@ export function createApp(config: Config, db: Db, deps: AppDeps = configureEvent
       app.route(
         "/api/v1/map",
         mapRoutes({
+          gameIds: modules && games.map(({ game }) => game.id),
           session,
           connections,
           relay: games.map((entry) => entry.game).find(isRelayGame) ?? null,
