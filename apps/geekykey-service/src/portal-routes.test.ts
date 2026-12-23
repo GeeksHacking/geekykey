@@ -22,19 +22,28 @@ const bravo = "https://bravo.test";
 const alphaKey = "a".repeat(64);
 const bravoKey = "b".repeat(64);
 
-async function setup() {
+async function setup(kindOutage = false) {
   const provider = await fakePortal(issuer, redirectUri);
   const config = loadConfig({
     ...env,
+    ...(kindOutage && { PORTAL_CLAIMS_ENABLED: true, PORTAL_NFC_CLIENT_SECRET: "d".repeat(64) }),
     PORTAL_OIDC_ISSUER: issuer,
     PORTAL_OIDC_REDIRECT_URI: redirectUri,
     PORTAL_OIDC_CLIENT_ID: PORTAL_TEST_CLIENT,
     PORTAL_OIDC_CLIENT_SECRET: PORTAL_TEST_SECRET,
     EVENT_SERVICES: [
-      { id: "alpha", name: "Alpha", url: alpha, public_url: alpha, portal_sign_in: true },
+      {
+        id: "alpha",
+        name: "Alpha",
+        meetings: true,
+        url: alpha,
+        public_url: alpha,
+        portal_sign_in: true,
+      },
       {
         id: "bravo",
         name: "Bravo",
+        meetings: true,
         url: bravo,
         public_url: bravo,
         portal_sign_in: true,
@@ -50,6 +59,24 @@ async function setup() {
     send: (address, init) => {
       if (discoveryUnavailable && address.includes("openid-configuration"))
         return Promise.resolve(new Response(null, { status: 503 }));
+      if (kindOutage) {
+        if (address.endsWith("/token-kinds/lookup"))
+          return Promise.resolve(new Response(null, { status: 503 }));
+        if (address.endsWith("/nfc/v1/owners"))
+          return Promise.resolve(
+            Response.json({
+              owners: [{ uid: "04A1B2C3D4E5F6", user_id: "22222222-2222-4222-8222-222222222222" }],
+            }),
+          );
+        if (address.endsWith("/tokens")) return Promise.resolve(Response.json({ tokens: [] }));
+        if (
+          typeof init.body === "string" &&
+          new URLSearchParams(init.body).get("grant_type") === "client_credentials"
+        )
+          return Promise.resolve(
+            Response.json({ access_token: "machine", token_type: "Bearer", expires_in: 300 }),
+          );
+      }
       const url = new URL(address);
       return url.hostname === "portal.test"
         ? provider.respond(url, init.body instanceof URLSearchParams ? init.body : undefined)
@@ -71,6 +98,7 @@ async function setup() {
     });
 
   return {
+    app,
     provider,
     request,
     services,
@@ -282,4 +310,24 @@ test("browser sign-in failures offer recovery on a trusted origin without echoin
   assert.equal(page.includes("private-provider-detail"), false);
   assert.equal(page.includes("fixture-authorization-code"), false);
   assert.equal(page.includes(cancelled.searchParams.get("state")!), false);
+});
+
+test("a legacy kind outage only affects the legacy event in a mixed meeting", async () => {
+  const context = await setup(true);
+  const Cookie = await signedIn(context);
+  const response = await context.app.request(screens + "/api/v1/tokens/04A1B2C3D4E5F6/meet", {
+    method: "POST",
+    headers: { Cookie },
+  });
+  assert.equal(response.status, 200);
+  const { meetings } = (await response.json()) as {
+    meetings: { event_id: string; status: string }[];
+  };
+  assert.deepEqual(
+    meetings.map((m) => [m.event_id, m.status]),
+    [
+      ["alpha", "unavailable"],
+      ["bravo", "waiting"],
+    ],
+  );
 });

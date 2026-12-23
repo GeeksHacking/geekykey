@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const eventTokenRef = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
 /** The most taps one hand-off carries: a station's largest batch. */
 export const MAX_HANDOFF_TAPS = 500;
 
@@ -123,10 +125,7 @@ export const tapsRequest = z.object({
           ),
         // Optional, so a GeekyKey Service from before kinds can still hand off (section 1).
         kind: tokenKind.optional(),
-        token_ref: z
-          .string()
-          .regex(/^[A-Za-z0-9_-]{43}$/)
-          .optional(),
+        token_ref: eventTokenRef.optional(),
       }),
     )
     .min(1)

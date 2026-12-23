@@ -203,6 +203,7 @@ export function createApp(
   app.route(
     "/api/v1/tokens",
     tokenRoutes({
+      legacyStore: config.portalClaims ? standIn : undefined,
       session: sessionCheck,
       claims,
       geekykeyAdmins,

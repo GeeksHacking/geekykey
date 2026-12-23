@@ -16,9 +16,10 @@ import { createTestProviders } from "@/test/providers";
 
 /** The organizer's screen on the mock, with the fixtures' groups and waiting list unless cleared. */
 function renderScreen({
+  modules,
   cleared = false,
   prepare,
-}: { cleared?: boolean; prepare?: (api: MockApiClient) => void } = {}) {
+}: { modules?: string[]; cleared?: boolean; prepare?: (api: MockApiClient) => void } = {}) {
   const api = createMockClient({ latencyMs: [0, 0], storage: null });
   api.mock.setSession(SEEDED_ORGANIZER_ID);
   if (cleared) {
@@ -29,7 +30,7 @@ function renderScreen({
   const { Providers, queryClient } = createTestProviders(api);
   const view = render(
     <Providers>
-      <GroupsScreen />
+      <GroupsScreen modules={modules} />
     </Providers>,
   );
   return {
@@ -2300,4 +2301,13 @@ describe("reset all participants", () => {
     expect(api.mock.data.groupMembers).toHaveLength(0);
     expect(api.mock.data.groups.map(({ name }) => name)).toEqual(groups);
   });
+});
+
+it("offers unrestricted connections when token kinds are disabled", async () => {
+  const { user } = renderScreen({ modules: ["groups", "networking"] });
+  expect(await screen.findByRole("radio", { name: "Connect with anyone" })).toBeChecked();
+  expect(screen.queryByText("Connect across token kinds")).not.toBeInTheDocument();
+  const groups = screen.getByRole("radio", { name: "Connect across groups" });
+  await user.click(groups);
+  await waitFor(() => expect(groups).toBeChecked());
 });

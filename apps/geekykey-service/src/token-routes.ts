@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AvatarLook, MeetingStatus } from "@geekykey/handoff";
-import type { Claims } from "./claims.ts";
+import { ClaimsUnavailable, type Claims, type StandInClaims } from "./claims.ts";
 import { withClaimsDeadline } from "./claims-deadline.ts";
 import { type EventService, EventServiceUnavailable } from "./event-service.ts";
 import { log } from "./lib/log.ts";
@@ -13,6 +13,7 @@ import { requireSession, type SessionCheck, type SessionEnv } from "./session.ts
 export interface TokenRouteDeps {
   session: SessionCheck;
   claims: Claims;
+  legacyStore?: Pick<StandInClaims, "kindsOf">;
   /** From config.geekykeyAdmins, checked on every request. */
   geekykeyAdmins: ReadonlySet<string>;
   /** Milliseconds the claims stand-in has to answer, for all of a request's calls together. */
@@ -89,6 +90,7 @@ type TokenView = {
 export function tokenRoutes({
   session,
   claims,
+  legacyStore,
   geekykeyAdmins,
   deadlineMs,
   maxTokensPerUser,
@@ -157,10 +159,13 @@ export function tokenRoutes({
         return await withClaimsDeadline(c, deadlineMs, async (signal) => {
           // The user's kind is their first-claimed token's (11.10), asked with the owner.
           const first = (await claims.tokensOf(userId, signal))[0]?.uid;
+          const needsLegacy = meetingServices.some((service) => service.legacyKinds !== false);
+          const mixed =
+            needsLegacy && meetingServices.some((service) => service.legacyKinds === false);
           const owners = await claims.ownersOf(
             first === undefined ? [uid] : [uid, first],
             signal,
-            meetingServices.some((service) => service.legacyKinds !== false),
+            needsLegacy && !mixed,
           );
           const owner = owners.get(uid);
           if (owner === undefined || owner.userId === userId) {
@@ -174,6 +179,16 @@ export function tokenRoutes({
             owner_id: owner.userId,
             owner_kind: owner.kind,
           };
+          // The stand-in returns kinds with ownership. Portal needs a separate lookup.
+          // Share that lookup only among legacy recipients so newer events can proceed.
+          const legacyRequest =
+            mixed && legacyStore
+              ? legacyStore.kindsOf([...owners.keys()], signal).then((kinds) => ({
+                  ...request,
+                  user_kind: first && mine?.userId === userId ? (kinds.get(first) ?? null) : null,
+                  owner_kind: kinds.get(uid) ?? null,
+                }))
+              : request;
           const meetings = await Promise.all(
             meetingServices.map(async (service): Promise<MeetingView | null> => {
               try {
@@ -181,7 +196,7 @@ export function tokenRoutes({
                   event_id: service.id,
                   ...(await service.handOffMeeting(
                     service.legacyKinds !== false
-                      ? request
+                      ? await legacyRequest
                       : {
                           ...request,
                           user_kind: null,
@@ -196,9 +211,15 @@ export function tokenRoutes({
                   )),
                 };
               } catch (err) {
-                if (!(err instanceof EventServiceUnavailable)) throw err;
+                if (!(err instanceof EventServiceUnavailable || err instanceof ClaimsUnavailable))
+                  throw err;
                 // An Event Service from before meetings, which takes none (11.10).
-                if (err.reason === "status" && err.status === 404) return null;
+                if (
+                  err instanceof EventServiceUnavailable &&
+                  err.reason === "status" &&
+                  err.status === 404
+                )
+                  return null;
                 log("meeting_handoff_failed", {
                   event_service: service.id,
                   user_id: userId,

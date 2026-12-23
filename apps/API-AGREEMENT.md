@@ -1,6 +1,6 @@
 # GeekyKey API Agreement
 
-### Draft amendment for modular events (sections 8.1, 8.6, 9.23, 11.2 and 11.10)
+### Draft amendment for modular events (sections 8.1, 8.6, 8.8, 9.23, 11.2, 11.10 and 13)
 
 Token ownership stays with GeekyKey or Portal. The optional `token_kinds` module
 resolves kinds within one event. A modular event ignores legacy kind values and URL hints.
@@ -15,7 +15,9 @@ send null kinds and omit the login kind. Only event mode adds an optional
 and `owner_token_ref` to meetings. Each reference is a 43-character base64url
 HMAC of the normalized UID using an event-specific derived key. Never send the raw
 UID to the Event Service. Absent and unmapped references give no kind. The first
-mapped kind stays with the participant until event reset.
+mapped kind stays with the participant until event reset. For mixed meetings with
+Portal ownership, a failed legacy kind lookup returns `unavailable` only for legacy
+events. A failed ownership lookup still fails the entire request.
 
 Contract between GeekyKey's two services and everything that talks to them: the ESP32 reader
 stations, the two sets of screens, and other teams' Event Services. Words such as token, claim,
@@ -3714,6 +3716,9 @@ Added in 0.14. The organizers' screen at `/admin/groups`, over 9.14 to 9.20.
   pressing Allocate after a refused split would find no groups.
 - On `groups_exist`, the dialog says **"People are in groups already, so nothing changed. Press
   Reset to empty the groups, then make groups again."**
+- For a modular event without `token_kinds`, the first Connections choice reads
+  **"Connect with anyone"**, with "Participants can connect without a group or token kind."
+  The second choice stays the same.
 - **Connections** has two choices: **"Connect across token kinds"**, with "Two people connect
   when their tokens are of different kinds.", and **"Connect across groups"**, with "Two people
   connect when they are in different groups, whatever their tokens." A refused change says
