@@ -52,8 +52,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-function renderDashboard() {
-  const api = createMockClient({ latencyMs: [0, 0], storage: null });
+function renderDashboard(api = createMockClient({ latencyMs: [0, 0], storage: null })) {
   api.mock.setSession(SEEDED_PARTICIPANT_ID);
   const { Providers } = createTestProviders(api);
   return render(
@@ -420,4 +419,16 @@ describe("DashboardScreen's avatar", () => {
     );
     expect(within(card).getByRole("button", { name: "Save picture" })).toBeDisabled();
   });
+});
+
+it("keeps stamps, points and activity on a starter dashboard without group requests", () => {
+  state.me = makeMe({ modules: [], points: 3 });
+  const api = createMockClient({ storage: null });
+  const group = vi.spyOn(api, "myGroup");
+  renderDashboard(api);
+  expect(screen.getByText("3 pts")).toBeInTheDocument();
+  expect(screen.getByText("No stamps yet.")).toBeInTheDocument();
+  expect(screen.getByText("Recent activity")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  expect(group).not.toHaveBeenCalled();
 });

@@ -6,7 +6,15 @@ import { DisplayNameForm } from "@/features/passport/display-name-form";
  * The name step in participant setup (the API agreement's section 13, BAC-144).
  * Organizers keep their existing inline prompt with Skip. Avatar colours apply without Save.
  */
-export function NamePrompt({ userId, onSkip }: { userId: string; onSkip?: () => void }) {
+export function NamePrompt({
+  userId,
+  onSkip,
+  showAvatar = true,
+}: {
+  showAvatar?: boolean;
+  userId: string;
+  onSkip?: () => void;
+}) {
   return (
     <section
       aria-labelledby="name-prompt-heading"
@@ -25,7 +33,7 @@ export function NamePrompt({ userId, onSkip }: { userId: string; onSkip?: () => 
             ) : undefined
           }
         />
-        <AvatarColourPicker userId={userId} />
+        {showAvatar && <AvatarColourPicker userId={userId} />}
       </div>
     </section>
   );

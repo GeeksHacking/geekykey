@@ -1,4 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { enabled } from "@/lib/event-modules";
+import { useMe } from "@/lib/session";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 import { RequireSession } from "@/features/auth/require-session";
 import { MapScreen } from "@/features/map/map-screen";
@@ -14,7 +16,13 @@ export const Route = createFileRoute("/map")({
 function MapRoute() {
   return (
     <RequireSession>
-      <MapScreen />
+      <EventMap />
     </RequireSession>
   );
+}
+
+function EventMap() {
+  const { me } = useMe();
+  if (!enabled(me, "map")) return <Navigate to="/" replace />;
+  return <MapScreen />;
 }

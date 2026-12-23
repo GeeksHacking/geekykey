@@ -28,7 +28,7 @@ const transactionSchema = z.object({
 });
 
 /** Browser sign-in and sign-out, mounted at /auth. */
-export function authRoutes(session: SessionOptions, config: Config) {
+export function authRoutes(session: SessionOptions, config: Config, groups = true) {
   const app = new Hono<AppEnv>();
   const { portal } = config;
 
@@ -114,7 +114,7 @@ export function authRoutes(session: SessionOptions, config: Config) {
       await issueSession(c, link.userId, session);
       const organizer = session.organizers.has(link.userId);
       return c.json({
-        join_group_for: link.joinGroup === true && !organizer ? link.userId : null,
+        join_group_for: groups && link.joinGroup === true && !organizer ? link.userId : null,
         return_to: transaction.returnTo ?? (organizer ? "/admin/stations" : "/"),
       });
     });

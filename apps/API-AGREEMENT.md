@@ -14,12 +14,12 @@ owner, registered stations and hand-off mean what [`CONTEXT.md`](../CONTEXT.md) 
 | | |
 |---|---|
 | Version | 0.15 (draft) |
-| Date | 10 December 2026 |
+| Date | 23 December 2026 |
 | GeekyKey Service owner | Adam |
 | Event Service owner | Adam |
 | Screens owner | Ethan |
 | Station firmware owner | Zi Tao |
-| Scope | The showcase contract and Portal sign-in for GeeksHacking-run events. The deployed showcase uses its historical revision until cutover. |
+| Scope | The showcase contract, Portal sign-in and optional event modules. The deployed showcase uses its historical revision until cutover. |
 
 **Status legend used throughout**
 
@@ -1257,6 +1257,25 @@ GeeksHacking. Try again." A claim or release may have completed before the respo
 ### 8.1 `GET /api/v1/me` on the Event Service (`Implemented`)
 
 Everything the participant dashboard and passport view need in one call.
+
+**Draft for BAC-223.** A modular event adds `modules` to the top-level response.
+It lists enabled optional module IDs once each, in no significant order. The IDs are
+`groups`, `networking`, `answers`, `team_duels`, `relay`, `open_seat`, `hint_hunt`,
+`phrase`, `map` and `avatars`. Ignore unknown IDs. An empty list means core only,
+including Passport. An absent field keeps the existing deployment's behaviour.
+The list describes the event. Session roles still determine access.
+
+In modular events the following rules qualify the endpoint descriptions below.
+
+- Disabled group, map, networking and duel routes return 404 for signed-in users
+  with the appropriate role. With Groups off, sign-in returns `join_group_for: null`
+  and setting the connection rule to `groups` fails validation (400).
+- With Phrase off, omit the participant's phrase and connection words. Reject
+  changes to the phrase with 404.
+- With Avatars off, return null for avatar looks, including `owner_avatar` on
+  the meeting hand-off (11.10). A PATCH containing `avatar` fails validation (400).
+- Offer only enabled games and Passport on the station board. Assigning a
+  disabled game fails validation (400).
 
 Before showing any participant screen, the screens require `user.has_name` and an answer to
 every question in the event's `questions` (BAC-144). This uses `questions` and `user.answers`,
@@ -3858,3 +3877,4 @@ Closed on 2026-10-10:
 | 2026-11-16 | For the next version, after 0.14: the hint hunt's gaps from the real-station check (BAC-208, HAR-55). The target can be any player who tapped in and has answered a question, whether or not a connection has fixed their answers, and a guess is judged against the player's answers when the tap arrives, so a round whose players haven't connected still plays (section 4 and 6.1). A guess counts from the second hint, or from the only one, and an earlier tap by a player costs no try and shows the hint screen. A win and a third miss each give a 2-second countdown that ends on the result's lines, so a miss's countdown no longer comes back after them. 9.22's `no_target` and section 13's map wording change to match. |
 | 2026-11-16 | For the next version, after 0.14: durable wakes for hint hunt steps (BAC-206). New: `POST /api/v1/station-wakes` on the GeekyKey Service (11.13), with `{ station_id, at }` and `202 { scheduled: true }`, and `POST /geekykey/v1/wake` on the Event Service (11.14), with `{ station_id }` and `204`. Both reuse the Event Service key. Section 6.1 adds alarms beside the timer and map poll, with one message attempt per step. Wake times persist in the station's existing object, failed callbacks use bounded alarm retries, and no firmware or socket frame changes. |
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
+| 2026-12-23 | Draft for BAC-223. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |

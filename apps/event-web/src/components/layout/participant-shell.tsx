@@ -18,6 +18,7 @@ const NAV = [
 ] as const;
 
 interface ParticipantShellProps {
+  showConnections?: boolean;
   user: User;
   onSignOut: () => void;
   children: ReactNode;
@@ -28,6 +29,7 @@ interface ParticipantShellProps {
 
 /** Phone first: bottom tab bar under md, the same links move into the header above it. */
 export function ParticipantShell({
+  showConnections = true,
   user,
   onSignOut,
   children,
@@ -35,6 +37,7 @@ export function ParticipantShell({
   connectionRequests = 0,
 }: ParticipantShellProps) {
   useRouteHeadingFocus();
+  const nav = NAV.filter((item) => showConnections || item.to !== "/connections");
   const countFor = (to: string) =>
     to === "/connections"
       ? {
@@ -66,7 +69,7 @@ export function ParticipantShell({
           <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 border-t px-4 py-2">
             <PlaceMenu place="event" isOrganiser={user.role === "organizer"} />
             <nav aria-label="Sections" className="hidden items-center gap-1 md:flex">
-              {NAV.map((item) => (
+              {nav.map((item) => (
                 <NavLink key={item.to} variant="top" count={countFor(item.to)} {...item} />
               ))}
             </nav>
@@ -86,7 +89,7 @@ export function ParticipantShell({
           className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm md:hidden"
         >
           <div className="mx-auto flex max-w-3xl px-2">
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <NavLink key={item.to} variant="bar" count={countFor(item.to)} {...item} />
             ))}
           </div>

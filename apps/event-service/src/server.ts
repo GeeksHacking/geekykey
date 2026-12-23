@@ -8,6 +8,8 @@
  * Cloud Run its secrets come in one setting, APP_SECRETS, unpacked first.
  */
 import { serve } from "@hono/node-server";
+import { showcaseGames, showcaseTeamDuels } from "./showcase/games.ts";
+import { showcaseAnswers, showcaseConnections } from "./showcase/questions.ts";
 import { createApp } from "./app.ts";
 import { ConfigError, loadConfig, unpackAppSecrets } from "./config.ts";
 import { createDbPool } from "./db/pool.ts";
@@ -24,7 +26,12 @@ process.on("uncaughtException", (err) => {
 
 const config = loadConfig(unpackAppSecrets(process.env));
 const database = createDbPool(config.databaseUrl);
-const app = createApp(config, database.db);
+const app = createApp(config, database.db, {
+  games: showcaseGames,
+  answers: showcaseAnswers,
+  connections: showcaseConnections,
+  teamDuels: showcaseTeamDuels,
+});
 
 // Every network interface, not only localhost: real stations call a laptop by
 // name, such as http://A-Mac.local:8000, and Cloud Run calls the container

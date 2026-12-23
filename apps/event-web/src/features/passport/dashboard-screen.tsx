@@ -1,6 +1,8 @@
+import { enabled } from "@/lib/event-modules";
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 
+import { PageHeading } from "@/components/layout/page-heading";
 import { SectionHeading } from "@/components/layout/section-heading";
 import { ParticipantTapList } from "@/components/participant-tap-list";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,7 @@ import { OpenSeatCard } from "@/features/passport/open-seat-card";
 import { PhraseCard } from "@/features/passport/phrase-card";
 import { TeamRoundCard } from "@/features/passport/team-round-card";
 import { usePassportChanges } from "@/features/passport/use-passport-changes";
+import { formatPoints } from "@/lib/format";
 import { useMe } from "@/lib/session";
 
 export function DashboardScreen() {
@@ -49,24 +52,33 @@ export function DashboardScreen() {
         />
       ) : null}
       {/* Show connection outcomes as soon as the dashboard opens. */}
-      <ConnectionReveal me={me} />
-      <ConnectionRequests requests={otherRequests} />
+      {enabled(me, "networking") && <ConnectionReveal me={me} />}
+      <ConnectionRequests showAvatar={enabled(me, "avatars")} requests={otherRequests} />
       {/* An organizer sees this screen too, and is kept out of allocation. */}
-      {me.user.role === "participant" ? <GroupCard /> : null}
+      {enabled(me, "groups") && me.user.role === "participant" ? <GroupCard /> : null}
       {/* Only someone in a group, while a phrase is set, has one to complete (BAC-169). */}
       {me.phrase ? <PhraseCard phrase={me.phrase} /> : null}
       {/* The dashboard leads with the avatar (FRO-105). It stays here because a new connection's
           piece arrives on this screen, while the rest of the profile moved to its own tab
           (FRO-184). */}
-      <AvatarHero me={me} changes={changes} />
+      {enabled(me, "avatars") ? (
+        <AvatarHero me={me} changes={changes} />
+      ) : (
+        <header>
+          <PageHeading>{me.user.display_name ?? "Guest"}</PageHeading>
+          <p>{formatPoints(me.points)}</p>
+        </header>
+      )}
 
       {me.recent_taps.length === 0 ? (
-        <DashboardTapHelp answersGame={me.questions !== null} />
+        <DashboardTapHelp
+          answersGame={me.modules ? enabled(me, "networking") : me.questions !== null}
+        />
       ) : null}
 
       {/* What happened at the event, then what's set up for it, which is rarely what someone
           opened the screen for. */}
-      <ConnectionList me={me} />
+      {enabled(me, "networking") && <ConnectionList me={me} />}
 
       <section>
         <SectionHeading title="Latest stamps" />

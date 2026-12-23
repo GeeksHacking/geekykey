@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { useRef } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -26,9 +27,13 @@ export function PassportScreen() {
   return (
     <div ref={scope} className="space-y-8">
       <PageHeader title="Passport" description={description} />
-      <ConnectionReveal me={me} />
+      {enabled(me, "networking") && <ConnectionReveal me={me} />}
       {!me.user.has_name && !namePrompt.skipped ? (
-        <NamePrompt userId={me.user.id} onSkip={namePrompt.skip} />
+        <NamePrompt
+          showAvatar={enabled(me, "avatars")}
+          userId={me.user.id}
+          onSkip={namePrompt.skip}
+        />
       ) : null}
       {newStamp.offer ? (
         <NewStampBanner

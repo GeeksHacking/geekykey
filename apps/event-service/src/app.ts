@@ -1,3 +1,4 @@
+import { configureEvent, type EventModule } from "./event-modules.ts";
 import { isHintHuntGame } from "./event/hint-hunt.ts";
 import { createBaseApp } from "./base-app.ts";
 import { resetParticipants } from "./participant-reset.ts";
@@ -25,8 +26,6 @@ import {
   userLimit,
 } from "./event/user-limit.ts";
 import type { TeamDuelsGame } from "./event/team-duels.ts";
-import { showcaseTeamDuels, showcaseGames } from "./showcase/games.ts";
-import { showcaseAnswers, showcaseConnections } from "./showcase/questions.ts";
 
 export type AppEnv = {
   Variables: { config: Config; db: Db };
@@ -34,29 +33,21 @@ export type AppEnv = {
 
 /** What the Event Service reaches outside itself, other than its database. */
 export interface AppDeps {
+  modules?: readonly EventModule[];
   /** The HTTP call to the GeekyKey Service for station messages. Tests fake it. */
   send?: typeof fetch;
   /** A game takes what it needs when constructed, before any taps arrive (BAC-184, BAC-190). */
-  games?: (deps: GameDeps) => readonly GameOnStations[];
+  games: (deps: GameDeps) => readonly GameOnStations[];
   /**
    * The clock the station board tells online stations by, and the user limit
    * counts minutes by. Tests pin it.
    */
   now?: () => Date;
-  /**
-   * The event's answers game, the showcase's unless given. Tests give their
-   * own, or null for an event without the game.
-   */
-  answers?: AnswersGame | null;
-  /**
-   * The event's connections game, the showcase's unless given. Tests give
-   * their own, or null for an event without the game, which takes no
-   * meetings.
-   */
-  connections?: ConnectionsGame | null;
+  answers: AnswersGame | null;
+  connections: ConnectionsGame | null;
   /** For the groups' Allocate, at random unless a test gives its own. */
   shuffle?: Shuffle;
-  teamDuels?: TeamDuelsGame | null;
+  teamDuels: TeamDuelsGame | null;
 }
 
 /**
@@ -82,13 +73,14 @@ export function createApp(
   db: Db,
   {
     send,
-    games: gamesForEvent = showcaseGames,
+    modules,
+    games: gamesForEvent,
     now,
-    answers = showcaseAnswers,
-    connections = showcaseConnections,
-    teamDuels = showcaseTeamDuels,
+    answers,
+    connections,
+    teamDuels,
     shuffle,
-  }: AppDeps = {},
+  }: AppDeps = configureEvent(),
 ) {
   // Built once and shared, so every route that reads or writes a session agrees on it,
   // and counted requests share one limit per user. The relay map poll has its own (9.13).
@@ -125,31 +117,43 @@ export function createApp(
   });
 
   // The Event side: logging in and out, and what a signed-in user sees.
-  app.route("/auth", authRoutes(session, config));
+  app.route("/auth", authRoutes(session, config, modules?.includes("groups") ?? true));
   const openSeat = games.map((entry) => entry.game).find(isOpenSeatGame) ?? null;
-  app.route("/api/v1/me", meRoutes({ session, answers, connections, teamDuels, openSeat, now }));
-  app.route("/api/v1/me/group", myGroupRoutes({ session, connections, now }));
+  app.route(
+    "/api/v1/me",
+    meRoutes({ modules, session, answers, connections, teamDuels, openSeat, now }),
+  );
+  if (!modules || modules.includes("groups"))
+    app.route("/api/v1/me/group", myGroupRoutes({ session, connections, now }));
   app.route(
     "/api/v1/admin",
-    adminRoutes({ session, games, connections, now, shuffle, resetParticipants }),
+    adminRoutes({ modules, session, games, connections, now, shuffle, resetParticipants }),
   );
-  app.route(
-    "/api/v1/map",
-    mapRoutes({
-      session,
-      connections,
-      relay: games.map((entry) => entry.game).find(isRelayGame) ?? null,
-      relayLimit: userLimit(now, RELAY_POLLS_PER_MINUTE),
-      hintHunt: games.map((entry) => entry.game).find(isHintHuntGame) ?? null,
-      hintHuntLimit: userLimit(now, HINT_HUNT_POLLS_PER_MINUTE),
-      openSeat,
-      now,
-    }),
-  );
+  if (!modules || modules.includes("map"))
+    app.route(
+      "/api/v1/map",
+      mapRoutes({
+        session,
+        connections,
+        relay: games.map((entry) => entry.game).find(isRelayGame) ?? null,
+        relayLimit: userLimit(now, RELAY_POLLS_PER_MINUTE),
+        hintHunt: games.map((entry) => entry.game).find(isHintHuntGame) ?? null,
+        hintHuntLimit: userLimit(now, HINT_HUNT_POLLS_PER_MINUTE),
+        openSeat,
+        now,
+      }),
+    );
   // What the GeekyKey Service hands the Event side, with the Event Service key.
   app.route(
     "/geekykey/v1",
-    handoffRoutes({ key: config.eventServiceKey, games, connections, answers, now }),
+    handoffRoutes({
+      avatars: modules?.includes("avatars") ?? true,
+      key: config.eventServiceKey,
+      games,
+      connections,
+      answers,
+      now,
+    }),
   );
 
   // The claims stand-in: who owns each token, for the GeekyKey Service only.

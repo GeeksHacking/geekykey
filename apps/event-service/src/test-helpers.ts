@@ -16,7 +16,7 @@ import {
 } from "./event/schema.ts";
 import { generateStationKey, hashStationKey } from "./event/station-keys.ts";
 
-import { showcaseGames as gamesForShowcase } from "./showcase/games.ts";
+import { showcaseTeamDuels, showcaseGames as gamesForShowcase } from "./showcase/games.ts";
 
 /** One of the Event screens' checks of an answer, from apps/event-web/src/api/schemas.ts. */
 export interface ScreensSchema {
@@ -120,10 +120,11 @@ export function testApp(
     now,
     answers = null,
     connections = null,
-    teamDuels,
+    teamDuels = showcaseTeamDuels,
     shuffle,
     send,
-    games,
+    games = gamesForShowcase,
+    modules,
     db = testDb(),
   }: Partial<AppDeps> & { db?: Db } = {},
 ) {
@@ -142,6 +143,7 @@ export function testApp(
     shuffle,
     send,
     games,
+    modules,
   });
 }
 

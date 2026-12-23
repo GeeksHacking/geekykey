@@ -1,3 +1,4 @@
+import type { EventModule } from "../event-modules.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { log } from "../lib/log.ts";
@@ -21,6 +22,7 @@ import type { TeamDuelsGame } from "./team-duels.ts";
 import type { MySeat, OpenSeatGame } from "./open-seat.ts";
 
 export interface MeRouteDeps {
+  modules?: readonly EventModule[];
   session: SessionOptions;
   /** The event's answers game, from its settings, or null for none. */
   answers: AnswersGame | null;
@@ -50,7 +52,7 @@ class NameTaken extends Error {}
  * the connection gave, and whether they had it already, or null when the other person holds
  * none (BAC-169, agreement 0.14). With none, it has no `word` at all.
  */
-function connectionBody(connection: Connection, phrase: MyPhrase | null) {
+function connectionBody(connection: Connection, phrase: MyPhrase | null, avatars: boolean) {
   const word = phrase?.byConnection.get(connection.id);
   return {
     ...(phrase && {
@@ -61,7 +63,7 @@ function connectionBody(connection: Connection, phrase: MyPhrase | null) {
     display_name: connection.displayName,
     bio: connection.bio,
     contact_line: connection.contactLine,
-    avatar: connection.avatar,
+    avatar: avatars ? connection.avatar : null,
     kind: connection.kind,
     match: connection.match,
     dice:
@@ -106,18 +108,18 @@ function seatBody(seat: MySeat) {
 }
 
 /** A request waiting for the user, as /me lists it (8.1). */
-function connectionRequestBody(request: ConnectionRequest) {
+function connectionRequestBody(request: ConnectionRequest, avatars: boolean) {
   return {
     id: request.id,
     display_name: request.displayName,
     bio: request.bio,
-    avatar: request.avatar,
+    avatar: avatars ? request.avatar : null,
     requested_at: request.requestedAt,
   };
 }
 
 /** The `user` object that GET and PATCH /api/v1/me answer with (the API agreement's 8.1). */
-function userBody(user: SessionUser, answers: Answers) {
+function userBody(user: SessionUser, answers: Answers, avatars: boolean) {
   return {
     id: user.id,
     display_name: user.displayName,
@@ -128,7 +130,7 @@ function userBody(user: SessionUser, answers: Answers) {
     bio: user.bio,
     contact_line: user.contactLine,
     // The agreement's 8.1 and 8.7, in its next version after 0.14 (BAC-191).
-    avatar: user.avatar,
+    avatar: avatars ? user.avatar : null,
   };
 }
 
@@ -142,6 +144,7 @@ function userBody(user: SessionUser, answers: Answers) {
  * line and the avatar look (profiles.ts).
  */
 export function meRoutes({
+  modules,
   session,
   answers: game,
   connections: connectionsGame,
@@ -151,6 +154,8 @@ export function meRoutes({
 }: MeRouteDeps) {
   const app = new Hono<AppEnv & SessionEnv>();
 
+  const avatars = modules?.includes("avatars") ?? true;
+
   /** PATCH /api/v1/me's body: any of its fields. */
   const setMeSchema = z
     .object({
@@ -158,7 +163,7 @@ export function meRoutes({
       answers: answersSchema(game).optional(),
       bio: bioSchema.optional(),
       contact_line: contactLineSchema.optional(),
-      avatar: avatarSchema.optional(),
+      avatar: avatars ? avatarSchema.optional() : z.never().optional(),
     })
     .refine(
       (body) => Object.values(body).some((field) => field !== undefined),
@@ -177,9 +182,13 @@ export function meRoutes({
     const rounds = teamDuels
       ? await teamDuels.roundsOf(c.var.db, user.id, now())
       : { round: null, round_wins: 0 };
-    const phrase = await loadMyPhrase(c.var.db, user.id, session.organizers, connections);
+    const phrase =
+      !modules || modules.includes("phrase")
+        ? await loadMyPhrase(c.var.db, user.id, session.organizers, connections)
+        : null;
     const seat = openSeat ? await openSeat.seatOf(c.var.db, user.id, now()) : null;
     return c.json({
+      ...(modules && { modules }),
       round_wins: rounds.round_wins,
       round:
         rounds.round === null
@@ -191,7 +200,7 @@ export function meRoutes({
                 reaction: duel.reaction === null ? null : reactionBody(duel.reaction),
               })),
             },
-      user: userBody(user, answers),
+      user: userBody(user, answers, avatars),
       questions: game ? game.questions : null,
       // The passport's points, and the same for each connection, whatever its match.
       points: me.points + connections.length * (connectionsGame?.pointsEach ?? 0),
@@ -221,8 +230,8 @@ export function meRoutes({
               name: me.nextStop.name,
               booth: me.nextStop.booth,
             },
-      connection_requests: requests.map(connectionRequestBody),
-      connections: connections.map((connection) => connectionBody(connection, phrase)),
+      connection_requests: requests.map((request) => connectionRequestBody(request, avatars)),
+      connections: connections.map((connection) => connectionBody(connection, phrase, avatars)),
       // Only for a participant in a group while a phrase is set (BAC-169, agreement 0.14).
       // Anyone else's answer is as it was before the phrase.
       ...(phrase && { phrase: { words: phrase.words, your_word: phrase.yourWord } }),
@@ -273,8 +282,14 @@ export function meRoutes({
       ...(contactLine !== undefined && { contactLine }),
       ...(avatar !== undefined && { avatar }),
     };
-    return c.json({ user: userBody(updated, saved) });
+    return c.json({ user: userBody(updated, saved, avatars) });
   });
+
+  if (modules && !modules.includes("networking")) {
+    app.use("/connections/*", async (c) => c.notFound());
+    app.use("/connection-requests/*", async (c) => c.notFound());
+  }
+  if (modules && !modules.includes("team_duels")) app.use("/duels/*", async (c) => c.notFound());
 
   // Agreement 8.10, agreement 0.14. An event with no connections game has no
   // requests, so every ID is one that doesn't wait for this user.

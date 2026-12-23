@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { CaretLeft } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -83,7 +84,9 @@ export function ConnectionProfileScreen({ id }: { id: string }) {
     <div className="space-y-6">
       <BackToConnections />
       <div className="flex items-start gap-4">
-        <PersonAvatar look={connection.avatar} className="size-24 rounded-lg" />
+        {enabled(me, "avatars") && (
+          <PersonAvatar look={connection.avatar} className="size-24 rounded-lg" />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
             <PageHeading>{connection.display_name ?? "Guest"}</PageHeading>

@@ -23,7 +23,7 @@ export function ConnectionList({ me }: { me: MeResponse }) {
   const waiting = useDiceWaiting(me);
   // The reveal has its own reaction test, so a row offers one only for another connection.
   const { connection: revealed } = useConnectionReveal(me);
-  if (me.connections.length === 0 && me.questions === null) return null;
+  if (!me.modules && me.connections.length === 0 && me.questions === null) return null;
   return (
     <section>
       <SectionHeading title="Connections" />

@@ -14,6 +14,7 @@ function Working() {
  * stay with the screen, because a row goes with its request and its answer has to stay there.
  */
 export function ConnectionRequestRow({
+  showAvatar = true,
   request,
   answering,
   accepting,
@@ -21,6 +22,7 @@ export function ConnectionRequestRow({
   onAccept,
   onDecline,
 }: {
+  showAvatar?: boolean;
   request: ConnectionRequest;
   /** Either answer is saving, so both buttons are off. */
   answering: boolean;
@@ -34,7 +36,7 @@ export function ConnectionRequestRow({
   return (
     <li className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
-        <PersonAvatar look={request.avatar} className="size-14" />
+        {showAvatar && <PersonAvatar look={request.avatar} className="size-14" />}
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="type-item break-words">{request.display_name} wants to connect.</p>
           {request.bio ? <p className="text-sm break-words">{request.bio}</p> : null}
