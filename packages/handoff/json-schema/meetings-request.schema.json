@@ -8,6 +8,14 @@
       "maxLength": 128,
       "description": "The user who tapped"
     },
+    "user_token_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "owner_token_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
     "user_kind": {
       "anyOf": [
         {

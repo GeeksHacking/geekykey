@@ -12,6 +12,7 @@ export interface ModuleSettings extends EventDefinition {
 export function availableModules(settings: ModuleSettings, rule?: ConnectAcross) {
   const offered = new Set(settings.available.filter((name) => Object.hasOwn(requires, name)));
   if (rule === "groups" && !offered.has("groups")) offered.delete("networking");
+  if (!settings.tokenKinds?.size) offered.delete("token_kinds");
   if (!settings.questions?.length) offered.delete("answers");
   for (const name of offered) {
     if (requires[name].some((dep) => !offered.has(dep))) offered.delete(name);
@@ -73,7 +74,7 @@ export async function changeModule(db: Db, settings: ModuleSettings, id: string,
       const dependent = enabled.find((other) => requires[other].some((dep) => dep === name));
       if (dependent) return `Turn off ${dependent.replaceAll("_", " ")} first.`;
       if (name === "groups" && rule === "groups" && enabled.includes("networking"))
-        return "Change the connection rule to token kinds in Groups first.";
+        return "Change the connection rule in Groups first.";
       const [station] = await tx
         .select({ label: stations.label })
         .from(stations)

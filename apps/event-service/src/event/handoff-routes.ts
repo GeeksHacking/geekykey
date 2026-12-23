@@ -32,6 +32,7 @@ import { TapPipeline, UnknownStation } from "./tap-pipeline.ts";
  */
 export function handoffRoutes({
   avatars,
+  kindOf,
   key,
   games,
   connections,
@@ -39,6 +40,7 @@ export function handoffRoutes({
   now = () => new Date(),
 }: {
   avatars: boolean;
+  kindOf: (ref?: string, legacy?: string | null) => string | null | undefined;
   key: string;
   games: readonly GameOnStations[];
   connections: ConnectionsGame | null;
@@ -86,7 +88,7 @@ export function handoffRoutes({
             clientTapId: tap.client_tap_id,
             userId: tap.user_id,
             tappedAt: tap.tapped_at,
-            kind: tap.kind,
+            kind: kindOf(tap.token_ref, tap.kind) ?? null,
           })),
         );
       } catch (err) {
@@ -168,12 +170,18 @@ export function handoffRoutes({
   if (connections === null) return app;
   return app.post("/meetings", jsonBody(meetingsRequest), async (c) => {
     // One half of a connection: a user tapped their phone on someone else's token (11.10).
-    const { user_id, user_kind, owner_id, owner_kind } = c.req.valid("json");
+    const { user_id, user_kind, owner_id, owner_kind, user_token_ref, owner_token_ref } =
+      c.req.valid("json");
     // Read first, so a failed read leaves no half behind a "tap their token again".
     const owner = await tokenOwnerOf(c.var.db, owner_id);
     const status = await connections.meet(
       c.var.db,
-      { userId: user_id, userKind: user_kind, ownerId: owner_id, ownerKind: owner_kind },
+      {
+        userId: user_id,
+        userKind: kindOf(user_token_ref, user_kind) ?? null,
+        ownerId: owner_id,
+        ownerKind: kindOf(owner_token_ref, owner_kind) ?? null,
+      },
       now(),
       async (db, id) =>
         c.var.config.organizers.includes(id) || (await participantIsReady(db, id, answers)),

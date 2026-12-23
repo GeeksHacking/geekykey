@@ -22,7 +22,8 @@ export interface TokenRouteDeps {
   /** Counts each user's lookups, claims and meetings: the TOKEN_LIMIT binding in wrangler.jsonc. */
   tokenLimit: RateLimit;
   /** The Event Services whose entries take meetings, in EVENT_SERVICES' order. */
-  meetingServices: readonly Pick<EventService, "id" | "handOffMeeting">[];
+  meetingServices: readonly (Pick<EventService, "id" | "handOffMeeting"> &
+    Partial<Pick<EventService, "legacyKinds" | "tokenRef">>)[];
 }
 
 /** One Event Service's answer to a half, as the meeting answers it (8.8). */
@@ -108,7 +109,7 @@ export function tokenRoutes({
         ) => c.json({ token: { uid, owner, claimed_at: null, owner_id: null, ...extra } });
 
         return await withClaimsDeadline(c, deadlineMs, async (signal) => {
-          const ownerId = (await claims.ownersOf([uid], signal)).get(uid)?.userId;
+          const ownerId = (await claims.ownersOf([uid], signal, false)).get(uid)?.userId;
           if (ownerId === undefined) return view("nobody");
           if (ownerId !== userId) {
             return view("someone_else", geekykeyAdmins.has(userId) ? { owner_id: ownerId } : {});
@@ -156,7 +157,11 @@ export function tokenRoutes({
         return await withClaimsDeadline(c, deadlineMs, async (signal) => {
           // The user's kind is their first-claimed token's (11.10), asked with the owner.
           const first = (await claims.tokensOf(userId, signal))[0]?.uid;
-          const owners = await claims.ownersOf(first === undefined ? [uid] : [uid, first], signal);
+          const owners = await claims.ownersOf(
+            first === undefined ? [uid] : [uid, first],
+            signal,
+            meetingServices.some((service) => service.legacyKinds !== false),
+          );
           const owner = owners.get(uid);
           if (owner === undefined || owner.userId === userId) {
             return c.json({ error: "not_found" }, 404);
@@ -174,7 +179,21 @@ export function tokenRoutes({
               try {
                 return {
                   event_id: service.id,
-                  ...(await service.handOffMeeting(request, signal)),
+                  ...(await service.handOffMeeting(
+                    service.legacyKinds !== false
+                      ? request
+                      : {
+                          ...request,
+                          user_kind: null,
+                          owner_kind: null,
+                          user_token_ref:
+                            first && mine?.userId === userId
+                              ? await service.tokenRef?.(first)
+                              : undefined,
+                          owner_token_ref: await service.tokenRef?.(uid),
+                        },
+                    signal,
+                  )),
                 };
               } catch (err) {
                 if (!(err instanceof EventServiceUnavailable)) throw err;

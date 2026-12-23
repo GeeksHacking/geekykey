@@ -14,6 +14,14 @@ const userId = z.string().min(1).max(128);
 export const meetingsRequest = z
   .object({
     user_id: userId.describe("The user who tapped"),
+    user_token_ref: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
+    owner_token_ref: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
     user_kind: tokenKind.describe(
       "The kind of the tapper's own token claimed first, or null for none",
     ),

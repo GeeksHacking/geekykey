@@ -47,6 +47,13 @@ inline void buildTokenAddress(uint8_t out[TOKEN_AREA_LEN], char kind) {
   memcpy(out, NDEF_HEAD, sizeof(NDEF_HEAD));
   memcpy(out + sizeof(NDEF_HEAD), URL_TAIL, sizeof(URL_TAIL) - 1);
   memset(out + UID_MIRROR_OFFSET, '0', UID_CHARS);
+  if (!kind) {
+    // Plain URI omits the four bytes "?k=X". Keep the UID mirror in place.
+    out[6] -= 4;
+    out[9] -= 4;
+    out[UID_MIRROR_OFFSET + UID_CHARS] = 0xFE;
+    return;
+  }
   memcpy(out + UID_MIRROR_OFFSET + UID_CHARS, KIND_QUERY, sizeof(KIND_QUERY) - 1);
   out[KIND_OFFSET] = kind;
   out[ADDRESS_END] = 0xFE;   // end

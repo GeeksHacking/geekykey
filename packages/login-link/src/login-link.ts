@@ -8,6 +8,20 @@ export const LOGIN_LINK_NAME_MAX = 100;
 
 export const LOGIN_TRANSACTION_SECONDS = 10 * 60;
 export const LOGIN_LAUNCH_SECONDS = 60;
+export const tokenReference = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export function eventTokenReferences(key: string, eventId: string) {
+  const signingKey = loginLinkKey(key, "geekykey token reference v1 " + eventId);
+  return async (uid: string) => {
+    const signature = await crypto.subtle.sign(
+      "HMAC",
+      await signingKey,
+      new TextEncoder().encode(uid),
+    );
+    return toBase64Url(new Uint8Array(signature));
+  };
+}
+
 export const loginKind = z.string().min(1).max(32);
 export const loginTransactionId = z.string().regex(/^[0-9a-f]{32}$/);
 export const eventIdSchema = z.string().regex(/^[a-z0-9_]+$/);
@@ -26,6 +40,7 @@ const payloadSchema = z.object({
   exp: z.int(),
   jti: loginTransactionId,
   launch: loginTransactionId.optional(),
+  token_ref: tokenReference.optional(),
   kind: loginKind.optional(),
   join_group: z.literal(true).optional(),
 });
@@ -43,6 +58,7 @@ export interface LoginLink {
   jti: string;
   launch?: string;
   kind?: string;
+  tokenRef?: string;
   joinGroup?: true;
   /** `exp`: when it stops working. */
   expiresAt: Date;
@@ -62,6 +78,7 @@ export interface LoginLinks {
     transactionId: string;
     launch?: string;
     kind?: string;
+    tokenRef?: string;
     joinGroup?: true;
     now?: Date;
   }): Promise<MadeLoginLink>;
@@ -78,7 +95,16 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
   const key = loginLinkKey(eventServiceKey, "geekykey login link v2");
 
   return {
-    async make({ userId, name, transactionId, launch, kind, joinGroup, now = new Date() }) {
+    async make({
+      userId,
+      name,
+      transactionId,
+      launch,
+      kind,
+      tokenRef,
+      joinGroup,
+      now = new Date(),
+    }) {
       const exp = Math.floor(now.getTime() / 1000) + LIFETIME_SECONDS;
       // Cut by code points, so a name is never cut through the middle of one.
       const cutName = name === null ? null : [...name].slice(0, LOGIN_LINK_NAME_MAX).join("");
@@ -91,6 +117,7 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
         jti: transactionId,
         launch,
         kind,
+        token_ref: tokenRef,
         join_group: joinGroup,
       };
       const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
@@ -131,8 +158,12 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
       }
       const payload = payloadSchema.safeParse(json);
       if (!payload.success) return null;
-      const { aud, sub, name, exp, jti, launch, kind, join_group } = payload.data;
-      if (aud !== eventId || exp * 1000 <= now.getTime() || (!launch && (kind || join_group)))
+      const { aud, sub, name, exp, jti, launch, kind, token_ref, join_group } = payload.data;
+      if (
+        aud !== eventId ||
+        exp * 1000 <= now.getTime() ||
+        (!launch && (kind || token_ref || join_group))
+      )
         return null;
       return {
         userId: sub,
@@ -141,6 +172,7 @@ export function loginLinks(eventServiceKey: string, eventId: string): LoginLinks
         expiresAt: new Date(exp * 1000),
         ...(launch && { launch }),
         ...(kind && { kind }),
+        ...(token_ref && { tokenRef: token_ref }),
         ...(join_group && { joinGroup: join_group }),
       };
     },

@@ -113,7 +113,13 @@ export function createApp(config: Config, db: Db, deps: AppDeps = configureEvent
     });
 
     // The Event side: logging in and out, and what a signed-in user sees.
-    app.route("/auth", authRoutes(session, config, modules?.includes("groups") ?? true));
+    const kindOf = (ref?: string, legacy?: string | null) =>
+      modules === undefined
+        ? legacy
+        : modules.includes("token_kinds") && ref
+          ? definition?.tokenKinds?.get(ref)
+          : undefined;
+    app.route("/auth", authRoutes(session, config, modules?.includes("groups") ?? true, kindOf));
     const openSeat = games.map((entry) => entry.game).find(isOpenSeatGame) ?? null;
     app.route(
       "/api/v1/me",
@@ -152,6 +158,7 @@ export function createApp(config: Config, db: Db, deps: AppDeps = configureEvent
     app.route(
       "/geekykey/v1",
       handoffRoutes({
+        kindOf,
         avatars: modules?.includes("avatars") ?? true,
         key: config.eventServiceKey,
         games,

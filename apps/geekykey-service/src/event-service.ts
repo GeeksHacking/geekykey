@@ -1,3 +1,4 @@
+import { eventTokenReferences } from "@geekykey/login-link";
 import {
   COUNTDOWN_LINE_PATTERN,
   type Countdown,
@@ -46,15 +47,31 @@ export class EventServiceUnavailable extends Unanswered {
 export class EventService {
   /** Its ID in EVENT_SERVICES, which log lines name it by. */
   readonly id: string;
+  readonly tokenRef?: (uid: string) => Promise<string>;
+  readonly legacyKinds: boolean;
   #url: string;
   #key: string;
   #send: Send;
 
   /** `url` is where its routes start, such as `https://event-api.geekshacking.com`. */
-  constructor({ id, url, key, send }: { id: string; url: string; key: string; send: Send }) {
+  constructor({
+    id,
+    url,
+    key,
+    send,
+    tokenKinds,
+  }: {
+    tokenKinds?: "event" | "off";
+    id: string;
+    url: string;
+    key: string;
+    send: Send;
+  }) {
     this.id = id;
     this.#url = url;
     this.#key = key;
+    this.legacyKinds = !tokenKinds;
+    if (tokenKinds === "event") this.tokenRef = eventTokenReferences(key, id);
     this.#send = send;
   }
 

@@ -28,7 +28,12 @@ const transactionSchema = z.object({
 });
 
 /** Browser sign-in and sign-out, mounted at /auth. */
-export function authRoutes(session: SessionOptions, config: Config, groups = true) {
+export function authRoutes(
+  session: SessionOptions,
+  config: Config,
+  groups = true,
+  kindOf: (ref?: string, legacy?: string) => string | null | undefined = (_, kind) => kind,
+) {
   const app = new Hono<AppEnv>();
   const { portal } = config;
 
@@ -105,7 +110,8 @@ export function authRoutes(session: SessionOptions, config: Config, groups = tru
       const accepted = await c.var.db.transaction(async (tx) => {
         if (!(await useLoginLink(tx, { jti: link.jti, expiresAt }))) return false;
         await saveLogin(tx, link.userId, link.name);
-        if (link.kind) await keepKinds(tx, [{ userId: link.userId, kind: link.kind }]);
+        const kind = kindOf(link.tokenRef, link.kind);
+        if (kind) await keepKinds(tx, [{ userId: link.userId, kind }]);
         return true;
       });
       if (!accepted) return c.json({ error: "invalid_login_link" }, 401);

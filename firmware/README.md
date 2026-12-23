@@ -109,11 +109,15 @@ own screens taking priority. The timing tests cover the attention beep.
 
 ## Writing tokens
 
-`token_writer/` turns a spare ESP32-S3 station into a token writer. It writes each NTAG213 token's
-address, `https://key.geekshacking.com/t/<UID>?k=<kind>`, and protects it with a password. The
-chip fills in its own UID each time a phone reads it, so every token in a batch gets the same
-bytes. The kind is one letter, such as `E`, and a phone that opens the address shows that kind's
-token page ([ADR 0006](../docs/adr/0006-a-token-carries-its-kind.md)).
+For reusable tokens, follow steps 1 to 3 below and type `plain`. Leave the upload
+credentials blank. Tap once to write and again when prompted to verify. Look for
+`OK plain`. The NTAG213 supplies its own UID in `https://key.geekshacking.com/t/<UID>`.
+Plain writes skip the upload queue. Old queued writes can still finish. The writer
+requires a batch choice after each restart.
+
+The remaining steps describe the legacy showcase batch. Only this mode appends
+`?k=<kind>` and queues UID and kind records. Existing tags work at modular events
+without rewriting them.
 
 1. Copy `token_writer/secrets.example.h` to `token_writer/secrets.h` and put in the write password.
    Every token written with one password can only be rewritten with that password, so keep a copy

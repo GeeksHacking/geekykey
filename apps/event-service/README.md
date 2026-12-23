@@ -67,7 +67,7 @@ The base imports neither `games/` nor `showcase/`. `src/app.ts` hands it the gam
 name.
 
 **The claims stand-in** (`src/claims-stand-in/`) stores ownership until the switch to Portal.
-GeekyKey owns the global UID, kind and latest writer timestamp in `token_kinds`. The stand-in
+The legacy writer stores the UID, kind and latest write time in `token_kinds`. The stand-in
 hosts that list even when Portal handles ownership. Only GeekyKey calls the stand-in, with
 `CLAIMS_STAND_IN_KEY`. Each event stores the first kind it saw for a user in `user_kinds`.
 
@@ -251,7 +251,8 @@ On 23 December 2026, one sign-in opened both events. The owner could organise B 
 received 403 when trying to reset A. A platform admin could read and load token records.
 A viewer could read totals only. A's organiser had neither platform permission.
 
-Both stations accepted the same token and tap ID. A's organiser reset three participants.
+Both stations accepted the same token and tap ID. A mapped the token to R. B stored
+no kind. Neither used the legacy writer's E. A's organiser reset three participants.
 A lost its taps and participant kinds and rejected the owner's old session. GeekyKey still
 returned the same claim and claim time. The writer upload, its timestamp and a second kind
 loaded from a sample serial log survived. B kept its users, taps and signed-in profile.
@@ -263,8 +264,8 @@ The separate event clear tests also checked the complete claim and kind rows.
   The local run used separate organiser lists. Verify the admin and viewer subjects separately
   under BAC-228 before changing either list.
 - Keep explicit event selection until BAC-23 settles navigation for simultaneous events.
-  Move the shared kind and writer records to GeekyKey storage before retiring the stand-in.
-  Choose the physical store and migration procedure before removing its host event.
+  Check that no legacy event or writer needs the old catalogue before retiring its host.
+  See [Event modules](EVENT-MODULES.md) for event-specific kinds.
 - HAR-31 needs Zi Tao's board. Check the startup message for enabled uploads, interrupt WiFi
   during five writes, restore it and compare all five kinds with the serial log. Record the
   result and test a paste from the board. The firmware prints each line before queueing the

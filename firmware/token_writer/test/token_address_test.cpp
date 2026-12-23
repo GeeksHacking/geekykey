@@ -101,6 +101,13 @@ static void logLineIsUidCommaKind() {
 
 int main() {
   addressCarriesTheKind();
+  uint8_t plain[TOKEN_AREA_LEN];
+  buildTokenAddress(plain, 'E');
+  buildTokenAddress(plain, NO_KIND);
+  CHECK(plain[6] == 42 && plain[9] == 38);
+  CHECK(std::memcmp(plain + 12, "key.geekshacking.com/t/00000000000000", 37) == 0);
+  CHECK(plain[49] == 0xFE);
+  for (size_t i = 50; i < TOKEN_AREA_LEN; ++i) CHECK(plain[i] == 0);
   mirrorStartsOnPage0C();
   anotherKindChangesOnlyItsLetter();
   kindCommandSetsTheKind();

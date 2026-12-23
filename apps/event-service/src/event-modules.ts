@@ -1,3 +1,4 @@
+import { tokenReference, loginKind } from "@geekykey/login-link";
 import type { AppDeps } from "./app.ts";
 import type { Question } from "./event/answers.ts";
 import type { GameOnStations } from "./event/games.ts";
@@ -10,6 +11,7 @@ import { relayGame } from "./games/relay/relay.ts";
 import { teamDuelsGame } from "./games/team-duels/team-duels.ts";
 
 export const requires = {
+  token_kinds: [],
   groups: [],
   networking: [],
   answers: [],
@@ -26,6 +28,7 @@ export type EventModule = keyof typeof requires;
 
 export interface EventDefinition {
   available: readonly EventModule[];
+  tokenKinds?: ReadonlyMap<string, string>;
   questions?: readonly Question[];
 }
 
@@ -34,6 +37,11 @@ export function configureEvent(
   event: EventDefinition = { available: [] },
   enabled: readonly EventModule[] = [],
 ): AppDeps {
+  for (const [ref, kind] of event.tokenKinds ?? []) {
+    tokenReference.parse(ref);
+    loginKind.parse(kind);
+    if (!kind.trim()) throw new Error("Empty event token kind");
+  }
   const modules = [...new Set(enabled)];
   for (const name of modules) {
     if (!Object.hasOwn(requires, name) || !event.available.includes(name)) {
@@ -43,12 +51,15 @@ export function configureEvent(
       if (!modules.includes(dependency)) throw new Error(`${name} requires ${dependency}`);
     }
   }
+  if (modules.includes("token_kinds") && !event.tokenKinds?.size)
+    throw new Error("token_kinds requires an event catalogue");
   const questions = event.questions ?? [];
   if (modules.includes("answers") && !questions.length)
     throw new Error("answers requires questions");
   const answers = modules.includes("answers") ? answersGame(questions) : null;
   const connections = modules.includes("networking")
     ? connectionsGame(answers, {
+        useKinds: modules.includes("token_kinds"),
         requestRules: modules.includes("open_seat") ? [openSeatRequests] : [],
       })
     : null;

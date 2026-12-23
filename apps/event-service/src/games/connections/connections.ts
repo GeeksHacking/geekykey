@@ -96,7 +96,12 @@ type Refusal = Extract<MeetingStatus, "same_kind" | "no_kind" | "same_group" | "
  * `connected`, the other game's own record of the request, such as the open seat's. So no two transactions,
  * of one pair or of two that share someone, can each hold a lock the other waits for.
  */
-async function judge(tx: Tx, { userA, userB }: Pair, given: ReadonlyMap<string, string | null>) {
+async function judge(
+  tx: Tx,
+  { userA, userB }: Pair,
+  given: ReadonlyMap<string, string | null>,
+  useKinds: boolean,
+) {
   const across = await loadConnectAcross(tx);
   const groups = across === "groups" ? await groupsOf(tx, [userA, userB]) : null;
   // One user at a time, so a half with no kind for one of them takes the same order.
@@ -107,7 +112,8 @@ async function judge(tx: Tx, { userA, userB }: Pair, given: ReadonlyMap<string, 
     const [groupA, groupB] = [groups.get(userA), groups.get(userB)];
     if (groupA === undefined || groupB === undefined) refusal = "no_group";
     else if (groupA === groupB) refusal = "same_group";
-  } else if (kindA === null || kindB === null) refusal = "no_kind";
+  } else if (!useKinds) return { kindA: null, kindB: null, refusal: null };
+  else if (kindA === null || kindB === null) refusal = "no_kind";
   else if (kindA === kindB) refusal = "same_kind";
   return { kindA, kindB, refusal };
 }
@@ -123,6 +129,7 @@ async function judgeRequest(
   given: ReadonlyMap<string, string | null>,
   request: RuledRequest | null,
   rules: readonly RequestRule[],
+  useKinds: boolean,
 ) {
   for (const rule of request ? rules : []) {
     const ruled = await rule.judge(tx, request!);
@@ -131,7 +138,7 @@ async function judgeRequest(
     const kindB = await lockKind(tx, pair.userB, given.get(pair.userB) ?? null);
     return { kindA, kindB, refusal: ruled.refusal satisfies Refusal | null };
   }
-  return judge(tx, pair, given);
+  return judge(tx, pair, given, useKinds);
 }
 
 /**
@@ -217,10 +224,12 @@ export function connectionsGame(
     rollDie = () => randomInt(1, 7),
     // Random's coin: half the pairs get each challenge (BAC-156).
     pickGame = () => (randomInt(2) === 0 ? "dice" : "reaction"),
+    useKinds = true,
     requestRules = [],
   }: {
     rollDie?: () => number;
     pickGame?: () => GameKind;
+    useKinds?: boolean;
     /** Other games' rules for the requests they send, such as the open seat's (BAC-190). */
     requestRules?: readonly RequestRule[];
   } = {},
@@ -249,8 +258,8 @@ export function connectionsGame(
       id: crypto.randomUUID(),
       userA,
       userB,
-      kindA,
-      kindB,
+      kindA: useKinds ? kindA : null,
+      kindB: useKinds ? kindB : null,
       connectedAt: now.toISOString(),
       matchPercent: match,
       game,
@@ -295,6 +304,7 @@ export function connectionsGame(
           given,
           waiting === null ? null : { requestId: waiting, fromId: ownerId, toId: userId },
           requestRules,
+          useKinds,
         );
         if (refusal) {
           // A half back counts as accepting, and an accept the rule refuses takes the request.
@@ -346,6 +356,7 @@ export function connectionsGame(
           new Map(),
           { requestId: answer.requestId, fromId, toId: answer.userId },
           requestRules,
+          useKinds,
         );
         if (refusal) {
           await tx

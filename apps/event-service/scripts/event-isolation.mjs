@@ -1,3 +1,4 @@
+import { eventTokenReferences } from "@geekykey/login-link";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { timingSafeEqual } from "node:crypto";
@@ -79,11 +80,28 @@ async function event(t, root, id, key, organizerId) {
     .values({ id, label: id, apiKeyHash: await hashStationKey(stationKey), game: "passport" });
   await db.insert(passportStations).values({ stationId: id, name: id });
   const url = "https://" + id + ".test";
+  const definition =
+    id === "alpha"
+      ? configureEvent(
+          {
+            available: ["groups", "token_kinds"],
+            tokenKinds: new Map([[await eventTokenReferences(key, id)(uid), "R"]]),
+          },
+          ["groups", "token_kinds"],
+        )
+      : configureEvent({ available: ["groups"] }, ["groups"]);
   return {
     db,
     stationKey,
-    app: createApp(config, db, configureEvent({ available: ["groups"] }, ["groups"])),
-    entry: { id, name: id, url, public_url: url, portal_sign_in: true },
+    app: createApp(config, db, definition),
+    entry: {
+      id,
+      token_kinds: id === "alpha" ? "event" : "off",
+      name: id,
+      url,
+      public_url: url,
+      portal_sign_in: true,
+    },
   };
 }
 
@@ -262,7 +280,7 @@ test("an event reset preserves shared token records and the other event", async 
     );
     assert.deepEqual(
       await e.db.select({ userId: userKinds.userId, kind: userKinds.kind }).from(userKinds),
-      [{ userId: owner, kind: "E" }],
+      e === a ? [{ userId: owner, kind: "R" }] : [],
     );
   }
   const records = async () => ({

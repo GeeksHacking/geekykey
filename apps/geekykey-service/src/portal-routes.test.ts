@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
-import { loginLinks, newLoginTransactionId } from "@geekykey/login-link";
+import { eventTokenReferences, loginLinks, newLoginTransactionId } from "@geekykey/login-link";
 import { test } from "vitest";
 import { fakeLimiter } from "../test-support/fake-limiter.ts";
 import { fakeServices } from "../test-support/fake-services.ts";
@@ -32,7 +32,14 @@ async function setup() {
     PORTAL_OIDC_CLIENT_SECRET: PORTAL_TEST_SECRET,
     EVENT_SERVICES: [
       { id: "alpha", name: "Alpha", url: alpha, public_url: alpha, portal_sign_in: true },
-      { id: "bravo", name: "Bravo", url: bravo, public_url: bravo, portal_sign_in: true },
+      {
+        id: "bravo",
+        name: "Bravo",
+        url: bravo,
+        public_url: bravo,
+        portal_sign_in: true,
+        token_kinds: "event",
+      },
     ],
     EVENT_SERVICE_KEY_ALPHA: alphaKey,
     EVENT_SERVICE_KEY_BRAVO: bravoKey,
@@ -231,6 +238,12 @@ test("a token can only contribute its kind to its owner and a no-group launch ne
     const opened = await loginLinks(bravoKey, "bravo").read(link.hash.slice(7));
     assert.equal(opened?.kind, undefined);
     assert.equal(opened?.joinGroup, shouldJoin);
+    assert.equal(
+      opened?.tokenRef,
+      shouldJoin && "uid" in fields
+        ? await eventTokenReferences(bravoKey, "bravo")(uid)
+        : undefined,
+    );
   }
   assert.equal((await env.launch(session, { event_id: "alpha", uid, kind: "Z" })).status, 400);
   assert.equal(

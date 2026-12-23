@@ -123,6 +123,10 @@ export const tapsRequest = z.object({
           ),
         // Optional, so a GeekyKey Service from before kinds can still hand off (section 1).
         kind: tokenKind.optional(),
+        token_ref: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]{43}$/)
+          .optional(),
       }),
     )
     .min(1)
