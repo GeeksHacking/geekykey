@@ -57,6 +57,9 @@ jobs:
           pnpm --filter @geekykey/login-link typecheck
           pnpm --filter @geekykey/login-link test
 
+      - name: Install and check the shared package tarballs outside the workspace
+        run: pnpm test:packages
+
       # TiDB in Docker from the root compose.yaml, with geekykey_dev and
       # geekykey_test created and migrated, the same way as on a laptop.
       - name: Start TiDB
