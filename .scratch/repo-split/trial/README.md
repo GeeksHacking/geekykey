@@ -1,11 +1,11 @@
 # BAC-220 local extraction trial
 
-[PR #397](https://github.com/GeeksHacking/geekykey/pull/397) was pending for this trial.
-The reviewed head was `7592a264194538022ead19fee960405d77807b4c`.
-Its main base was `e362f6df87f3cf17446575157fee7202ea4db1b5`, which includes
-[BAC-218 in #388](https://github.com/GeeksHacking/geekykey/pull/388).
-The trial checks ancestry and exports the head. Repeat it against the eventual
-merge commit before relying on the result for a release.
+The trial exports both consumers from main at
+`4524ac77f741221ecbbe8471537709594e408137`, the merge of
+[PR #397](https://github.com/GeeksHacking/geekykey/pull/397).
+It packs the shared packages from the current commit so the same consumers
+can test the Drizzle fix. Commit package changes before running. The hashes
+in `pins.sha256` detect changes to either archive or consumer lockfile.
 
 See the [recorded checks and failures](evidence.txt) for the local results.
 
@@ -14,7 +14,7 @@ See the [recorded checks and failures](evidence.txt) for the local results.
 Use Linux, Git, Python 3 with PyYAML, Node 24.22.1, pnpm 12.10.0, Docker
 and Playwright's Chromium for the setup page. Allow access to the dependency
 registry or populate the pnpm cache first. Docker needs `pingcap/tidb:v8.5.3`.
-Run at the repository root with both commits available.
+Run at the repository root with the main commit available in local history.
 
 ```sh
 bash .scratch/repo-split/trial/run.sh
@@ -37,7 +37,7 @@ The two apps on each side share a local pnpm root. Neither service can use
 
 | Directory | Contents and dependencies |
 | --- | --- |
-| producer | GeekyKey owns `@geekykey/handoff` 0.1.0 for wire schemas and `@geekykey/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
+| producer | GeekyKey owns `@geekykey/handoff` 0.1.1 for wire schemas and `@geekykey/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
 | event-template | Event Service and Event Web default to their starter scripts. The service tests use the web schemas and four tracked settings and deploy files under `infra` as fixtures. Each service dependency points to a versioned tarball under this root's `vendor`. |
 | geekykey | GeekyKey Service, GeekyKey Web, updates and firmware. The Worker consumes its own copies of both archives. Its tests fake external services. The build uses Wrangler's dry run. |
 | event and recipient | Independent local copies of the original template with different card headings. Each installs from its own lockfile and archives. |
@@ -66,17 +66,20 @@ owners or writer data. The trial uses a random loopback port and changes only
 the extracted database helper until tests finish. The offline ownership check
 compares proposed resources. GeekyKey has no Pulumi program to preview.
 
+## Drizzle compatibility
+
+Drizzle Kit reads the Event schema through `require()`. Handoff 0.1.1
+exposes the same JavaScript file to both Node 24 loaders. Run
+`pnpm test:packages` in GeekyKey to test both loaders against the packed
+archive. The trial runs `pnpm check:baseline` in the extracted Event Service
+with the ordinary Node settings.
+
 ## Before release
 
 * Julian must confirm licensing and asset permissions under BAC-225. Keep the
   archives private and the template local. Remove event data, existing deploy
   targets and credentials from any distributable tree. Replace the fixture
   tests and workspace Dockerfile with event-specific equivalents.
-* Drizzle Kit loads the schema through CommonJS. The packed handoff only exposes
-  an import condition. Plain `pnpm check:baseline` fails with
-  `ERR_PACKAGE_PATH_NOT_EXPORTED`. The trial sets `NODE_OPTIONS=--conditions=import`
-  only for the baseline process. Add a tested package export or change the
-  schema loader before supporting ordinary schema commands in extracted copies.
 * BAC-226 covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.

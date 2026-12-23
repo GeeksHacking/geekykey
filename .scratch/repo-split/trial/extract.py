@@ -6,11 +6,10 @@ import subprocess
 import sys
 import yaml
 
-MAIN = "e362f6df87f3cf17446575157fee7202ea4db1b5"
-HEAD = "7592a264194538022ead19fee960405d77807b4c"
+MAIN = "4524ac77f741221ecbbe8471537709594e408137"
+PRODUCER = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 root = Path(sys.argv[1])
-subprocess.run(["git", "merge-base", "--is-ancestor", MAIN, HEAD], check=True)
-print("main", MAIN, "pending PR #397", HEAD, flush=True)
+print("main", MAIN, "producer", PRODUCER, flush=True)
 
 
 def run(directory, *args):
@@ -21,10 +20,10 @@ def write(path, obj):
     path.write_text(json.dumps(obj, indent=2) + "\n")
 
 
-def export(name, *paths):
+def export(name, *paths, revision=MAIN):
     dest = root / name
     dest.mkdir()
-    with subprocess.Popen(["git", "archive", HEAD, "package.json", "pnpm-lock.yaml",
+    with subprocess.Popen(["git", "archive", revision, "package.json", "pnpm-lock.yaml",
                            ".gitignore", "pnpm-workspace.yaml", *paths], stdout=subprocess.PIPE) as archive:
         subprocess.run(["tar", "-xC", dest], stdin=archive.stdout, check=True)
         if archive.wait():
@@ -41,7 +40,7 @@ def export(name, *paths):
     return dest
 
 
-producer = export("producer", "packages")
+producer = export("producer", "packages", revision=PRODUCER)
 run(producer, "pnpm", "install", "--frozen-lockfile")
 run(producer, "pnpm", "-r", "test")
 run(producer, "pnpm", "-r", "pack", "--pack-destination", str(producer))
@@ -58,13 +57,21 @@ for name, side, extras in [
         package = json.loads(manifest.read_text())
         if suffix == "service":
             for dep in ("handoff", "login-link"):
-                archive = f"geekykey-{dep}-0.1.0.tgz"
+                version = json.loads((producer / "packages" / dep / "package.json").read_text())["version"]
+                archive = f"geekykey-{dep}-{version}.tgz"
                 shutil.copyfile(producer / archive, dest / "vendor" / archive)
                 package["dependencies"]["@geekykey/" + dep] = "file:../../vendor/" + archive
         if side == "event":
             scripts = package["scripts"]
             scripts["build"] = scripts["build:starter"]
-            scripts["dev"] = scripts.get("dev:starter", "node src/starter.ts")
+            if suffix == "web":
+                scripts["dev"] = scripts["dev:starter"]
+            else:
+                dev = manifest.parent / "scripts/dev-server.ts"
+                source = dev.read_text()
+                if source.count("../src/server.ts") != 1:
+                    raise RuntimeError("unexpected development entry point")
+                dev.write_text(source.replace("../src/server.ts", "../src/starter.ts"))
         write(manifest, package)
     run(dest, "pnpm", "install", "--lockfile-only", "--no-frozen-lockfile")
     lock = (dest / "pnpm-lock.yaml").read_text()

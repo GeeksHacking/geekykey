@@ -4,13 +4,13 @@ set -euo pipefail
 root=$1
 web=apps/event-web
 format=$web/src/lib/format.ts
-testfile=$web/src/lib/negative-zero.test.ts
+testfile=$web/src/lib/negative-zero.test.tsx
 profile=$web/src/starter/profile.ts
 commit() {
   git -c user.name=Trial -c user.email=trial@example.invalid commit -qm "$1"
 }
 verify() {
-  pnpm --dir "$web" test negative-zero.test.ts format.test.ts
+  pnpm --dir "$web" test negative-zero.test.tsx format.test.ts
   VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm --dir "$web" build
 }
 cd "$root/event"
@@ -27,7 +27,7 @@ it("shows negative zero as zero", () => {
   expect(formatCount(-1)).toBe("-1");
 });
 TS
-if pnpm --dir "$web" test negative-zero.test.ts > "$root/red.log" 2>&1; then
+if pnpm --dir "$web" test negative-zero.test.tsx > "$root/red.log" 2>&1; then
   echo "Expected the old formatter to fail"
   exit 1
 fi

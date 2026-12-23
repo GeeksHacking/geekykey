@@ -8,7 +8,12 @@ pnpm install --frozen-lockfile
 for package in handoff login-link; do
   path=$(realpath apps/*-service/node_modules/@geekykey/"$package")
   [[ $path == "$PWD"/node_modules/.pnpm/* && -f $path/dist/index.js ]]
-  node -e 'const p = require(process.argv[1]); if (p.version !== "0.1.0" || p.name !== process.argv[2]) process.exit(1)' "$path/package.json" "@geekykey/$package"
+  node -e '
+    const p = require(process.argv[1]);
+    const dep = process.argv[2];
+    const pin = require(process.argv[3]).dependencies["@geekykey/" + dep];
+    if (p.name !== "@geekykey/" + dep || pin !== "file:../../vendor/geekykey-" + dep + "-" + p.version + ".tgz") process.exit(1);
+  ' "$path/package.json" "$package" "$PWD"/apps/*-service/package.json
 done
 
 if [[ -d apps/geekykey-service ]]; then
@@ -51,7 +56,6 @@ else
   done
   node scripts/create-databases.ts
   pnpm db:migrate
-  # Drizzle loads the ESM-only packed handoff through require().
-  NODE_OPTIONS=--conditions=import node scripts/check-baseline.ts
+  pnpm check:baseline
   pnpm test
 fi
