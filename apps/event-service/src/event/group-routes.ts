@@ -181,6 +181,7 @@ const placeMemberSchema = z.object({ group_id: z.string().nullable() });
  * organizers through.
  */
 export function adminGroupRoutes({
+  phraseEnabled = true,
   organizers,
   connections,
   now = () => new Date(),
@@ -191,13 +192,17 @@ export function adminGroupRoutes({
   /** The event's connections game, for the groups each group has reached, or null for none. */
   connections: ConnectionsGame | null;
   now?: () => Date;
+  phraseEnabled?: boolean;
   /** At random unless a test gives its own. */
   shuffle?: Shuffle;
 }) {
   const app = new Hono<AppEnv & SessionEnv>();
 
   /** The board as it is now, which every route that changes it answers with. */
-  const loadBoard = (db: Db) => loadGroupBoard(db, organizers, connections);
+  const loadBoard = async (db: Db) => {
+    const board = await loadGroupBoard(db, organizers, connections);
+    return phraseEnabled ? board : { ...board, phrase: null };
+  };
 
   app.get("/", async (c) => c.json(groupBoardBody(await loadBoard(c.var.db))));
 

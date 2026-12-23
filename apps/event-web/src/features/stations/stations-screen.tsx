@@ -1,3 +1,4 @@
+import { ModuleSettings } from "@/features/stations/module-settings";
 import { Broadcast } from "@phosphor-icons/react";
 
 import { EmptyState } from "@/components/layout/empty-state";
@@ -68,6 +69,7 @@ export function StationsScreen() {
         description="Every station and whether it has checked in within the last two minutes. Refreshes every 12 seconds."
         actions={<AddStationDialog />}
       />
+      {stations.data?.modules?.length ? <ModuleSettings modules={stations.data.modules} /> : null}
       {body}
     </div>
   );

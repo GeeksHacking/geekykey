@@ -88,6 +88,7 @@ export interface ApiClient {
    * behind the GeekyKey Service, so there is no second stations call.
    */
   listStationBoard(): Promise<EventStationBoardResponse>;
+  setModule(input: { module: string; enabled: boolean }): Promise<void>;
 
   /** POST /api/v1/admin/stations (agreement 9.7). The key in the response is shown once. */
   createStation(input: CreateStationRequest): Promise<StationKeyResponse>;

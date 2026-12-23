@@ -9,7 +9,7 @@ import { passport } from "./games/passport/passport.ts";
 import { relayGame } from "./games/relay/relay.ts";
 import { teamDuelsGame } from "./games/team-duels/team-duels.ts";
 
-const requires = {
+export const requires = {
   groups: [],
   networking: [],
   answers: [],
@@ -29,7 +29,7 @@ export interface EventDefinition {
   questions?: readonly Question[];
 }
 
-/** Resolve the developer's event definition and the organiser's selection once at startup. */
+/** Resolve the developer's event definition and the organiser's selection for one set of routes. */
 export function configureEvent(
   event: EventDefinition = { available: [] },
   enabled: readonly EventModule[] = [],
@@ -55,6 +55,7 @@ export function configureEvent(
   const teamDuels = modules.includes("team_duels") ? teamDuelsGame() : null;
   return {
     modules,
+    definition: event,
     answers,
     connections,
     teamDuels,

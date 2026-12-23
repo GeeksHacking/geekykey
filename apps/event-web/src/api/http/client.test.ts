@@ -661,3 +661,24 @@ const statusFor = {
   service_unavailable: 503,
   internal_error: 500,
 } as const satisfies Record<ErrorCode, number>;
+
+it("reads module choices and keeps the organiser's instructions when a change is blocked", async () => {
+  const api = createHttpClient();
+  const board = { stations: [], modules: [{ id: "groups", enabled: true }] };
+  fetchMock.mockResolvedValueOnce(response(board));
+  await expect(api.listStationBoard()).resolves.toEqual(board);
+
+  const input = { module: "groups", enabled: false };
+  const issues = [{ path: ["module"], message: "Turn off relay first." }];
+  fetchMock.mockResolvedValueOnce(response({ error: "validation_failed", issues }, 400));
+  await expect(api.setModule(input)).rejects.toMatchObject({ status: 400, issues });
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    "/api/v1/admin/modules",
+    expect.objectContaining({
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  );
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(api.setModule(input)).resolves.toBeUndefined();
+});

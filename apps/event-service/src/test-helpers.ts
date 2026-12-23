@@ -125,6 +125,7 @@ export function testApp(
     send,
     games = gamesForShowcase,
     modules,
+    definition,
     db = testDb(),
   }: Partial<AppDeps> & { db?: Db } = {},
 ) {
@@ -144,6 +145,7 @@ export function testApp(
     send,
     games,
     modules,
+    definition,
   });
 }
 

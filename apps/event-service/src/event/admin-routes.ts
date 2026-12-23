@@ -1,4 +1,10 @@
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  availableModules,
+  changeModule,
+  lockModules,
+  type ModuleSettings,
+} from "./module-settings.ts";
 import type { EventModule } from "../event-modules.ts";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -36,6 +42,7 @@ import { type LoggedTap, loadTapLog } from "./tap-log.ts";
 import { TapPipeline } from "./tap-pipeline.ts";
 
 export interface AdminRouteDeps {
+  settings?: ModuleSettings;
   modules?: readonly EventModule[];
   session: SessionOptions;
   /** The games this event runs, which judge a QR fallback tap as they judge a station's. */
@@ -194,6 +201,7 @@ function statsBody(stats: EventStats) {
  * organizer list gets `forbidden`.
  */
 export function adminRoutes({
+  settings,
   modules,
   session,
   games,
@@ -205,13 +213,36 @@ export function adminRoutes({
   const app = new Hono<AppEnv & SessionEnv>();
   app.use(requireSession(session), requireRole("organizer"));
 
+  const invalidModule = (message: string) => ({
+    error: "validation_failed",
+    issues: [{ path: ["module"], message }],
+  });
+  if (settings) {
+    app.put(
+      "/modules",
+      jsonBody(z.strictObject({ module: z.string(), enabled: z.boolean() })),
+      async (c) => {
+        const { module, enabled } = c.req.valid("json");
+        const problem = await changeModule(c.var.db, settings, module, enabled);
+        if (problem) return c.json(invalidModule(problem), 400);
+        return c.body(null, 204);
+      },
+    );
+  }
+
   if (modules && !modules.includes("networking"))
     app.use("/connections/*", async (c) => c.notFound());
   if (modules && !modules.includes("phrase")) app.use("/groups/phrase", async (c) => c.notFound());
   if (!modules || modules.includes("groups"))
     app.route(
       "/groups",
-      adminGroupRoutes({ organizers: session.organizers, connections, now, shuffle }),
+      adminGroupRoutes({
+        phraseEnabled: modules?.includes("phrase"),
+        organizers: session.organizers,
+        connections,
+        now,
+        shuffle,
+      }),
     );
 
   // The Groups screen's switch: whether a connection needs different token kinds or different
@@ -222,7 +253,19 @@ export function adminRoutes({
   });
   app.put("/connections/rule", jsonBody(connectionRuleSchema), async (c) => {
     const { connect_across } = c.req.valid("json");
-    await setConnectAcross(c.var.db, connect_across);
+    if (settings) {
+      const saved = await c.var.db.transaction(async (tx) => {
+        const { enabled } = await lockModules(tx, settings);
+        if (
+          !enabled.includes("networking") ||
+          (connect_across === "groups" && !enabled.includes("groups"))
+        )
+          return false;
+        await setConnectAcross(tx, connect_across);
+        return true;
+      });
+      if (!saved) return c.json(invalidModule("Refresh the page. The event modules changed."), 400);
+    } else await setConnectAcross(c.var.db, connect_across);
     log("connection_rule_changed", { user_id: c.var.user.id, connect_across });
     return c.json({ connect_across });
   });
@@ -272,7 +315,14 @@ export function adminRoutes({
   // The station board, polled every 10 to 15 seconds (9.2), with the games organizers choose from.
   app.get("/stations", async (c) => {
     const board = await loadStationBoard(c.var.db, now());
-    return c.json({ games: gameChoices, stations: board.map(stationBody) });
+    const available = settings ? availableModules(settings) : [];
+    return c.json({
+      ...(available.length && {
+        modules: available.map((id) => ({ id, enabled: modules?.includes(id) ?? false })),
+      }),
+      games: gameChoices,
+      stations: board.map(stationBody),
+    });
   });
 
   // The scan log, newest first (9.3).
@@ -400,6 +450,10 @@ export function adminRoutes({
     const id = c.req.param("id");
     const { game } = c.req.valid("json");
     const outcome = await c.var.db.transaction(async (tx) => {
+      if (settings && game && game !== PASSPORT_GAME_ID) {
+        const { enabled } = await lockModules(tx, settings);
+        if (!enabled.some((id) => game === id)) return "disabled";
+      }
       const [station] = await tx
         .select({ game: stations.game })
         .from(stations)
@@ -410,6 +464,7 @@ export function adminRoutes({
       await tx.update(stations).set({ game }).where(eq(stations.id, id));
       return "changed";
     });
+    if (outcome === "disabled") return c.json(invalidModule("Choose an enabled game."), 400);
     if (outcome === "not_found") return c.json({ error: "not_found" }, 404);
     // Once the transaction has committed, as 9.1's lines are.
     if (outcome === "changed") {

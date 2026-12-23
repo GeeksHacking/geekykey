@@ -2007,6 +2007,12 @@ Event Service didn't register, and `rate_limited` ([Rate limits](#rate-limits)).
 
 ### 9.2 `GET /api/v1/admin/stations` (`Implemented`)
 
+**Draft for BAC-223.** When the developer offers optional modules, the board includes
+`modules`, for example `[{"id":"groups","enabled":true},{"id":"relay","enabled":false}]`.
+Each available module appears once. Omit this field when there are none and on the
+existing deployment. Show controls only for the entries returned. Passport stays on.
+Section 8.1 lists the IDs. Section 9.23 changes one setting.
+
 The station board: every station this Event Service has registered, enabled or disabled, with
 its game, its booth, its health, its passport settings and its last tap, and the games
 organizers can choose from.
@@ -2795,6 +2801,25 @@ its own, 90 a minute, and doesn't count toward the user's 60 or the relay's 90
 
 **Errors:** `unauthenticated` and `forbidden`, as 9.10's, and `rate_limited` past its own 90 a
 minute ([Rate limits](#rate-limits)).
+
+### 9.23 `PUT /api/v1/admin/modules` (draft for BAC-223)
+
+An event organizer sends `{"module":"relay","enabled":true}` to set one module.
+A successful change or a repeat returns `204` with no body. The next request sees the
+new selection. Refresh 8.1 and 9.2 after saving. Other screens pick it up on their next poll.
+Turning a module off keeps its records and settings. Turning it back on restores access.
+
+Relay needs Groups. Open seat needs Networking. Hint hunt needs Groups and Answers.
+Phrase needs Groups and Networking. Answers needs questions. Omit modules that lack
+a prerequisite in the developer's catalogue. When the connection rule uses groups,
+Networking also needs Groups.
+
+Return `401 unauthenticated` without a session and `403 forbidden` for other roles.
+Return `400 validation_failed` for a malformed body, an unavailable module, a missing
+prerequisite or an attempt to disable a module that another enabled module or a station
+still uses. Disabled stations also keep their assignments. For a blocked change, show the
+issue message at path `["module"]`. It names the prerequisite, dependent module, rule
+or station to change first. The existing deployment has no such route.
 
 ---
 
@@ -3877,4 +3902,4 @@ Closed on 2026-10-10:
 | 2026-11-16 | For the next version, after 0.14: the hint hunt's gaps from the real-station check (BAC-208, HAR-55). The target can be any player who tapped in and has answered a question, whether or not a connection has fixed their answers, and a guess is judged against the player's answers when the tap arrives, so a round whose players haven't connected still plays (section 4 and 6.1). A guess counts from the second hint, or from the only one, and an earlier tap by a player costs no try and shows the hint screen. A win and a third miss each give a 2-second countdown that ends on the result's lines, so a miss's countdown no longer comes back after them. 9.22's `no_target` and section 13's map wording change to match. |
 | 2026-11-16 | For the next version, after 0.14: durable wakes for hint hunt steps (BAC-206). New: `POST /api/v1/station-wakes` on the GeekyKey Service (11.13), with `{ station_id, at }` and `202 { scheduled: true }`, and `POST /geekykey/v1/wake` on the Event Service (11.14), with `{ station_id }` and `204`. Both reuse the Event Service key. Section 6.1 adds alarms beside the timer and map poll, with one message attempt per step. Wake times persist in the station's existing object, failed callbacks use bounded alarm retries, and no firmware or socket frame changes. |
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
-| 2026-12-23 | Draft for BAC-223. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |
+| 2026-12-23 | Draft for BAC-223. Sections 9.2 and 9.23 cover organizer settings. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |
