@@ -1,4 +1,4 @@
-import { BOOTH_NAMES } from "@/lib/booth";
+import { BOOTH_NAMES } from "@/showcase/profile";
 
 import type {
   AcceptConnectionRequestStatus,

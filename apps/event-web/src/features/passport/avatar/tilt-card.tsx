@@ -1,3 +1,4 @@
+import { profile } from "@/event-profile";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 import type { AvatarColours } from "@/features/passport/avatar/avatar-colours";
@@ -62,7 +63,7 @@ export function TiltCard({
         >
           <div className="absolute inset-3 rounded-lg border border-[#d4af37]/40" />
           <p className="absolute inset-x-0 top-6 text-center text-[10px] tracking-[0.4em] text-[#d4af37]">
-            GEEKYKEY AT THE SHOWCASE
+            {profile.card.title.toUpperCase()}
           </p>
           <p className="absolute inset-x-4 bottom-5 truncate text-center font-semibold tracking-wide text-[#f4f1e8]">
             {name}

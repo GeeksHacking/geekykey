@@ -1,3 +1,4 @@
+import { profile } from "@/event-profile";
 import { cn } from "@/lib/utils";
 
 interface WordmarkProps {
@@ -12,10 +13,11 @@ interface WordmarkProps {
   reads "GeeksHacking, then GeekyKey".
 */
 export function Wordmark({ className, size = "default" }: WordmarkProps) {
+  const { logos } = profile;
   if (size === "lg") {
     return (
       <span className={cn("inline-flex flex-col items-start gap-3", className)}>
-        <img src="/brand/gh-logo-primary.svg" alt="GeeksHacking" className="h-20 w-auto" />
+        {logos && <img src={logos.primary} alt={logos.alt} className="h-20 w-auto" />}
         <span className="text-2xl font-bold tracking-[0.06em]">GeekyKey</span>
       </span>
     );
@@ -27,7 +29,7 @@ export function Wordmark({ className, size = "default" }: WordmarkProps) {
         className,
       )}
     >
-      <img src="/brand/gh-logo-secondary.svg" alt="" className="h-5 w-auto" />
+      {logos && <img src={logos.secondary} alt="" className="h-5 w-auto" />}
       GeekyKey
     </span>
   );

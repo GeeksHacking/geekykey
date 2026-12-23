@@ -237,6 +237,7 @@ export function adminRoutes({
     app.route(
       "/groups",
       adminGroupRoutes({
+        networking: modules?.includes("networking"),
         phraseEnabled: modules?.includes("phrase"),
         organizers: session.organizers,
         connections,

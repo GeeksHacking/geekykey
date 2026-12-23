@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { useSignOut } from "@/lib/use-sign-out";
 
 const plan = BOOTH_PLAN;
+const hasPlan = plan.booths.length > 0;
 
 /** A stable empty list for the loading and error states, so the seat hook sees one array. */
 const EMPTY_STATIONS: readonly MapStation[] = [];
@@ -78,25 +79,33 @@ export function MapScreen() {
           <>
             <MapHintHunt stations={data.stations} placed={placed} />
             <div
-              className={cn(LAYOUT, hasHintHunt && "lg:grid-rows-[auto_minmax(12rem,1fr)_auto]")}
+              className={cn(
+                hasPlan ? LAYOUT : "grid gap-6 lg:min-h-0 lg:flex-1",
+                hasPlan && hasHintHunt && "lg:grid-rows-[auto_minmax(12rem,1fr)_auto]",
+              )}
             >
               {status ? (
-                <div className="lg:col-start-2 lg:row-start-1 lg:px-1.5">{status}</div>
+                <div className={hasPlan ? "lg:col-start-2 lg:row-start-1 lg:px-1.5" : undefined}>
+                  {status}
+                </div>
               ) : null}
-              <MapPlan
-                plan={plan}
-                placed={placed}
-                stations={data.stations}
-                seatMarks={seatMarks}
-                className="lg:col-start-2 lg:row-start-2"
-              >
-                {layer}
-              </MapPlan>
+              {hasPlan && (
+                <MapPlan
+                  plan={plan}
+                  placed={placed}
+                  stations={data.stations}
+                  seatMarks={seatMarks}
+                  className="lg:col-start-2 lg:row-start-2"
+                >
+                  {layer}
+                </MapPlan>
+              )}
               {data.connections ? <MapConnections connections={data.connections} /> : null}
               <div
                 className={cn(
-                  "min-h-0 space-y-6 lg:col-start-2 lg:row-start-3 lg:max-h-[25dvh] lg:overflow-y-auto lg:px-1.5 lg:pb-1.5",
-                  hasHintHunt && "lg:max-h-[16dvh]",
+                  "min-h-0 space-y-6 lg:overflow-y-auto lg:px-1.5 lg:pb-1.5",
+                  hasPlan && "lg:col-start-2 lg:row-start-3 lg:max-h-[25dvh]",
+                  hasPlan && hasHintHunt && "lg:max-h-[16dvh]",
                 )}
               >
                 {showStaleNote(map.error, true) ? (
@@ -110,8 +119,9 @@ export function MapScreen() {
                 ) : null}
                 {data.stations.length === 0 ? (
                   <p className="text-muted-foreground">
-                    No stations yet. Each one appears here once an organiser adds it on the station
-                    board and gives it a booth.
+                    {hasPlan
+                      ? "No stations yet. Each one appears here once an organiser adds it on the station board and gives it a booth."
+                      : "No stations yet."}
                   </p>
                 ) : (
                   <StationList placed={placed} unplaced={unplaced} seatMarks={seatMarks} />

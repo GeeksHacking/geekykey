@@ -1,3 +1,4 @@
+import { profile } from "@/event-profile";
 import { SIZE, type Pixels } from "@/features/passport/avatar/art";
 import { paintPixels } from "@/features/passport/avatar/layers";
 import { shareOrDownload } from "@/features/passport/avatar/share-file";
@@ -51,7 +52,7 @@ function drawCard(ctx: CanvasRenderingContext2D, avatar: Pixels, name: string) {
   ctx.fillStyle = GOLD;
   ctx.textBaseline = "alphabetic";
   ctx.font = `600 34px ${FONT}`;
-  spaced(ctx, "GEEKYKEY AT THE SHOWCASE", 160, 14);
+  spaced(ctx, profile.card.title.toUpperCase(), 160, 14);
 
   const cell = 14;
   paintPixels(ctx, avatar, (WIDTH - SIZE * cell) / 2, 200, cell);
@@ -67,7 +68,7 @@ function drawCard(ctx: CanvasRenderingContext2D, avatar: Pixels, name: string) {
 
   ctx.fillStyle = GOLD;
   ctx.font = `400 30px ${FONT}`;
-  ctx.fillText("17 November 2026 · GeekyKey", WIDTH / 2, 1235);
+  ctx.fillText(profile.card.caption, WIDTH / 2, 1235);
 }
 
 export async function drawMemoryCard(avatar: Pixels, name: string): Promise<Blob> {
@@ -91,12 +92,12 @@ function fileName(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  return `showcase-${slug || "guest"}.png`;
+  return `${profile.card.prefix}-${slug || "guest"}.png`;
 }
 
 /** The card as a file named after the guest, shared or downloaded by shareOrDownload. */
 export async function saveMemoryCard(blob: Blob, name: string): Promise<void> {
   await shareOrDownload(new File([blob], fileName(name), { type: "image/png" }), {
-    title: "GeekyKey at the showcase",
+    title: profile.card.title,
   });
 }

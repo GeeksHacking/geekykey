@@ -77,7 +77,11 @@ export function BoothForm({
         <DialogHeader>
           <DialogTitle>{editing ? "Change the booth" : "Set a booth"}</DialogTitle>
           <DialogDescription>
-            Where the map draws {name}, whatever game it runs and however many taps it has.
+            {BOOTH_NAMES.length ? (
+              <>Where the map draws {name}, whatever game it runs and however many taps it has.</>
+            ) : (
+              <>Where visitors can find {name}.</>
+            )}
           </DialogDescription>
         </DialogHeader>
         <FormField
@@ -115,7 +119,9 @@ export function BoothForm({
                   );
                 })}
               </div>
-              <FormDescription>{HINT}</FormDescription>
+              <FormDescription>
+                {BOOTH_NAMES.length ? HINT : "Leave blank to clear the booth."}
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}

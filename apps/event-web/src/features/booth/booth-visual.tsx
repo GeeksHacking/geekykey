@@ -1,3 +1,4 @@
+import "@/features/booth/print.css";
 import { Wordmark } from "@/components/layout/wordmark";
 import { CornerBrackets } from "@/components/look/corner-brackets";
 import {

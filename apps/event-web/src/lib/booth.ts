@@ -1,5 +1,5 @@
-/** The two booths on our table, shared by the map, booth picker and mock data. */
-export const BOOTH_NAMES = ["Booth 1", "Booth 2"] as const;
+import { profile } from "@/event-profile";
+export const BOOTH_NAMES = profile.plan.booths.map((booth) => booth.name);
 
 /**
  * The rule for a station's booth (agreement 9.12): trimmed, then at most 80 characters,

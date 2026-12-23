@@ -23,6 +23,22 @@ export function StationList({
   unplaced: readonly MapStation[];
   seatMarks?: ReadonlyMap<string, SeatMark>;
 }) {
+  if (!BOOTH_NAMES.length)
+    return (
+      <section>
+        <h2 className="type-section">People who tapped by station</h2>
+        <ul className="divide-y divide-border">
+          {unplaced.map((station) => (
+            <StationRow
+              key={station.station_id}
+              station={station}
+              booth={station.booth}
+              seat={seatMarks?.get(station.station_id)}
+            />
+          ))}
+        </ul>
+      </section>
+    );
   return (
     <div className="space-y-8">
       <section aria-labelledby="map-stations-heading" className="space-y-3">
@@ -94,7 +110,7 @@ function StationRow({
     <li className="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
       <span
         className={cn(
-          "grid h-9 place-items-center whitespace-nowrap rounded-md border font-mono text-sm font-bold",
+          "grid h-9 place-items-center overflow-hidden whitespace-nowrap rounded-md border font-mono text-sm font-bold",
           booth === null
             ? "border-dashed border-muted-foreground text-muted-foreground"
             : station.disabled
@@ -102,7 +118,13 @@ function StationRow({
               : "border-primary-edge bg-primary text-primary-foreground",
         )}
       >
-        {booth ?? <MapPinSimpleArea className="h-4 w-4" aria-hidden />}
+        {booth ? (
+          <span className="max-w-full truncate" title={booth}>
+            {booth}
+          </span>
+        ) : (
+          <MapPinSimpleArea className="h-4 w-4" aria-hidden />
+        )}
       </span>
       <span className="min-w-0">
         <span className="block truncate text-base font-medium">{stationTitle(station)}</span>

@@ -14,6 +14,7 @@ import {
 } from "./session-auth.ts";
 
 export interface MapRouteDeps {
+  gameIds?: string[];
   session: SessionOptions;
   relay: RelayGame | null;
   hintHunt?: HintHuntGame | null;
@@ -28,15 +29,17 @@ export interface MapRouteDeps {
 }
 
 /** A station as the map's data lists it (the API agreement's 9.10). */
-function stationBody(station: MapStation) {
+function stationBody(station: MapStation, gameIds?: string[]) {
+  // A narrower catalogue can leave a saved assignment for a game that no longer runs.
+  const active = !gameIds || !station.game || gameIds.includes(station.game);
   return {
     station_id: station.stationId,
-    game: station.game,
+    game: active ? station.game : null,
     name: station.name,
     booth: station.booth,
     disabled: station.disabled,
     taps: station.taps,
-    unique_participants: station.uniqueParticipants,
+    unique_participants: active ? station.uniqueParticipants : 0,
     last_tap_at: station.lastTapAt,
   };
 }
@@ -48,6 +51,7 @@ function stationBody(station: MapStation) {
  * isn't under /admin, since a map screen isn't an organizer.
  */
 export function mapRoutes({
+  gameIds,
   session,
   connections,
   relay,
@@ -87,7 +91,7 @@ export function mapRoutes({
     // With no connections game, the answer leaves `connections` out, and the screen draws no web.
     return c.json({
       stations: stations.map((station) => ({
-        ...stationBody(station),
+        ...stationBody(station, gameIds),
         // 9.10, for the next version, after 0.14 (BAC-190): when the station's open seat closes, with
         // no user, name or group, and only when the event runs the open seat.
         ...(openSeat && {

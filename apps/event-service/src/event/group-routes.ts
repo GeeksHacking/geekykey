@@ -35,11 +35,10 @@ import {
 } from "./session-auth.ts";
 
 /** What a user's own group answers (agreement 0.14). */
-function myGroupBody({
-  status,
-  allocationStarted,
-  group,
-}: Awaited<ReturnType<typeof loadMyGroup>>) {
+function myGroupBody(
+  { status, allocationStarted, group }: Awaited<ReturnType<typeof loadMyGroup>>,
+  networking: boolean,
+) {
   return {
     status,
     allocation_started: allocationStarted,
@@ -50,13 +49,13 @@ function myGroupBody({
       location: group.location,
       members: group.members.map((member) => ({ display_name: member.displayName })),
       // Names only, never members (BAC-167, agreement 0.14).
-      other_groups: group.otherGroups,
+      other_groups: networking ? group.otherGroups : undefined,
     },
   };
 }
 
 /** A group as the organizers' board lists it (agreement 0.14). */
-function eventGroupBody(group: EventGroup) {
+function eventGroupBody(group: EventGroup, networking: boolean) {
   return {
     id: group.id,
     name: group.name,
@@ -71,25 +70,25 @@ function eventGroupBody(group: EventGroup) {
       how: member.how,
     })),
     // The other groups it has reached, in the board's order (BAC-167, agreement 0.14).
-    reached_group_ids: group.reachedGroupIds,
+    reached_group_ids: networking ? group.reachedGroupIds : undefined,
   };
 }
 
 /** The organizers' board (agreement 0.14). */
-function groupBoardBody(board: Awaited<ReturnType<typeof loadGroupBoard>>) {
+function groupBoardBody(board: Awaited<ReturnType<typeof loadGroupBoard>>, networking: boolean) {
   return {
     allocation_started_at: board.startedAt,
     // The Groups screen's switch (BAC-140, agreement 0.14).
     connect_across: board.connectAcross,
     // The Groups screen's choice of challenge (BAC-161, agreement 0.14).
-    challenge: board.challenge,
+    challenge: networking ? board.challenge : undefined,
     // The phrase and how many have completed it, or null for none (BAC-169, agreement 0.14).
     phrase: board.phrase && {
       text: board.phrase.text,
       completed_count: board.phrase.completedCount,
     },
     joined_count: board.joinedCount,
-    groups: board.groups.map(eventGroupBody),
+    groups: board.groups.map((group) => eventGroupBody(group, networking)),
     waiting: board.waiting.map((member) => ({
       user_id: member.userId,
       display_name: member.displayName,
@@ -104,10 +103,12 @@ function groupBoardBody(board: Awaited<ReturnType<typeof loadGroupBoard>>) {
  */
 export function myGroupRoutes({
   session,
+  networking = true,
   connections,
   now = () => new Date(),
 }: {
   session: SessionOptions;
+  networking?: boolean;
   /** The event's connections game, for the groups a group has reached, or null for none. */
   connections: ConnectionsGame | null;
   now?: () => Date;
@@ -117,13 +118,15 @@ export function myGroupRoutes({
   const { organizers } = session;
 
   app.get("/", requireSession(session), async (c) =>
-    c.json(myGroupBody(await loadMyGroup(c.var.db, c.var.user.id, organizers, connections))),
+    c.json(
+      myGroupBody(await loadMyGroup(c.var.db, c.var.user.id, organizers, connections), networking),
+    ),
   );
 
   app.post("/", requireSession(session), requireRole("participant"), async (c) => {
     const { db, user } = c.var;
     await joinGroups(db, user.id, now(), organizers);
-    return c.json(myGroupBody(await loadMyGroup(db, user.id, organizers, connections)));
+    return c.json(myGroupBody(await loadMyGroup(db, user.id, organizers, connections), networking));
   });
 
   return app;
@@ -181,6 +184,7 @@ const placeMemberSchema = z.object({ group_id: z.string().nullable() });
  * organizers through.
  */
 export function adminGroupRoutes({
+  networking = true,
   phraseEnabled = true,
   organizers,
   connections,
@@ -192,6 +196,7 @@ export function adminGroupRoutes({
   /** The event's connections game, for the groups each group has reached, or null for none. */
   connections: ConnectionsGame | null;
   now?: () => Date;
+  networking?: boolean;
   phraseEnabled?: boolean;
   /** At random unless a test gives its own. */
   shuffle?: Shuffle;
@@ -201,16 +206,16 @@ export function adminGroupRoutes({
   /** The board as it is now, which every route that changes it answers with. */
   const loadBoard = async (db: Db) => {
     const board = await loadGroupBoard(db, organizers, connections);
-    return phraseEnabled ? board : { ...board, phrase: null };
+    return groupBoardBody(phraseEnabled ? board : { ...board, phrase: null }, networking);
   };
 
-  app.get("/", async (c) => c.json(groupBoardBody(await loadBoard(c.var.db))));
+  app.get("/", async (c) => c.json(await loadBoard(c.var.db)));
 
   app.post("/", jsonBody(groupFieldsSchema), async (c) => {
     const group = await createGroup(c.var.db, c.req.valid("json"), now());
     if (group === "name_taken") return c.json({ error: "name_taken" }, 409);
     log("group_created", { user_id: c.var.user.id, group_id: group.id });
-    return c.json(eventGroupBody(group), 201);
+    return c.json(eventGroupBody(group, networking), 201);
   });
 
   // Before /:id, which would take "phrase" for a group's ID.
@@ -220,7 +225,7 @@ export function adminGroupRoutes({
     await setPhrase(db, words, organizers);
     // The word count, not the words, which participants are there to find out.
     log("phrase_changed", { user_id: user.id, word_count: words?.length ?? 0 });
-    return c.json(groupBoardBody(await loadBoard(db)));
+    return c.json(await loadBoard(db));
   });
 
   app.put("/:id", jsonBody(groupFieldsSchema), async (c) => {
@@ -230,10 +235,12 @@ export function adminGroupRoutes({
     if (refusal === "not_found") return c.json({ error: "not_found" }, 404);
     if (refusal === "name_taken") return c.json({ error: "name_taken" }, 409);
     log("group_changed", { user_id: user.id, group_id: id });
-    const group = (await loadBoard(db)).groups.find((each) => each.id === id);
+    const group = (await loadGroupBoard(db, organizers, connections)).groups.find(
+      (each) => each.id === id,
+    );
     // Deleted between the edit and this read, as another organizer may.
     if (!group) return c.json({ error: "not_found" }, 404);
-    return c.json(eventGroupBody(group));
+    return c.json(eventGroupBody(group, networking));
   });
 
   app.delete("/:id", async (c) => {
@@ -253,7 +260,7 @@ export function adminGroupRoutes({
     if (refusal === "not_found") return c.json({ error: "not_found" }, 404);
     if (refusal === "organizer") return c.json({ error: "forbidden" }, 403);
     log("group_member_moved", { user_id: user.id, member_id: userId, group_id: groupId });
-    return c.json(groupBoardBody(await loadBoard(db)));
+    return c.json(await loadBoard(db));
   });
 
   app.delete("/members/:userId", async (c) => {
@@ -269,7 +276,7 @@ export function adminGroupRoutes({
     const refusal = await allocateWaiting(c.var.db, now(), shuffle, organizers);
     if (refusal) return c.json(refusal, 409);
     log("groups_allocated", { user_id: c.var.user.id });
-    return c.json(groupBoardBody(await loadBoard(c.var.db)));
+    return c.json(await loadBoard(c.var.db));
   });
 
   // Makes the groups and allocates everyone who has joined, in one step, or makes nothing.
@@ -291,14 +298,14 @@ export function adminGroupRoutes({
     if (refusal) return c.json(refusal, 409);
     const board = await loadBoard(c.var.db);
     log("groups_split", { user_id: c.var.user.id, group_count: board.groups.length });
-    return c.json(groupBoardBody(board), 201);
+    return c.json(board, 201);
   });
 
   // Everyone joins again for the next trial, and the groups stay.
   app.post("/reset", async (c) => {
     await resetAllocation(c.var.db);
     log("groups_reset", { user_id: c.var.user.id });
-    return c.json(groupBoardBody(await loadBoard(c.var.db)));
+    return c.json(await loadBoard(c.var.db));
   });
 
   // Each person's group, times and how they were placed, as a file for the report.

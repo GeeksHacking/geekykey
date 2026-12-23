@@ -21,14 +21,14 @@ In Stations, open Event modules and turn on Groups, then Relay. In Stations, cre
 
 ## What belongs in the starter
 
-| Scope                  | What belongs here and why                                                                                                                                                                                                     |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core                   | GeekyKey sign-in, sessions, profiles, station registration and keys, tap handling and history, QR fallback, Passport, organiser summary, logs and CSV export let a blank event record and review its first tap.               |
-| Optional               | Groups and allocation, networking and requests, answers, team duels, relay, open seat, hint hunt, phrase, map and avatars depend on the activities an organiser plans. Keep their code and tests. Start with all of them off. |
-| Event-specific         | Each event supplies its questions, choices, game rules, venue, booth layout, branding and art. HackOMania 2027 owns its Physical Intelligence theme.                                                                          |
-| Archive when splitting | The November exhibit, dated souvenir, floor plan, questionnaire, demo fixtures and seed data describe one event. Keep them available to the current deployment.                                                               |
-| Database               | Retain migrations 0000 through 0035 for upgrades and recovery, including the historical mode setting. A fresh baseline for new databases needs a separate trial. Participant reset must preserve event settings and stations. |
-| Ownership              | Keep the claims stand-in active. Portal ownership stays off.                                                                                                                                                                  |
+| Scope                  | What belongs here and why                                                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core                   | GeekyKey sign-in, sessions, profiles, station registration and keys, tap handling and history, QR fallback, Passport, organiser summary, logs and CSV export let a blank event record and review its first tap.                              |
+| Optional               | Groups and allocation, networking and requests, answers, team duels, relay, open seat, hint hunt, phrase, map and avatars depend on the activities an organiser plans. Keep their code and tests. Start with all of them off.                |
+| Event-specific         | Each event supplies its questions, choices, game rules, venue, booth layout, branding and art. HackOMania 2027 owns its Physical Intelligence theme.                                                                                         |
+| Archive when splitting | The November exhibit, dated souvenir, floor plan, questionnaire, demo fixtures and seed data describe one event. Keep them available to the current deployment.                                                                              |
+| Database               | Retain migrations 0000 through 0035 for upgrades and recovery, including the historical mode setting. Compare a fresh schema with the full history using `pnpm check:baseline`. Participant reset must preserve event settings and stations. |
+| Ownership              | Keep the claims stand-in active. Portal ownership stays off.                                                                                                                                                                                 |
 
 Relay needs groups. Open seat needs networking. Hint hunt needs groups and answers. Phrase needs groups and networking. An event that enables answers supplies its own nonempty question list.
 
@@ -38,9 +38,24 @@ For modular events, GET `/api/v1/me` includes `modules`, an array of enabled opt
 
 Before turning off Relay, change the game on each Relay station, including disabled stations. Then turn off Relay before Groups. If Networking uses the groups rule, switch to token kinds in Groups first. The service keeps previous results, answers and settings. A request already in progress uses the selection it started with. Each instance reads the selection on the next request and shares rate limits across selections.
 
-## Remaining work
+## Running a blank event
 
-Check reports, mixed configurations and event-specific assets before a starter trial. Keep sponsor collectibles and rooms for after the split.
+1. Give this event an empty database and apply the full migration chain. Set the service URL, keys, session secret, GeekyKey login settings and `ORGANIZERS` for this event as described in the [service guide](README.md). Leave the development seed and the November counting scripts alone.
+2. In `apps/event-service`, edit the call to `configureEvent` in `src/starter.ts` if you want to offer optional modules. Build with `pnpm build:starter` and run `node dist/starter.cjs` with the event settings. This entry point has no November questionnaire or game catalogue.
+3. In `apps/event-web`, set `VITE_GEEKYKEY_PUBLIC_URL` to the GeekyKey screens for the event. Run `pnpm dev:starter` against the service on port 8001 or set `EVENT_API_URL` for the development proxy. For a built site, `pnpm build:starter` checks the output in `dist-starter/`. Serve the event API and sign-in routes on the same origin as the screens.
+4. Sign in through GeekyKey as an organiser. Use Stations to add a station and save its Passport settings. A participant can now earn a stamp without joining a group or answering questions.
+
+The starter uses the HTTP client even in development. It omits the seeded account picker, mock fixtures, exhibit route, print rules and November logos. Set the card text and venue in `apps/event-web/src/starter/profile.ts`. Without a plan the map lists stations by name and booth. The existing site keeps its profile in `src/showcase/profile.ts`. The usual builds still serve the November event.
+
+## Reports and retained data
+
+The tap log, summary totals and raw CSV cover every stored tap. Passport rows count Passport taps only. Groups controls the membership CSV. Networking controls group progress and challenges. Answers controls the match and shared answers on each connection. Switching an activity off hides those results until the organiser restores it. The map keeps station history when a developer withdraws a game and stops advertising that activity.
+
+## Fresh database trial
+
+Run `pnpm check:baseline` in `apps/event-service` with local TiDB running. It creates two temporary databases. One gets the current Drizzle schema and the other runs the original migrations. The check compares column definitions and indexes, verifies the migration hashes and checks that every application table is empty. It drops both trial databases when done.
+
+Keep using the original migrations for installs, upgrades and recovery. The schema export has no migration journal. Before adopting a single initial migration in an extracted repo, decide how future migrations will track new installs alongside existing events. Keep the historical mode column until the older service revisions retire.
 
 ## Optional token kinds
 

@@ -1,3 +1,4 @@
+import { profile } from "@/event-profile";
 import { useMemo } from "react";
 
 import type { MeResponse } from "@/api/types";
@@ -57,7 +58,7 @@ export function AvatarHero({ me, changes }: AvatarHeroProps) {
         flatUrl={flatUrl}
         title={
           <>
-            <p className="look-label text-primary-text">GeekyKey at the showcase</p>
+            <p className="look-label text-primary-text">{profile.card.title}</p>
             <div className="mt-1">
               <PageHeading>{name}</PageHeading>
             </div>

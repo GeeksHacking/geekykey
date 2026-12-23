@@ -1280,7 +1280,7 @@ Everything the participant dashboard and passport view need in one call.
 **Draft for BAC-223.** A modular event adds `modules` to the top-level response.
 It lists enabled optional module IDs once each, in no significant order. The IDs are
 `groups`, `networking`, `answers`, `team_duels`, `relay`, `open_seat`, `hint_hunt`,
-`phrase`, `map` and `avatars`. Ignore unknown IDs. An empty list means core only,
+`phrase`, `map`, `avatars` and `token_kinds`. Ignore unknown IDs. An empty list means core only,
 including Passport. An absent field keeps the existing deployment's behaviour.
 The list describes the event. Session roles still determine access.
 
@@ -1293,6 +1293,15 @@ In modular events the following rules qualify the endpoint descriptions below.
   changes to the phrase with 404.
 - With Avatars off, return null for avatar looks, including `owner_avatar` on
   the meeting hand-off (11.10). A PATCH containing `avatar` fails validation (400).
+- With Answers off, return null for connection `match` and `shared`. Keep
+  the stored results for when the organiser turns Answers back on.
+- With Networking off, omit `other_groups` from the participant's group,
+  `reached_group_ids` from each organiser group and `challenge` from the board.
+  The board keeps `connect_across` for compatibility. The Groups CSV requires
+  Groups alone. The tap log, totals and raw CSV keep all stored taps.
+- If a developer withdraws an assigned game, the map reports the station with
+  `game: null` and zero current-game participants. Keep the tap history and
+  saved assignment. Restoring the game restores its map results.
 - Offer only enabled games and Passport on the station board. Assigning a
   disabled game fails validation (400).
 
