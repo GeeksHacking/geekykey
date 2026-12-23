@@ -87,7 +87,7 @@ export class PortalClaims implements Claims {
     }
   }
 
-  async ownersOf(uids: string[], signal: AbortSignal) {
+  async ownersOf(uids: string[], signal: AbortSignal, includeKinds = true) {
     const result = new Map<string, TokenOwner>();
     if (!uids.length) return result;
     check(uids.length <= MAX_UIDS && uids.every((uid) => UID_PATTERN.test(uid)));
@@ -97,7 +97,7 @@ export class PortalClaims implements Claims {
       check(requested.delete(uid));
       result.set(uid, { userId: user_id, kind: null });
     }
-    if (result.size) {
+    if (includeKinds && result.size) {
       const kinds = await this.#kinds.kindsOf([...result.keys()], signal);
       for (const [uid, owner] of result) owner.kind = kinds.get(uid) ?? null;
     }

@@ -131,7 +131,13 @@ export function createApp(
   // Each Event Service with its entry, so what's built from both reads them together.
   const eventServiceEntries = config.eventServices.map((entry) => ({
     entry,
-    service: new EventService({ id: entry.id, url: entry.url, key: entry.key, send }),
+    service: new EventService({
+      id: entry.id,
+      url: entry.url,
+      key: entry.key,
+      tokenKinds: entry.tokenKinds,
+      send,
+    }),
   }));
   const eventServices = eventServiceEntries.map(({ service }) => service);
 
@@ -197,6 +203,7 @@ export function createApp(
   app.route(
     "/api/v1/tokens",
     tokenRoutes({
+      legacyStore: config.portalClaims ? standIn : undefined,
       session: sessionCheck,
       claims,
       geekykeyAdmins,

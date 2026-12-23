@@ -126,7 +126,11 @@ export function tapsRoutes({
 
     let owners: Map<string, TokenOwner>;
     try {
-      owners = await claims.ownersOf([...new Set(taps.map((t) => t.uid))], deadline);
+      owners = await claims.ownersOf(
+        [...new Set(taps.map((t) => t.uid))],
+        deadline,
+        eventService.legacyKinds,
+      );
     } catch (err) {
       if (!(err instanceof ClaimsUnavailable)) throw err;
       log("claims_unavailable", { station_id: station.id, reason: err.reason, status: err.status });
@@ -156,12 +160,15 @@ export function tapsRoutes({
           {
             station_id: station.id,
             // The token's kind, never its UID (the agreement's 11.8).
-            taps: claimed.map(({ tap, owner }) => ({
-              client_tap_id: tap.client_tap_id,
-              user_id: owner.userId,
-              tapped_at: trustedTappedAt(tap.tapped_at, now),
-              kind: owner.kind,
-            })),
+            taps: await Promise.all(
+              claimed.map(async ({ tap, owner }) => ({
+                client_tap_id: tap.client_tap_id,
+                user_id: owner.userId,
+                tapped_at: trustedTappedAt(tap.tapped_at, now),
+                kind: eventService.legacyKinds ? owner.kind : null,
+                token_ref: await eventService.tokenRef?.(tap.uid),
+              })),
+            ),
           },
           deadline,
         );

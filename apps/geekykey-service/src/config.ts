@@ -16,6 +16,8 @@ export interface EventServiceEntry {
    * agreement's 8.4).
    */
   publicUrl: string | null;
+  /** Omit only for a legacy deployment that still needs the shared kind list. */
+  tokenKinds?: "event" | "off";
   /**
    * Whether it takes meetings, the halves of connections by phone (the API
    * agreement's 8.8 and 11.10), from the entry's `meetings`. False when the
@@ -166,6 +168,7 @@ const eventServicesSetting = z
       url: address,
       // No key goes there, but it's where a browser is sent, so the same rule holds.
       public_url: address.optional(),
+      token_kinds: z.enum(["event", "off"]).optional(),
       meetings: z.boolean().optional(),
       portal_sign_in: z.boolean().optional(),
     }),
@@ -253,11 +256,12 @@ export function loadConfig(settings: object): Config {
     "EVENT_SERVICES",
     eventServicesSetting,
     jsonSetting(env, "EVENT_SERVICES"),
-  ).map(({ id, name, url, public_url, meetings, portal_sign_in }) => ({
+  ).map(({ id, name, url, public_url, meetings, portal_sign_in, token_kinds }) => ({
     id,
     name,
     url,
     publicUrl: public_url ?? null,
+    ...(token_kinds && { tokenKinds: token_kinds }),
     meetings: meetings ?? false,
     portalSignIn: portal_sign_in ?? false,
     key: keyFromEnv(env, `EVENT_SERVICE_KEY_${id.toUpperCase()}`),

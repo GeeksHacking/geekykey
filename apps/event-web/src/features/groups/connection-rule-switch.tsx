@@ -23,7 +23,24 @@ const CHOICES: { value: ConnectAcross; label: string; description: string }[] = 
  * groups. It applies from the next tap, and connections already made stay. While a change is
  * sent the screen shows the choice pressed, and a failure puts back the board's.
  */
-export function ConnectionRuleSwitch({ value }: { value: ConnectAcross }) {
+export function ConnectionRuleSwitch({
+  value,
+  kinds = true,
+}: {
+  value: ConnectAcross;
+  kinds?: boolean;
+}) {
+  const choices = kinds
+    ? CHOICES
+    : CHOICES.map((choice) =>
+        choice.value === "groups"
+          ? choice
+          : {
+              ...choice,
+              label: "Connect with anyone",
+              description: "Participants can connect without a group or token kind.",
+            },
+      );
   const setRule = useGroupBoardChange();
   const shown =
     setRule.isPending && setRule.variables?.type === "rule"
@@ -45,7 +62,7 @@ export function ConnectionRuleSwitch({ value }: { value: ConnectAcross }) {
         }}
         className="mt-3 gap-3"
       >
-        {CHOICES.map((choice) => (
+        {choices.map((choice) => (
           <div key={choice.value} className="flex items-start gap-2">
             <RadioGroupItem
               id={`connect-across-${choice.value}`}

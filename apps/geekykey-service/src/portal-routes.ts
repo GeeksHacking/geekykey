@@ -3,6 +3,8 @@ import {
   LOGIN_LAUNCH_SECONDS,
   LOGIN_LINK_NAME_MAX,
   loginKind,
+  eventTokenReferences,
+  tokenReference,
   LOGIN_TRANSACTION_SECONDS,
   loginLinks,
   loginReturnPath,
@@ -43,6 +45,7 @@ const eventLaunch = z.object({
   eventId: eventIdSchema,
   userId: z.string(),
   kind: loginKind.optional(),
+  tokenRef: tokenReference.optional(),
   joinGroup: z.literal(true).optional(),
   expiresAt: z.number(),
 });
@@ -72,8 +75,20 @@ export function portalRoutes(
   const launchCookie = `${session.secure ? "__Host-" : ""}gk_event_launch`;
   const cookieOptions = { path: "/", secure: session.secure } as const;
   const configuredEvents = new Map(
-    events.flatMap(({ id, key, portalSignIn, publicUrl }) =>
-      portalSignIn && publicUrl ? [[id, { links: loginLinks(key, id), publicUrl }] as const] : [],
+    events.flatMap(({ id, key, portalSignIn, publicUrl, tokenKinds }) =>
+      portalSignIn && publicUrl
+        ? [
+            [
+              id,
+              {
+                links: loginLinks(key, id),
+                publicUrl,
+                legacyKinds: !tokenKinds,
+                tokenRef: tokenKinds === "event" ? eventTokenReferences(key, id) : undefined,
+              },
+            ] as const,
+          ]
+        : [],
     ),
   );
 
@@ -149,7 +164,8 @@ export function portalRoutes(
       ...user,
       transactionId: target.transaction,
       launch: context?.id,
-      kind: context?.kind,
+      kind: event.legacyKinds ? context?.kind : undefined,
+      tokenRef: event.tokenRef ? context?.tokenRef : undefined,
       joinGroup: context?.joinGroup,
     });
     return c.redirect(`${event.publicUrl}/#login=${link}`, 303);
@@ -189,10 +205,13 @@ export function portalRoutes(
     let joinGroup: true | undefined = true;
     if (uid !== undefined) {
       try {
-        const owner = (await claims.ownersOf([uid], AbortSignal.timeout(claimsDeadlineMs))).get(
-          uid,
-        );
-        kind = owner?.userId === user.userId ? (owner.kind ?? undefined) : undefined;
+        const owner = (
+          await claims.ownersOf([uid], AbortSignal.timeout(claimsDeadlineMs), event.legacyKinds)
+        ).get(uid);
+        kind =
+          event.legacyKinds && owner?.userId === user.userId
+            ? (owner.kind ?? undefined)
+            : undefined;
         joinGroup = owner?.userId === user.userId ? true : undefined;
       } catch (error) {
         if (!(error instanceof ClaimsUnavailable)) throw error;
@@ -211,6 +230,7 @@ export function portalRoutes(
       eventId: input.data.event_id,
       userId: user.userId,
       kind,
+      tokenRef: uid && joinGroup ? await event.tokenRef?.(uid) : undefined,
       joinGroup,
       expiresAt: Date.now() + LOGIN_LAUNCH_SECONDS * 1000,
     };

@@ -52,7 +52,12 @@ class NameTaken extends Error {}
  * the connection gave, and whether they had it already, or null when the other person holds
  * none (BAC-169, agreement 0.14). With none, it has no `word` at all.
  */
-function connectionBody(connection: Connection, phrase: MyPhrase | null, avatars: boolean) {
+function connectionBody(
+  connection: Connection,
+  phrase: MyPhrase | null,
+  avatars: boolean,
+  kinds: boolean,
+) {
   const word = phrase?.byConnection.get(connection.id);
   return {
     ...(phrase && {
@@ -64,7 +69,7 @@ function connectionBody(connection: Connection, phrase: MyPhrase | null, avatars
     bio: connection.bio,
     contact_line: connection.contactLine,
     avatar: avatars ? connection.avatar : null,
-    kind: connection.kind,
+    kind: kinds ? connection.kind : null,
     match: connection.match,
     dice:
       connection.dice === null
@@ -119,13 +124,13 @@ function connectionRequestBody(request: ConnectionRequest, avatars: boolean) {
 }
 
 /** The `user` object that GET and PATCH /api/v1/me answer with (the API agreement's 8.1). */
-function userBody(user: SessionUser, answers: Answers, avatars: boolean) {
+function userBody(user: SessionUser, answers: Answers, avatars: boolean, kinds: boolean) {
   return {
     id: user.id,
     display_name: user.displayName,
     role: user.role,
     has_name: user.hasName,
-    kind: user.kind,
+    kind: kinds ? user.kind : null,
     answers,
     bio: user.bio,
     contact_line: user.contactLine,
@@ -154,6 +159,7 @@ export function meRoutes({
 }: MeRouteDeps) {
   const app = new Hono<AppEnv & SessionEnv>();
 
+  const kinds = modules?.includes("token_kinds") ?? true;
   const avatars = modules?.includes("avatars") ?? true;
 
   /** PATCH /api/v1/me's body: any of its fields. */
@@ -200,7 +206,7 @@ export function meRoutes({
                 reaction: duel.reaction === null ? null : reactionBody(duel.reaction),
               })),
             },
-      user: userBody(user, answers, avatars),
+      user: userBody(user, answers, avatars, kinds),
       questions: game ? game.questions : null,
       // The passport's points, and the same for each connection, whatever its match.
       points: me.points + connections.length * (connectionsGame?.pointsEach ?? 0),
@@ -231,7 +237,9 @@ export function meRoutes({
               booth: me.nextStop.booth,
             },
       connection_requests: requests.map((request) => connectionRequestBody(request, avatars)),
-      connections: connections.map((connection) => connectionBody(connection, phrase, avatars)),
+      connections: connections.map((connection) =>
+        connectionBody(connection, phrase, avatars, kinds),
+      ),
       // Only for a participant in a group while a phrase is set (BAC-169, agreement 0.14).
       // Anyone else's answer is as it was before the phrase.
       ...(phrase && { phrase: { words: phrase.words, your_word: phrase.yourWord } }),
@@ -282,7 +290,7 @@ export function meRoutes({
       ...(contactLine !== undefined && { contactLine }),
       ...(avatar !== undefined && { avatar }),
     };
-    return c.json({ user: userBody(updated, saved, avatars) });
+    return c.json({ user: userBody(updated, saved, avatars, kinds) });
   });
 
   if (modules && !modules.includes("networking")) {

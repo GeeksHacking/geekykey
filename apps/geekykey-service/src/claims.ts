@@ -15,7 +15,11 @@ export interface Claims {
    * The owners of up to 500 tokens, by UID, each with the token's kind. A UID
    * missing from the map is unclaimed.
    */
-  ownersOf(uids: string[], signal: AbortSignal): Promise<Map<string, TokenOwner>>;
+  ownersOf(
+    uids: string[],
+    signal: AbortSignal,
+    includeKinds?: boolean,
+  ): Promise<Map<string, TokenOwner>>;
   /**
    * Claims the token for the user. The first claim wins, and `claimedAt` is
    * when the user's claim was made, for the claim route's answer.

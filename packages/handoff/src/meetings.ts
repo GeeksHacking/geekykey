@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { avatarLook } from "./avatar.ts";
-import { tokenKind } from "./taps.ts";
+import { eventTokenRef, tokenKind } from "./taps.ts";
 
 /** A user ID, as the hand-off's taps carry one (the agreement's 11.2). */
 const userId = z.string().min(1).max(128);
@@ -14,6 +14,8 @@ const userId = z.string().min(1).max(128);
 export const meetingsRequest = z
   .object({
     user_id: userId.describe("The user who tapped"),
+    user_token_ref: eventTokenRef.optional(),
+    owner_token_ref: eventTokenRef.optional(),
     user_kind: tokenKind.describe(
       "The kind of the tapper's own token claimed first, or null for none",
     ),

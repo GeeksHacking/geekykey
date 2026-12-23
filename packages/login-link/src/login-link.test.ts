@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { loginLinks, newLoginTransactionId } from "./index.ts";
+import { eventTokenReferences, loginLinks, newLoginTransactionId } from "./index.ts";
 import { loginReturnPath } from "./login-settings.ts";
 
 const key = "e".repeat(64);
@@ -79,4 +79,20 @@ test("kind and join intent require a signed token launch", async () => {
   assert.equal(opened?.launch, launch);
   assert.equal(opened?.kind, "E");
   assert.equal(opened?.joinGroup, true);
+});
+
+test("owned token references belong to one event and survive login", async () => {
+  const uid = "04AABBCC112233";
+  const ref = await eventTokenReferences(key, "alpha")(uid);
+  assert.notEqual(ref, await eventTokenReferences(key, "beta")(uid));
+  assert.match(ref, /^[A-Za-z0-9_-]{43}$/);
+  const { link } = await links.make({
+    userId,
+    name: null,
+    transactionId,
+    now,
+    launch: newLoginTransactionId(),
+    tokenRef: ref,
+  });
+  assert.equal((await links.read(link, now))?.tokenRef, ref);
 });

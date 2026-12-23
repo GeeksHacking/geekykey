@@ -2,7 +2,8 @@
   GeekyKey token writer  (NTAG213 only)
   Board: ESP32S3 Dev Module + RC522.   Run on a spare station before the event.
 
-  Every token of a batch is written identically with:
+  Type "plain" to write https://key.geekshacking.com/t/<UID> without a kind or upload.
+  The legacy "kind E" batch writes:
     https://key.geekshacking.com/t/<14 placeholder zeros>?k=<kind>
   and the chip's UID mirror swaps in the token's own UID each time it is read.
   The kind is one letter, set for the batch over serial with "kind E" (ADR 0006).
@@ -64,9 +65,8 @@ constexpr uint8_t MIRROR_UID_STRONG = 0x40 | (UID_MIRROR_BYTE << 4) | 0x04;   //
 
 static char errBuf[17];
 
-// The batch's kind, one letter. NO_KIND until "kind E" is typed, and nothing
-// is written until then. It isn't kept across a restart, so a batch never picks
-// up an earlier batch's kind by mistake.
+// Require an explicit batch choice after every restart.
+static bool batchSelected = false;
 static char kind = NO_KIND;
 
 static void showLines(const char* l1, const char* l2 = "") {
@@ -130,19 +130,29 @@ static void showReady() {
     formatReadyUpload(line2, upload.enabled, upload.wifi, upload.waiting, upload.pasteNeeded);
     showLines(line1, line2);
   } else {
-    showLines("Set the kind:", "type kind <A-Z>");
+    if (batchSelected) showLines("Tap: plain", "No upload");
+    else showLines("Choose batch:", "plain or kind E");
   }
 }
 
 static void printHelp() {
+  writerPrintLine("Type plain for a reusable token without a kind or upload.");
   writerPrintLine("Type \"kind <letter>\" to set the kind of this batch, for example: kind E");
 }
 
 // Handles one line typed on the serial port.
 static void handleLine(const char* line) {
+  if (!strcmp(line, "plain")) {
+    kind = NO_KIND;
+    batchSelected = true;
+    writerPrintLine("Plain tokens. No kind upload.");
+    showReady();
+    return;
+  }
   char newKind = kind;
   switch (readKindCommand(line, &newKind)) {
     case KIND_SET:
+      batchSelected = true;
       kind = newKind;
       writerPrintLine(String("Kind set to ") + kind);
       showReady();
@@ -177,14 +187,13 @@ static void pollSerial() {
   }
 }
 
-// Waits for a token while listening for a new kind. Taps are ignored until a
-// kind is set.
+// Ignore taps until a batch is selected.
 static void waitForTokenToWrite() {
   showReady();
   while (true) {
     pollSerial();
     showReady();
-    if (kind != NO_KIND && mfrc522.PICC_IsNewCardPresent() && mfrc522.PICC_ReadCardSerial()) return;
+    if (batchSelected && mfrc522.PICC_IsNewCardPresent() && mfrc522.PICC_ReadCardSerial()) return;
     delay(30);
   }
 }
@@ -296,8 +305,7 @@ static const char* verifyToken(const String &expectedUid) {
   if (memcmp(got, expected, UID_MIRROR_OFFSET) != 0) return "ADDRESS";
   if (memcmp(got + UID_MIRROR_OFFSET, expectedUid.c_str(), UID_CHARS) != 0) return "UID MIRROR";
   const size_t afterUid = UID_MIRROR_OFFSET + UID_CHARS;
-  if (memcmp(got + afterUid, expected + afterUid, KIND_OFFSET + 1 - afterUid) != 0) return "KIND";
-  if (got[ADDRESS_END] != 0xFE) return "ADDRESS END";
+  if (memcmp(got + afterUid, expected + afterUid, TOKEN_AREA_LEN - afterUid) != 0) return "ADDRESS END";
 
   // The protection settings.
   uint8_t cfg[16];
@@ -345,7 +353,8 @@ void loop() {
   String uid = uidToHex(mfrc522.uid);
   writerPrintLine(String("Token UID: ") + uid);
   char writing[17];
-  snprintf(writing, sizeof(writing), "Writing kind %c", kind);
+  if (!kind) strcpy(writing, "Writing plain");
+  else snprintf(writing, sizeof(writing), "Writing kind %c", kind);
   showLines(writing, uid.c_str());
 
   const char* err = writeToken();
@@ -354,7 +363,7 @@ void loop() {
   if (written) {
     // The token carries the new address from here on, so its line goes in the
     // log now, even if the check below fails.
-    uploadId = logWrittenToken(uid.c_str(), kind);
+    if (kind) uploadId = logWrittenToken(uid.c_str(), kind);
     err = verifyToken(uid);
   }
 
@@ -365,15 +374,17 @@ void loop() {
     if (!strcmp(err, "AUTH") || !strcmp(err, "PASSWORD")) {
       writerPrintLine("Don't keep re-tapping: every wrong password counts towards the chip's limit of 7.");
     } else if (written) {
-      writerPrintLine(String("The token was written with kind ") + kind +
-                      " but its check failed. Tap it again to write and check it again.");
+      writerPrintLine("Written but verification failed. Tap again to rewrite and check.");
     }
+  } else if (!kind) {
+    strcpy(line1, "OK plain");
+    writerPrintLine(String("OK  https://") + URL_TAIL + uid);
   } else {
     snprintf(line1, sizeof(line1), "OK kind %c", kind);
     writerPrintLine(String("OK  https://") + URL_TAIL + uid + KIND_QUERY + kind);
   }
   resultUploadId = uploadId;
-  resultWritten = written;
+  resultWritten = written && kind != NO_KIND;
   snprintf(resultText, sizeof(resultText), "%s", line1);
   resultUid = uid;
   resultVisible = true;

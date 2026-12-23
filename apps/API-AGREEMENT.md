@@ -1,5 +1,24 @@
 # GeekyKey API Agreement
 
+### Draft amendment for modular events (sections 8.1, 8.6, 8.8, 9.23, 11.2, 11.10 and 13)
+
+Token ownership stays with GeekyKey or Portal. The optional `token_kinds` module
+resolves kinds within one event. A modular event ignores legacy kind values and URL hints.
+Without this module, profiles and connections show null kinds. The existing
+`token_kinds` connection setting then permits any pair. The groups setting still
+requires different groups. Existing deployments without a modules list keep ADR 0006.
+
+Set `token_kinds` in EVENT_SERVICES to `off` for plain tokens or `event` for
+an event catalogue. Omission keeps the legacy deployment compatible. Both new modes
+send null kinds and omit the login kind. Only event mode adds an optional
+`token_ref` to each tap and owned-token login, and optional `user_token_ref`
+and `owner_token_ref` to meetings. Each reference is a 43-character base64url
+HMAC of the normalized UID using an event-specific derived key. Never send the raw
+UID to the Event Service. Absent and unmapped references give no kind. The first
+mapped kind stays with the participant until event reset. For mixed meetings with
+Portal ownership, a failed legacy kind lookup returns `unavailable` only for legacy
+events. A failed ownership lookup still fails the entire request.
+
 Contract between GeekyKey's two services and everything that talks to them: the ESP32 reader
 stations, the two sets of screens, and other teams' Event Services. Words such as token, claim,
 owner, registered stations and hand-off mean what [`CONTEXT.md`](../CONTEXT.md) says.
@@ -3697,6 +3716,9 @@ Added in 0.14. The organizers' screen at `/admin/groups`, over 9.14 to 9.20.
   pressing Allocate after a refused split would find no groups.
 - On `groups_exist`, the dialog says **"People are in groups already, so nothing changed. Press
   Reset to empty the groups, then make groups again."**
+- For a modular event without `token_kinds`, the first Connections choice reads
+  **"Connect with anyone"**, with "Participants can connect without a group or token kind."
+  The second choice stays the same.
 - **Connections** has two choices: **"Connect across token kinds"**, with "Two people connect
   when their tokens are of different kinds.", and **"Connect across groups"**, with "Two people
   connect when they are in different groups, whatever their tokens." A refused change says

@@ -70,10 +70,9 @@ events, and a user may hold a few, up to a set number.
 _Avoid_: tag, card
 
 **Token kind**:
-What sort of token a token is, written onto it with its address when it's made, such as one of
-the showcase's houses or a veteran token. GeekyKey keeps it with the token across events, and each
-event decides what a kind does there. A token's kind can be its colour (HAR-30). Otherwise it shows
-only on screens and stations (ADR 0006).
+An optional category an event assigns to a token, such as a house. A reusable token
+can belong to different categories at two events or have none. The original showcase
+still reads its writer list (ADR 0006). See ADR 0011 for modular events.
 _Avoid_: class, type; "house" is the showcase's name for four of its kinds
 
 **Token design**:

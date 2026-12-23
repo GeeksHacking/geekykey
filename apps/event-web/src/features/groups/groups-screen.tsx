@@ -84,7 +84,12 @@ export function GroupsScreen({ modules }: { modules?: string[] }) {
           />
         )}
         <WaitingList waiting={data.waiting} groups={data.groups} />
-        {enabled({ modules }, "networking") && <ConnectionRuleSwitch value={data.connect_across} />}
+        {enabled({ modules }, "networking") && (
+          <ConnectionRuleSwitch
+            kinds={enabled({ modules }, "token_kinds")}
+            value={data.connect_across}
+          />
+        )}
         {/* An Event Service from before BAC-161 has no challenge to choose. */}
         {enabled({ modules }, "networking") && data.challenge ? (
           <ConnectionChallengeSwitch value={data.challenge} />

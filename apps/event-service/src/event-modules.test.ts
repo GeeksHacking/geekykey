@@ -137,7 +137,7 @@ test("groups can run without phrase or networking, even for a direct organiser r
   }
 });
 
-test("networking without groups only accepts the token kind rule", async () => {
+test("networking without groups only accepts the default rule", async () => {
   const app = eventApp(configureEvent({ available: ["networking"] }, ["networking"]));
   const headers = await login(app);
   for (const [connect_across, status] of [
@@ -388,4 +388,64 @@ test("a narrower catalogue cannot reactivate a saved game or bypass the group ru
   };
   assert.deepEqual(result.modules, [{ id: "avatars", enabled: true }]);
   assert.deepEqual(result.games, [{ id: "passport", name: "Passport" }]);
+});
+
+test("plain networking ignores legacy kinds and only an event catalogue can restrict it", async () => {
+  const ref = "A".repeat(43);
+  const event = {
+    available: ["networking", "token_kinds"] as const,
+    tokenKinds: new Map([[ref, "E"]]),
+  };
+  const app = eventApp(configureEvent(event, ["networking"]));
+  const headers = await login(app);
+  await testDb()
+    .insert(users)
+    .values([
+      { id: "bob", displayName: "Bob" },
+      { id: "alice", displayName: "Alice" },
+    ]);
+  const meet = async (owner: string, ownerRef?: string) => {
+    const response = await app.request("/geekykey/v1/meetings", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + TEST_EVENT_SERVICE_KEY,
+      },
+      body: JSON.stringify({
+        user_id: "admin",
+        owner_id: owner,
+        user_kind: "X",
+        owner_kind: "X",
+        user_token_ref: ref,
+        owner_token_ref: ownerRef,
+      }),
+    });
+    return meetingsAnswer.parse(await response.json()).status;
+  };
+  assert.equal(await meet("bob"), "waiting");
+  const toggle = async (enabled: boolean) =>
+    assert.equal(
+      (
+        await app.request("/api/v1/admin/modules", {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({ module: "token_kinds", enabled }),
+        })
+      ).status,
+      204,
+    );
+  await toggle(true);
+  assert.equal(await meet("alice"), "no_kind");
+  assert.equal(await meet("alice", ref), "same_kind");
+  const kind = async () => {
+    const body = (await (await app.request("/api/v1/me", { headers })).json()) as {
+      user: { kind: string | null };
+    };
+    screensSchemas.meResponseSchema.parse(body);
+    return body.user.kind;
+  };
+  assert.equal(await kind(), "E");
+  await toggle(false);
+  assert.equal(await kind(), null);
+  assert.equal(await meet("alice", ref), "waiting");
 });

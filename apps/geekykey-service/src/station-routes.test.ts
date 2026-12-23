@@ -981,3 +981,21 @@ test("wrangler.jsonc's STATION_LIMIT lets a station's first 60 requests through,
   assert.deepEqual(await tapMany(post, STATION_LIMIT, key), Array(STATION_LIMIT).fill(200));
   assert.ok((await tapMany(post, STATION_LIMIT + 1, key)).includes(429));
 });
+
+test("plain and event handoffs never send the legacy kind or raw UID", async () => {
+  for (const token_kinds of ["off", "event"]) {
+    const { fake, post, sentTo } = await harness({
+      EVENT_SERVICES: [{ id: "showcase", name: "Test", url: "https://event.test", token_kinds }],
+    });
+    fake.kinds.set(UID, "E");
+    const response = await post({ taps: [{ client_tap_id: "t1", uid: UID }] });
+    assert.equal(response.status, 200);
+    const body = sentTo("/geekykey/v1/taps")[0]!.body as {
+      taps: { kind: string | null; token_ref?: string }[];
+    };
+    assert.equal(body.taps[0]!.kind, null);
+    assert.equal(JSON.stringify(body).includes(UID), false);
+    if (token_kinds === "event") assert.match(body.taps[0]!.token_ref!, /^[A-Za-z0-9_-]{43}$/);
+    else assert.equal(body.taps[0]!.token_ref, undefined);
+  }
+});

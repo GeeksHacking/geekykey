@@ -527,3 +527,33 @@ test("an unfinished participant's status is passed to the token page", async () 
     ],
   });
 });
+
+test("the same token has separate references in two events and none in plain mode", async () => {
+  const { meet, logIn, handedOff } = harness({
+    eventServices: ["bingo", "tea", "showcase"].map((id) => ({
+      id,
+      name: id,
+      url: "https://" + id + ".test",
+      meetings: true,
+      token_kinds: id === "showcase" ? "off" : "event",
+    })),
+  });
+  assert.equal((await meet(UID, await logIn("tapper"))).status, 200);
+  const refs = new Set<string>();
+  for (const { url, body } of handedOff()) {
+    const { user_kind, owner_kind, user_token_ref, owner_token_ref } = body as Record<
+      string,
+      unknown
+    >;
+    assert.equal(user_kind, null);
+    assert.equal(owner_kind, null);
+    for (const ref of [user_token_ref, owner_token_ref]) {
+      if (url.startsWith("https://showcase.")) assert.equal(ref, undefined);
+      else {
+        assert.ok(typeof ref === "string");
+        refs.add(ref);
+      }
+    }
+  }
+  assert.equal(refs.size, 4);
+});

@@ -51,6 +51,10 @@
               }
             ],
             "description": "The kind of the token tapped, from GeekyKey's list, such as E. Null for a token with none. Each event decides what a kind means"
+          },
+          "token_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
           }
         },
         "required": [

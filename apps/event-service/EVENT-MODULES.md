@@ -41,3 +41,40 @@ Before turning off Relay, change the game on each Relay station, including disab
 ## Remaining work
 
 Check reports, mixed configurations and event-specific assets before a starter trial. Keep sponsor collectibles and rooms for after the split.
+
+## Optional token kinds
+
+For HackOMania, set `"token_kinds": "off"` in its GeekyKey `EVENT_SERVICES`
+entry. Leave `token_kinds` out of the event's available modules. Use the writer's
+`plain` command. No kind upload is needed. In Groups, organisers can let anyone
+connect or require different groups. Neither choice requires a kind.
+
+To offer kinds, deploy the updated readers first. Set `"token_kinds": "event"`
+in the registry. Omission retains the legacy writer lookup for older deployments.
+Supply a private catalogue of reference and kind pairs to the Event Service.
+
+```ts
+const event = configureEvent({
+  available: ["networking", "token_kinds"],
+  tokenKinds: new Map(catalogue),
+});
+```
+
+Generate the pairs offline with the shared login-link package. Run this in
+trusted provisioning code, outside the event runtime. Supply normalized uppercase
+UIDs without separators and kind names of 1 to 32 characters.
+
+```ts
+import { eventTokenReferences } from "@geekykey/login-link";
+
+const reference = eventTokenReferences(eventServiceKey, eventId);
+const catalogue = await Promise.all(
+  rows.map(async ({ uid, kind }) => [await reference(uid), kind] as const),
+);
+```
+
+Keep the input list private. Regenerate the catalogue when rotating the event key.
+Enable Token kinds in Stations after checking the catalogue. The default connection
+rule now requires different kinds. A missing entry prevents that connection.
+Turn the module off to restore unrestricted connections. The cross-group rule
+continues to require different groups in either mode.

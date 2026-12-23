@@ -267,3 +267,15 @@ test("user lists reject duplicate UIDs and out-of-order claims within a millisec
     await assert.rejects(claims.tokensOf(alice, signal), ClaimsUnavailable);
   }
 });
+
+test("event kinds and plain tokens need only Portal ownership", async () => {
+  const claims = adapter(async (url) => {
+    if (url === origin + "/connect/token") return Response.json(token);
+    assert.equal(url, origin + "/nfc/v1/owners");
+    return Response.json({ owners: [{ uid, user_id: alice }] });
+  });
+  assert.deepEqual((await claims.ownersOf([uid], signal, false)).get(uid), {
+    userId: alice,
+    kind: null,
+  });
+});
