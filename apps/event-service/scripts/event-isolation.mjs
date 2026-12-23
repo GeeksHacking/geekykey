@@ -1,39 +1,56 @@
-import { eventTokenReferences } from "@geekykey/login-link";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { timingSafeEqual } from "node:crypto";
+import { execFileSync, fork } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { readWriterLog } from "../../geekykey-web/src/features/token-kinds/read-writer-log.ts";
 import { createConnection } from "mysql2/promise";
-import { createApp } from "../src/app.ts";
-import { loadConfig } from "../src/config.ts";
 import { createDbPool } from "../src/db/pool.ts";
 import { migrate } from "../src/db/migrate.ts";
-import { configureEvent } from "../src/event-modules.ts";
 import { stations, passportStations, taps, userKinds, users } from "../src/event/schema.ts";
 import { tokenKinds, tokens } from "../src/claims-stand-in/schema.ts";
-import { createApp as geekyKey } from "../../geekykey-service/src/app.ts";
-import { loadConfig as geekyKeyConfig } from "../../geekykey-service/src/config.ts";
-import { hashStationKey } from "../../geekykey-service/src/station-keys.ts";
-import { fakeLimiter } from "../../geekykey-service/test-support/fake-limiter.ts";
-import { fakeStationSockets } from "../../geekykey-service/test-support/fake-station-sockets.ts";
-import {
-  fakePortal,
-  PORTAL_TEST_CLIENT,
-  PORTAL_TEST_SECRET,
-  PORTAL_TEST_USER as owner,
-} from "../../geekykey-service/test-support/portal-provider.ts";
-
+const owner = crypto.randomUUID();
 const issuer = "https://portal.test/";
 const screens = "https://key.test";
-const callback = screens + "/auth/callback";
+
 const claimsKey = "c".repeat(64);
 const writer = "gk_wri_" + "d".repeat(64);
 const uid = "04A1B2C3D4E5F6";
 const organizer = crypto.randomUUID();
 const admin = crypto.randomUUID();
 const viewer = crypto.randomUUID();
+
+async function start(t, script, settings) {
+  const child = fork(script, { cwd: dirname(dirname(script)), env: {}, execArgv: [] });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill();
+      await once(child, "exit");
+    }
+  });
+  child.send(settings);
+  const [ready] = await Promise.race([
+    once(child, "message"),
+    once(child, "exit").then(([code]) => {
+      throw new Error(script + " exited before listening: " + code);
+    }),
+    delay(30000, null, { ref: false }).then(() => {
+      throw new Error(script + " startup timeout");
+    }),
+  ]);
+  return {
+    ...ready,
+    request(path, init) {
+      const { pathname, search } = new URL(path, ready.url);
+      return fetch(ready.url + pathname + search, {
+        ...init,
+        redirect: "manual",
+        signal: AbortSignal.timeout(10000),
+      });
+    },
+  };
+}
 
 // Never use the checkout's .env, shared test database or a fixed host port.
 async function disposableTiDB(t) {
@@ -64,41 +81,37 @@ async function event(t, root, id, key, organizerId) {
   await migrate(database);
   const pool = createDbPool(database);
   t.after(() => pool.close());
-  const config = loadConfig({
-    DATABASE_URL: database,
-    EVENT_ID: id,
-    EVENT_SERVICE_KEY: key,
-    SESSION_SECRET: crypto.randomUUID(),
-    CLAIMS_STAND_IN_KEY: claimsKey,
-    GEEKYKEY_PUBLIC_URL: screens,
-    ORGANIZERS: organizerId,
+
+  const app = await start(t, resolve(import.meta.dirname, "isolation-event.mjs"), {
+    database,
+    id,
+    key,
+    organizerId,
+    claimsKey,
+    screens,
+    uid,
   });
   const db = pool.db;
   const stationKey = "gk_sta_" + id;
   await db
     .insert(stations)
-    .values({ id, label: id, apiKeyHash: await hashStationKey(stationKey), game: "passport" });
+    .values({
+      id,
+      label: id,
+      apiKeyHash: createHash("sha256").update(stationKey).digest("hex"),
+      game: "passport",
+    });
   await db.insert(passportStations).values({ stationId: id, name: id });
   const url = "https://" + id + ".test";
-  const definition =
-    id === "alpha"
-      ? configureEvent(
-          {
-            available: ["groups", "token_kinds"],
-            tokenKinds: new Map([[await eventTokenReferences(key, id)(uid), "R"]]),
-          },
-          ["groups", "token_kinds"],
-        )
-      : configureEvent({ available: ["groups"] }, ["groups"]);
   return {
     db,
     stationKey,
-    app: createApp(config, db, definition),
+    app,
     entry: {
       id,
       token_kinds: id === "alpha" ? "event" : "off",
       name: id,
-      url,
+      url: app.url,
       public_url: url,
       portal_sign_in: true,
     },
@@ -138,62 +151,55 @@ test("an event reset preserves shared token records and the other event", async 
     bKey = "b".repeat(64);
   const a = await event(t, root, "alpha", aKey, organizer);
   const b = await event(t, root, "bravo", bKey, owner);
-  const portal = await fakePortal(issuer, callback);
-  // Node lacks the Workers extension used to compare the writer key.
-  Object.assign(crypto.subtle, { timingSafeEqual });
-  t.after(() => {
-    delete crypto.subtle.timingSafeEqual;
-  });
-  const key = geekyKey(
-    geekyKeyConfig({
-      PORTAL_OIDC_ISSUER: issuer,
-      PORTAL_OIDC_REDIRECT_URI: callback,
-      PORTAL_OIDC_CLIENT_ID: PORTAL_TEST_CLIENT,
-      PORTAL_OIDC_CLIENT_SECRET: PORTAL_TEST_SECRET,
-      EVENT_SERVICES: [a.entry, b.entry],
-      EVENT_SERVICE_KEY_ALPHA: aKey,
-      EVENT_SERVICE_KEY_BRAVO: bKey,
-      CLAIMS_STAND_IN_URL: a.entry.url + "/claims-stand-in/v1",
-      CLAIMS_STAND_IN_KEY: claimsKey,
-      TOKEN_WRITER_KEY_HASH: await hashStationKey(writer),
-      SESSION_SECRET: crypto.randomUUID(),
-      TOKEN_KIND_VIEWERS: [viewer],
-      GEEKYKEY_ADMINS: [admin],
-      MAX_TOKENS_PER_USER: 3,
-      MAX_TAPS_PER_REQUEST: 500,
-      TAP_DEADLINE_MS: 4000,
-    }),
+
+  const key = await start(
+    t,
+    resolve(
+      process.env.ISOLATION_KEY_SERVICE ?? resolve(import.meta.dirname, "../../geekykey-service"),
+      "test-support/isolation-key.mjs",
+    ),
     {
-      send: async (address, init) => {
-        const url = new URL(address);
-        if (url.origin === new URL(issuer).origin) return portal.respond(url, init.body);
-        const destination = [a, b].find((e) => e.entry.url === url.origin);
-        assert.ok(destination, address);
-        return destination.app.request(address, init);
-      },
-      stationSockets: fakeStationSockets(),
-      stationLimit: fakeLimiter(60),
-      userLimit: fakeLimiter(60),
-      writerLimit: fakeLimiter(60),
-      tokenLimit: fakeLimiter(20),
+      issuer,
+      screens,
+      claimsKey,
+      writer,
+      admin,
+      viewer,
+      entries: [a.entry, b.entry],
+      aKey,
+      bKey,
     },
   );
-
   async function login(event, userId, session = "") {
-    const start = await event.app.request(event.entry.url + "/auth/login");
+    const start = await event.app.request(event.entry.public_url + "/auth/login");
     const next = location(start);
     assert.equal(next.origin, screens);
     let response = await key.request(next, { headers: { Cookie: session } });
     if (!session) {
-      portal.idTokenOverrides.sub = userId;
-      const redirect = await portal.respond(location(response));
-      response = await key.request(new URL(redirect.headers.get("Location")), {
+      const authorize = location(response);
+      assert.equal(authorize.origin, new URL(issuer).origin);
+      const redirect = await key.request(authorize, { headers: { "x-fixture-user": userId } });
+      const callback = location(redirect);
+      assert.equal(callback.origin, screens);
+      response = await key.request(callback, {
         headers: { Cookie: cookie(response, "gk_portal_login") },
       });
       session = cookie(response, "gk_session");
     }
     const link = location(response);
-    assert.equal(link.origin, event.entry.url);
+    assert.equal(link.origin, event.entry.public_url);
+    if (event === a && userId === owner) {
+      const other = await b.app.request("/auth/login");
+      const wrong = await b.app.request(
+        "/auth/login-link",
+        post(
+          { login_link: link.hash.slice("#login=".length) },
+          { Cookie: cookie(other, "event_login") },
+        ),
+      );
+      assert.equal(wrong.status, 401);
+      assert.equal((await wrong.json()).error, "invalid_login_link");
+    }
     const finish = await event.app.request(
       "/auth/login-link",
       post(
@@ -209,7 +215,7 @@ test("an event reset preserves shared token records and the other event", async 
 
   const first = await login(a, owner);
   const second = await login(b, owner, first.session);
-  assert.equal(portal.authorizations, 1);
+  assert.equal(await (await key.request("/fixture/authorizations")).json(), 1);
   assert.equal((await me(a.app, first.local)).user.role, "participant");
   assert.equal((await me(b.app, second.local)).user.role, "organizer");
   assert.equal(
@@ -221,7 +227,7 @@ test("an event reset preserves shared token records and the other event", async 
   assert.equal((await reset(first.local)).status, 403);
   const manager = await login(a, organizer);
   // A serial log can recover a write that never reached the upload endpoint.
-  const backup = readWriterLog("Uploads off\n04A1B2C3D4E5F7,S\n");
+  const backup = key.backup;
   assert.equal(backup.tokens.length, 1);
   for (const [id, totals, details] of [
     [admin, 200, 200],
@@ -257,19 +263,35 @@ test("an event reset preserves shared token records and the other event", async 
   });
   assert.equal(claim.status, 201);
   const { token } = await claim.json();
+  for (const [secret, station, status, error] of [
+    [bKey, "alpha", 401, "invalid_event_service_key"],
+    [aKey, "bravo", 400, "validation_failed"],
+  ]) {
+    const rejected = await a.app.request(
+      "/geekykey/v1/taps",
+      post(
+        {
+          station_id: station,
+          taps: [{ client_tap_id: "wrong", user_id: owner, tapped_at: null, kind: null }],
+        },
+        { Authorization: "Bearer " + secret },
+      ),
+    );
+    assert.equal(rejected.status, status);
+    const body = await rejected.json();
+    assert.equal(body.error, error);
+    if (status === 400) assert.deepEqual(body.issues[0].path, ["station_id"]);
+  }
   for (const e of [a, b]) {
-    const pending = [];
+    assert.deepEqual(await e.db.select().from(taps), []);
     const tap = await key.request(
       "/api/v1/taps",
       post(
         { taps: [{ client_tap_id: "tap-1", uid }] },
         { Authorization: "Bearer " + e.stationKey },
       ),
-      {},
-      { waitUntil: (task) => pending.push(task) },
     );
-    await Promise.all(pending);
-    assert.equal(tap.status, 200);
+    assert.equal(tap.status, 200, `tap at ${e.entry.id} returned ${tap.status}`);
     const result = await tap.json();
     assert.equal(result.station_id, e.entry.id);
     assert.equal(result.results[0].status, "accepted");

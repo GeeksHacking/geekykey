@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# BAC-226. Test committed service code in two independent dependency trees.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+here=$PWD/.scratch/repo-split/trial
+candidate=${1:-both}
+root=$(mktemp -d "${TMPDIR:-/tmp}/bac226.XXXXXXXX")
+trap 'rm -rf "$root"' EXIT
+unset NODE_PATH
+export GIT_CONFIG_GLOBAL=/dev/null
+python3 "$here/extract.py" "$root" "$candidate" | tee "$root/pack.log"
+
+# The pinned peer predates the process fixtures. Overlay only test entry points.
+event=event-template/apps/event-service
+key=geekykey/apps/geekykey-service
+for file in scripts/event-isolation.mjs scripts/isolation-event.mjs; do
+  git show "HEAD:apps/event-service/$file" > "$root/$event/$file"
+done
+git show HEAD:apps/geekykey-service/test-support/isolation-key.mjs > "$root/$key/test-support/isolation-key.mjs"
+cd "$root"
+sha256sum -c "$here/pins.sha256"
+for side in geekykey event-template; do
+  for archive in producer/*.tgz; do
+    cmp "$archive" "$side/vendor/${archive##*/}"
+  done
+  bash "$here/check.sh" "$side" integration
+done
+
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  {
+    echo "### BAC-226 ($candidate)"
+    echo '~~~'
+    grep -E '^(main |event-template |geekykey )[0-9a-f]{40}' pack.log
+    cat "$here/pins.sha256"
+    echo '~~~'
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+run_isolation() {
+  ISOLATION_KEY_SERVICE="$root/$key" node --test --test-reporter=spec "$event/scripts/event-isolation.mjs"
+}
+run_isolation
+
+# Prove the same assertion catches a real wire regression in the throwaway sender.
+if [[ $candidate == both ]]; then
+  python3 - "$key/src/event-service.ts" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+start = source.index("async handOffTaps(")
+body = source.index("body: request,", start, source.index("answer: tapsAnswerMatching", start))
+path.write_text(source[:body] + source[body:].replace(
+    "body: request,", "body: { ...request, station_id: undefined },", 1))
+PY
+  if run_isolation > broken.log 2>&1; then
+    echo "A tap without station_id passed the integration check" >&2
+    exit 1
+  fi
+  cat broken.log
+  grep -Fq 'tap at alpha returned 503' broken.log
+  grep -E '"message":"handoff_failed".*"event_service":"alpha".*"status":400' broken.log
+  echo "Confirmed the missing station_id broke the Alpha tap"
+fi
