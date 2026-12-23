@@ -95,7 +95,7 @@ export async function clearEvent(
     print(`The clear went through, but something has written to these since: ${left.join(", ")}`);
     return "rows_left";
   }
-  print("Cleared: 0 taps, 0 claims and 0 users, as expected.");
+  print("Cleared: 0 taps and 0 users. Token claims and kinds kept.");
   return "cleared";
 }
 

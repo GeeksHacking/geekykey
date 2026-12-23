@@ -279,9 +279,9 @@ export function adminRoutes({
     return c.json({ challenge });
   });
 
-  // The Groups screen's reset of every participant (BAC-202): their accounts, tokens, taps, answers,
+  // The Groups screen's reset of every participant (BAC-202): their accounts, taps, answers,
   // connections, requests, places in groups and game records go. The organizers and the map
-  // screens keep their accounts and tokens.
+  // screens keep their accounts. All token claims stay.
   app.post("/participants/reset", jsonBody(resetParticipantsSchema), async (c) => {
     const keep = new Set([...session.organizers, ...session.mapScreens]);
     const { participants } = await resetParticipants(c.var.db, keep);

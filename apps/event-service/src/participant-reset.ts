@@ -1,6 +1,5 @@
 import { notInArray, sql } from "drizzle-orm";
 import type { MySqlColumn, MySqlTable } from "drizzle-orm/mysql-core";
-import { tokens } from "./claims-stand-in/schema.ts";
 import type { Db } from "./db/pool.ts";
 import { userKinds, users } from "./event/schema.ts";
 import { clearedTables } from "./event-tables.ts";
@@ -8,9 +7,8 @@ import { clearedTables } from "./event-tables.ts";
 /*
   The Groups screen resets all participants in one transaction (BAC-202). It clears the same
   tables as the event clear, but keeps the accounts of the organizers and the map screens,
-  with their tokens and kinds, so they stay logged in. Everyone else is logged out at their next
-  request, as after the clear, and their tokens are free to claim again. Stations, the groups
-  themselves, token kinds and the event's settings stay, as the clear keeps them.
+  with their event kinds, so they stay logged in. Everyone else is logged out at their next
+  request. Both resets keep all token claims, writer records, stations, groups and settings.
 
   It lives here, not in src/event/, because it empties every game's tables, which only this
   level may import (CODING_STANDARDS.md, "Games").
@@ -19,7 +17,6 @@ import { clearedTables } from "./event-tables.ts";
 /** The tables that keep the rows of the people the reset keeps, by the column naming them. */
 const keptPeople = new Map<MySqlTable, MySqlColumn>([
   [users, users.id],
-  [tokens, tokens.userId],
   [userKinds, userKinds.userId],
 ]);
 

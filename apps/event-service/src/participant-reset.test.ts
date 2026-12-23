@@ -110,7 +110,7 @@ async function harness() {
   return { signIn, send, meet, board };
 }
 
-test("the reset removes every participant and their tokens, and keeps the organizers, the map screens and the settings", async () => {
+test("the reset keeps all claims, organizer and map accounts, and settings", async () => {
   const { signIn, send, meet, board } = await harness();
   const setting = await send(ORGANIZER, "PUT", "/api/v1/admin/connections/challenge", {
     challenge: "dice",
@@ -124,6 +124,7 @@ test("the reset removes every participant and their tokens, and keeps the organi
     { uid: "04AAAAAAAAAAA1", userId: "alex" },
     { uid: "04AAAAAAAAAAA2", userId: ORGANIZER },
   ]);
+  const claims = await db.select().from(tokens).orderBy(tokens.uid);
   await db.insert(userKinds).values({ userId: ORGANIZER, kind: "E" });
 
   const response = await send(ORGANIZER, "POST", "/api/v1/admin/participants/reset", {
@@ -139,13 +140,15 @@ test("the reset removes every participant and their tokens, and keeps the organi
     left.map(({ id }) => id),
     [ORGANIZER, MAP_SCREEN],
   );
-  assert.deepEqual(await db.select({ uid: tokens.uid }).from(tokens), [{ uid: "04AAAAAAAAAAA2" }]);
+  assert.deepEqual(await db.select().from(tokens).orderBy(tokens.uid), claims);
   // The connection kept alex's and bea's kinds, which go with them.
   assert.deepEqual(await db.select({ userId: userKinds.userId }).from(userKinds), [
     { userId: ORGANIZER },
   ]);
   // Someone reset is signed out at their next request, and the settings stay.
   assert.equal((await send("alex", "GET", "/api/v1/me", undefined, alexCookie)).status, 401);
+  const retained = await send(ORGANIZER, "GET", "/api/v1/me");
+  screensSchemas.meResponseSchema.parse(await retained.json());
   assert.equal((await board()).challenge, "dice");
 });
 

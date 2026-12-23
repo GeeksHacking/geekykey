@@ -14,6 +14,7 @@ import {
   setConnectAcross,
 } from "../src/event/event-settings.ts";
 import { createGroup, placeMember, setPhrase } from "../src/event/groups.ts";
+import { tokenKinds, tokens } from "../src/claims-stand-in/schema.ts";
 import { phraseWords, users } from "../src/event/schema.ts";
 import { screensSchemas, testApp, testDb } from "../src/test-helpers.ts";
 import { fillEveryTable } from "../test-support/fill-every-table.ts";
@@ -67,6 +68,13 @@ async function clear(overrides: Partial<ClearOptions> = {}) {
 
 test("the right name empties the tables on the cleared list and keeps those on the kept list", async () => {
   await fillEveryTable();
+  const db = testDb();
+  await db.update(tokenKinds).set({ writtenAt: AT });
+  const globalRecords = async () => ({
+    claims: await db.select().from(tokens),
+    kinds: await db.select().from(tokenKinds),
+  });
+  const before = await globalRecords();
   const keptBefore = await rowCounts(keptTables);
   // A table added to a list has to get a row above, or this test proves nothing about it.
   for (const [name, count] of Object.entries({
@@ -83,6 +91,7 @@ test("the right name empties the tables on the cleared list and keeps those on t
     assert.equal(count, 0, `${name} should be empty`);
   }
   assert.deepEqual(await rowCounts(keptTables), keptBefore);
+  assert.deepEqual(await globalRecords(), before);
   const app = testApp();
   await testDb().insert(users).values({ id: "user-1", displayName: "Alex" });
   const login = await app.request("/auth/dev-login", {
@@ -177,10 +186,10 @@ test("the counts are shown before anyone is asked, and again after the clear", a
   assert.match(askedAfter[0]!, /stations\s+1\n/);
   const afterwards = printed.join("\n").slice(askedAfter[0]!.length);
   assert.match(afterwards, /taps\s+0\n/);
-  assert.match(afterwards, /tokens\s+0\n/);
+  assert.match(afterwards, /tokens\s+1\n/);
   assert.match(afterwards, /users\s+0\n/);
   assert.match(afterwards, /stations\s+1\n/);
-  assert.match(afterwards, /Cleared: 0 taps, 0 claims and 0 users/);
+  assert.match(afterwards, /Cleared: 0 taps and 0 users/);
 });
 
 test("a table on neither list stops the clear before anything changes", async () => {

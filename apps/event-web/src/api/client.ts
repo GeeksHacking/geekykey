@@ -227,7 +227,7 @@ export interface ApiClient {
 
   /**
    * POST /api/v1/admin/participants/reset (BAC-202). Removes every
-   * participant's account, tokens and event data. Organizers and the map screens stay.
+   * participant's event account and data. Token ownership stays. Organizers and the map screens stay.
    */
   resetParticipants(): Promise<ResetParticipantsResponse>;
 

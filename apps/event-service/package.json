@@ -7,6 +7,7 @@
     "dev": "node --watch scripts/dev-server.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:isolation": "node --test scripts/event-isolation.mjs",
     "test:smoke": "node scripts/smoke-test.ts",
     "build": "rolldown src/server.ts --platform node --format cjs --sourcemap --file dist/server.cjs",
     "build:image": "docker build --file Dockerfile --tag geekykey-event-service ../..",
