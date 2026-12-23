@@ -11,7 +11,7 @@
 FROM node:24.22.1-slim AS build
 
 # The pnpm that .mise.toml pins. Corepack can't start pnpm 12 (see ci.yml).
-RUN npm install --global pnpm@12.5.1
+RUN npm install --global pnpm@12.10.0
 
 WORKDIR /repo
 
