@@ -1,0 +1,20 @@
+production: showcase hosts the shared stand-in and has a required Worker key
+staging: showcase hosts the shared stand-in and has a required Worker key
+Matched 11 jobs and 36 journal entries to inventory
+add beta: +14 -0 ~0
+  account/ev-beta-prod account/ev-beta-prod-deploy build/ev-beta-prod database/ev_beta_prod host/ev-beta-prod-api.example.invalid host/ev-beta-prod.example.invalid login/ev_beta_prod_app login/ev_beta_prod_mig registry/ev-beta-prod run/ev-beta-prod secret/ev-beta-prod-app-secrets secret/ev-beta-prod-migration-database-url trust/org/beta/production worker/ev-beta-prod
+remove alpha: +0 -14 ~0
+  account/ev-alpha-prod account/ev-alpha-prod-deploy build/ev-alpha-prod database/ev_alpha_prod host/ev-alpha-prod-api.example.invalid host/ev-alpha-prod.example.invalid login/ev_alpha_prod_app login/ev_alpha_prod_mig registry/ev-alpha-prod run/ev-alpha-prod secret/ev-alpha-prod-app-secrets secret/ev-alpha-prod-migration-database-url trust/org/alpha/production worker/ev-alpha-prod
+Rejected active registration: Dangling dependency dependency/registration
+Rejected claims: Dangling dependency dependency/claims
+Rejected kinds: Dangling dependency dependency/kinds
+Rejected host/ev-alpha-prod.example.invalid: Duplicate host/ev-alpha-prod.example.invalid
+Rejected database/ev_alpha_prod: Duplicate database/ev_alpha_prod
+Rejected secret/ev-alpha-prod-app-secrets: Duplicate secret/ev-alpha-prod-app-secrets
+Rejected trust/org/alpha/production: Duplicate trust/org/alpha/production
+Rejected worker/geekykey-service: Duplicate worker/geekykey-service
+Rejected run/hackomania-api: Duplicate run/hackomania-api
+Rejected shared: Unexpected delta for alpha
+Rejected portal: Unexpected delta for alpha
+Rejected beta: Unexpected delta for alpha
+Rejected alpha-staging: Unexpected delta for alpha
