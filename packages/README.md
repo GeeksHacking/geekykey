@@ -19,7 +19,7 @@ mise exec -- pnpm --filter @geekykey/handoff --filter @geekykey/login-link pack 
 
 Use the repo's pinned pnpm. Its `prepack` step builds ESM JavaScript and declarations in
 each package's `dist/`. pnpm applies `publishConfig.exports` to the packed manifest so Node
-loads JavaScript. Import each package by name. Schema files also have public paths such as
+loads JavaScript. Node 24 can also load the same handoff module through `require()` when Drizzle Kit reads the Event schema. Import each package by name. Schema files also have public paths such as
 `@geekykey/handoff/json-schema/taps-request.schema.json`.
 
 In a disposable consumer checkout, run `pnpm add "$archives"/*.tgz` in the service directory.
