@@ -1,0 +1,41 @@
+BAC-220 local trial, 23 December 2026
+main e362f6df87f3cf17446575157fee7202ea4db1b5
+pending PR #397 7592a264194538022ead19fee960405d77807b4c
+Node v24.22.1, pnpm 12.10.0, Linux x86_64, pingcap/tidb:v8.5.3
+
+Producer
+  Frozen install. Handoff 39 passed. Login-link 7 passed.
+  pnpm pack built ESM and declarations for both at 0.1.0.
+  See pins.sha256 for the two archives and both consumer locks.
+
+GeekyKey
+  Frozen install. Local archive names, versions and dist paths verified.
+  Service typecheck and Wrangler dry run passed. 261 tests passed.
+  Web typecheck and build passed. 428 screen tests and 7 Worker tests passed.
+  Updates built 8 pages. Setup page typecheck and 57 Chromium tests passed.
+
+Event template
+  Frozen install. Local archive names, versions and dist paths verified.
+  Web typecheck, starter build and content checks passed.
+  1,258 screen tests and 8 Worker tests passed against the extracted checkout.
+  Service typecheck and starter build passed. Claims route present.
+  November team_role question text absent from dist/starter.cjs.
+  Applied migrations 0000 through 0035 to disposable local databases.
+  Empty databases match on 153 columns and 58 index entries.
+  782 tests passed across 52 files, including blank Passport and module tests.
+
+Fix transfer
+  Original event regression failed as expected. Expected "0", received "-0".
+  Hotfix, template backport and recipient upgrade each passed 5 formatter
+  tests and a starter build. The release diff touched only format.ts and
+  negative-zero.test.ts. The recipient build retained "Hilltop ticket".
+  Offline BAC-224 ownership check matched ../evidence.txt.
+
+Conditions observed during development
+  Concurrent runs once exceeded a Worker test's 600 ms deadline (655 ms).
+  Run the two sides in sequence. No assertion or deadline changed.
+  Worker tests need dist/index.html. Link dist to the checked starter output.
+  Plain Drizzle export failed with ERR_PACKAGE_PATH_NOT_EXPORTED for handoff.
+  Use the import condition only for the schema comparison.
+  Starting Vitest before db:migrate on a fresh database produced a Vite
+  code.charCodeAt error in mysql2 stack handling. Run db:migrate first.
