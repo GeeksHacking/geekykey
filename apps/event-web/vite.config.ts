@@ -27,7 +27,16 @@ export default defineConfig(({ mode }) => {
       ...(starter
         ? [
             {
-              name: "starter-html",
+              name: "starter-assets",
+              enforce: "pre" as const,
+              transform(code: string, id: string) {
+                if (id === source("styles/globals.css")) {
+                  return code.replace(
+                    /\/\* exhibit-print:start \*\/[\s\S]*?\/\* exhibit-print:end \*\//,
+                    "",
+                  );
+                }
+              },
               transformIndexHtml: (html: string) => html.replace(/<link rel="icon"[^>]*>/, ""),
             },
           ]

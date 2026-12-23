@@ -4,7 +4,7 @@ import type { MapStation } from "@/api/types";
 import { CornerBrackets } from "@/components/look/corner-brackets";
 import type { PlacedStation } from "@/features/map/place-stations";
 import { seatText, type SeatMark } from "@/features/map/seat-marks";
-import { BOOTH_NAMES } from "@/lib/booth";
+import { BOOTH_NAMES, hasPlan } from "@/lib/booth";
 import { gameName } from "@/lib/games";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ export function StationList({
   unplaced: readonly MapStation[];
   seatMarks?: ReadonlyMap<string, SeatMark>;
 }) {
-  if (!BOOTH_NAMES.length)
+  if (!hasPlan)
     return (
       <section>
         <h2 className="type-section">People who tapped by station</h2>

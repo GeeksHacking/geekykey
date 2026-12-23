@@ -1,6 +1,8 @@
 import { profile } from "@/event-profile";
 export const BOOTH_NAMES = profile.plan.booths.map((booth) => booth.name);
 
+export const hasPlan = BOOTH_NAMES.length > 0;
+
 /**
  * The rule for a station's booth (agreement 9.12): trimmed, then at most 80 characters,
  * counted as Unicode code points, as 9.1 counts a name and a location. A blank booth is

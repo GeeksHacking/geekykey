@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useSetStationBooth } from "@/features/stations/use-set-station-booth";
-import { BOOTH_NAMES, isBooth } from "@/lib/booth";
+import { BOOTH_NAMES, hasPlan, isBooth } from "@/lib/booth";
 import { applyApiIssues } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +77,7 @@ export function BoothForm({
         <DialogHeader>
           <DialogTitle>{editing ? "Change the booth" : "Set a booth"}</DialogTitle>
           <DialogDescription>
-            {BOOTH_NAMES.length ? (
+            {hasPlan ? (
               <>Where the map draws {name}, whatever game it runs and however many taps it has.</>
             ) : (
               <>Where visitors can find {name}.</>
@@ -120,7 +120,7 @@ export function BoothForm({
                 })}
               </div>
               <FormDescription>
-                {BOOTH_NAMES.length ? HINT : "Leave blank to clear the booth."}
+                {hasPlan ? HINT : "Leave blank to clear the booth."}
               </FormDescription>
               <FormMessage />
             </FormItem>

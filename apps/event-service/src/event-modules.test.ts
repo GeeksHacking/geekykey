@@ -121,7 +121,11 @@ test("an organiser can add the first station and a hand-off awards a Passport st
   assert.equal(csv.status, 200);
   assert.ok((await csv.text()).includes(",first," + station.id + ",Welcome,admin,Admin,accepted,"));
   const stats = await app.request("/api/v1/admin/stats", { headers });
-  assert.equal(((await stats.json()) as { accepted_taps: number }).accepted_taps, 1);
+  assert.equal(
+    (screensSchemas.statsResponseSchema.parse(await stats.json()) as { accepted_taps: number })
+      .accepted_taps,
+    1,
+  );
 });
 
 test("groups can run without phrase or networking, even for a direct organiser request", async () => {
@@ -141,6 +145,7 @@ test("groups can run without phrase or networking, even for a direct organiser r
   });
   assert.equal(created.status, 201);
   const group = (await created.json()) as { id: string };
+  screensSchemas.eventGroupSchema.parse(group);
   assert.ok(!Object.hasOwn(group, "reached_group_ids"));
   await testDb().insert(users).values({ id: "member", displayName: "Member" });
   await testDb()
@@ -514,6 +519,7 @@ test("a map with a narrower catalogue keeps the station without advertising a di
   const response = await app.request("/api/v1/map", { headers });
   assert.equal(response.status, 200);
   const body = (await response.json()) as { stations: { game: string | null }[] };
+  screensSchemas.mapResponseSchema.parse(body);
   assert.equal(body.stations[0]?.game, null);
   assert.ok(!("connections" in body));
   assert.equal((await testDb().select().from(stations))[0]?.game, "relay");

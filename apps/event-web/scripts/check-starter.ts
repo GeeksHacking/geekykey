@@ -12,6 +12,7 @@ const bundled = files
 assert.ok(bundled.includes("/api/v1/me"), "Missing the live client");
 for (const marker of [
   "what-stays",
+  ".booth-print",
   "What stays and what changes each event",
   "gh-logo-",
   "17 November 2026",

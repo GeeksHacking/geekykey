@@ -6,6 +6,7 @@ import { InlineQueryError } from "@/components/layout/inline-query-error";
 import { StaleDataNote } from "@/components/layout/stale-data-note";
 import { Wordmark } from "@/components/layout/wordmark";
 import { Skeleton } from "@/components/ui/skeleton";
+import { hasPlan } from "@/lib/booth";
 import { BOOTH_PLAN } from "@/features/map/floor-plan";
 import { MapConnections } from "@/features/map/map-connections";
 import { MapForbidden } from "@/features/map/map-forbidden";
@@ -23,7 +24,6 @@ import { cn } from "@/lib/utils";
 import { useSignOut } from "@/lib/use-sign-out";
 
 const plan = BOOTH_PLAN;
-const hasPlan = plan.booths.length > 0;
 
 /** A stable empty list for the loading and error states, so the seat hook sees one array. */
 const EMPTY_STATIONS: readonly MapStation[] = [];
@@ -121,7 +121,7 @@ export function MapScreen() {
                   <p className="text-muted-foreground">
                     {hasPlan
                       ? "No stations yet. Each one appears here once an organiser adds it on the station board and gives it a booth."
-                      : "No stations yet."}
+                      : "No stations yet. An organiser can add one on the station board."}
                   </p>
                 ) : (
                   <StationList placed={placed} unplaced={unplaced} seatMarks={seatMarks} />
