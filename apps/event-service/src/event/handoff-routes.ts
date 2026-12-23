@@ -31,12 +31,14 @@ import { TapPipeline, UnknownStation } from "./tap-pipeline.ts";
  * Service this event takes no meetings (11.10).
  */
 export function handoffRoutes({
+  avatars,
   key,
   games,
   connections,
   answers,
   now = () => new Date(),
 }: {
+  avatars: boolean;
   key: string;
   games: readonly GameOnStations[];
   connections: ConnectionsGame | null;
@@ -182,7 +184,7 @@ export function handoffRoutes({
       owner_name: owner.name,
       owner_bio: owner.bio,
       // The agreement's 11.10, in its next version after 0.14 (BAC-191).
-      owner_avatar: owner.avatar,
+      owner_avatar: avatars ? owner.avatar : null,
     } satisfies MeetingsAnswer);
   });
 }

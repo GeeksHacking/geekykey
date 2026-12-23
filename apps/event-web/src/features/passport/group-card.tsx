@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { type ReactNode, useEffect } from "react";
 
 import { describeError } from "@/api/errors";
@@ -51,7 +52,11 @@ export function GroupCard() {
   return (
     <div className="space-y-3">
       {!me.user.has_name && !namePrompt.skipped ? (
-        <NamePrompt userId={me.user.id} onSkip={namePrompt.skip} />
+        <NamePrompt
+          showAvatar={enabled(me, "avatars")}
+          userId={me.user.id}
+          onSkip={namePrompt.skip}
+        />
       ) : null}
       <GroupCardBody />
     </div>

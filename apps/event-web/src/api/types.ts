@@ -285,6 +285,7 @@ export interface DuelRound {
 }
 
 export interface MeResponse {
+  modules?: string[];
   round?: DuelRound | null;
   round_wins?: number;
   user: User;

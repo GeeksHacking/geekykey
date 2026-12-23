@@ -1,5 +1,7 @@
+import { enabled } from "@/lib/event-modules";
 import { useRef } from "react";
 
+import { PageHeading } from "@/components/layout/page-heading";
 import { SectionHeading } from "@/components/layout/section-heading";
 import { AvatarHero } from "@/features/passport/avatar/avatar-hero";
 import { DisplayNameRow } from "@/features/passport/display-name-row";
@@ -23,7 +25,11 @@ export function ProfileScreen() {
   const changes = usePassportChanges(scope, me);
   return (
     <div ref={scope} className="space-y-8">
-      <AvatarHero me={me} changes={changes} />
+      {enabled(me, "avatars") ? (
+        <AvatarHero me={me} changes={changes} />
+      ) : (
+        <PageHeading>{me.user.display_name ?? "Guest"}</PageHeading>
+      )}
       {me.user.role === "participant" ? (
         <div className="rounded-lg border bg-card px-3 py-3">
           <DisplayNameRow displayName={me.user.display_name} />
@@ -34,6 +40,7 @@ export function ProfileScreen() {
         <SectionHeading title="How others see you" />
         <div className="rounded-lg border bg-card px-3 py-4">
           <PersonCard
+            showAvatar={enabled(me, "avatars")}
             name={me.user.display_name ?? "Guest"}
             bio={me.user.bio}
             look={me.user.avatar}

@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { PencilSimple } from "@phosphor-icons/react";
 import { useState } from "react";
 
@@ -20,7 +21,7 @@ import { ProfileForm } from "@/features/passport/profile-form";
  */
 export function ProfileSection({ me }: { me: MeResponse }) {
   const [open, setOpen] = useState(false);
-  if (me.connections.length === 0 && me.questions === null) return null;
+  if (!me.modules && me.connections.length === 0 && me.questions === null) return null;
   const { bio, contact_line: contactLine } = me.user;
   return (
     <section>
@@ -31,7 +32,9 @@ export function ProfileSection({ me }: { me: MeResponse }) {
           {contactLine ? <p className="text-sm break-words">Contact: {contactLine}</p> : null}
           {!bio && !contactLine ? (
             <p className="text-sm text-muted-foreground">
-              No bio or contact line yet. Add them so people you connect with can reach you.
+              {!enabled(me, "networking")
+                ? "No bio or contact line yet."
+                : "No bio or contact line yet. Add them so people you connect with can reach you."}
             </p>
           ) : null}
         </div>

@@ -15,11 +15,16 @@ import { createTestProviders } from "@/test/providers";
 
 const user = { id: "user-1", display_name: "Alex Tan", role: "participant" } as User;
 
-async function renderShell(connectionRequests: number, showNavigation = true) {
+async function renderShell(
+  connectionRequests: number,
+  showNavigation = true,
+  showConnections = true,
+) {
   const rootRoute = createRootRoute({
     component: () => (
       <ThemeProvider>
         <ParticipantShell
+          showConnections={showConnections}
           user={user}
           onSignOut={() => {}}
           connectionRequests={connectionRequests}
@@ -81,4 +86,12 @@ it("keeps account actions available during setup while hiding navigation", async
   expect(screen.getByRole("button", { name: "Account menu" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Switch place/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+});
+
+it("keeps Passport and Profile in both menus when networking is off", async () => {
+  await renderShell(0, true, false);
+  expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
+  for (const name of ["Passport", "Profile"]) {
+    expect(screen.getAllByRole("link", { name })).toHaveLength(2);
+  }
 });

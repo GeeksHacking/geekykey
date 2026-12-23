@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { Link } from "@tanstack/react-router";
 
 import type { Connection, MeResponse } from "@/api/types";
@@ -22,6 +23,7 @@ interface ConnectionCardProps {
 export function ConnectionCard({ connection, me, showDice, canPlay }: ConnectionCardProps) {
   const person = (
     <PersonCard
+      showAvatar={enabled(me, "avatars")}
       name={connection.display_name ?? "Guest"}
       bio={connection.bio}
       contactLine={connection.contact_line}

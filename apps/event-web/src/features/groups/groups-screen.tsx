@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { UsersThree } from "@phosphor-icons/react";
 import { useEffect } from "react";
 
@@ -23,7 +24,7 @@ import { useGroupBoard, useGroupBoardChange } from "@/features/groups/use-group-
 import { WaitingList } from "@/features/groups/waiting-list";
 import { showStaleNote } from "@/lib/rate-limit";
 
-export function GroupsScreen() {
+export function GroupsScreen({ modules }: { modules?: string[] }) {
   const board = useGroupBoard();
   const allocate = useGroupBoardChange();
   useDragAutoScroll();
@@ -83,11 +84,13 @@ export function GroupsScreen() {
           />
         )}
         <WaitingList waiting={data.waiting} groups={data.groups} />
-        <ConnectionRuleSwitch value={data.connect_across} />
+        {enabled({ modules }, "networking") && <ConnectionRuleSwitch value={data.connect_across} />}
         {/* An Event Service from before BAC-161 has no challenge to choose. */}
-        {data.challenge ? <ConnectionChallengeSwitch value={data.challenge} /> : null}
+        {enabled({ modules }, "networking") && data.challenge ? (
+          <ConnectionChallengeSwitch value={data.challenge} />
+        ) : null}
         {/* An Event Service from before BAC-169 has no phrase to set. */}
-        {data.phrase !== undefined ? (
+        {enabled({ modules }, "phrase") && data.phrase !== undefined ? (
           <PhraseSetting
             phrase={data.phrase}
             placedCount={data.groups.reduce((sum, group) => sum + group.members.length, 0)}

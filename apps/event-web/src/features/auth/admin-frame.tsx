@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import type { ReactNode } from "react";
 
 import { AdminShell } from "@/components/layout/admin-shell";
@@ -11,7 +12,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
   const signOut = useSignOut();
 
   return (
-    <AdminShell user={me.user} onSignOut={() => void signOut()}>
+    <AdminShell showGroups={enabled(me, "groups")} user={me.user} onSignOut={() => void signOut()}>
       {session.me && session.error ? (
         <SessionErrorBanner error={session.error} onRetry={() => void session.refresh()} />
       ) : null}

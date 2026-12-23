@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import type { MeResponse } from "@/api/types";
 import { CornerBrackets } from "@/components/look/corner-brackets";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,7 @@ export function ConnectionReveal({ me }: { me: MeResponse }) {
           </p>
           <div className="mt-2">
             <PersonCard
+              showAvatar={enabled(me, "avatars")}
               name={connection.display_name ?? "Guest"}
               bio={connection.bio}
               contactLine={connection.contact_line}

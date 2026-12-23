@@ -322,6 +322,7 @@ export const fallbackTapResponseSchema: z.ZodMiniType<FallbackTapResponse> = z.o
  * field as none, so a screens build can run against a service that hasn't shipped it yet.
  */
 export const meResponseSchema: z.ZodMiniType<MeResponse> = z.object({
+  modules: z.optional(z.array(z.string())),
   // BAC-155, agreement 0.14.
   round_wins: z.optional(z.int().check(z.nonnegative())),
   round: z.optional(

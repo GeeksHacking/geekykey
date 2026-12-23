@@ -1,4 +1,5 @@
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import type { EventModule } from "../event-modules.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
@@ -35,6 +36,7 @@ import { type LoggedTap, loadTapLog } from "./tap-log.ts";
 import { TapPipeline } from "./tap-pipeline.ts";
 
 export interface AdminRouteDeps {
+  modules?: readonly EventModule[];
   session: SessionOptions;
   /** The games this event runs, which judge a QR fallback tap as they judge a station's. */
   games: readonly GameOnStations[];
@@ -50,9 +52,6 @@ export interface AdminRouteDeps {
    */
   resetParticipants: (db: Db, keep: ReadonlySet<string>) => Promise<{ participants: number }>;
 }
-
-/** Who may connect (BAC-140, agreement 0.14). */
-const connectionRuleSchema = z.object({ connect_across: z.enum(CONNECT_ACROSS) });
 
 /** Which challenge a new connection plays (BAC-161, agreement 0.14). */
 const connectionChallengeSchema = z.object({ challenge: z.enum(CHALLENGES) });
@@ -195,6 +194,7 @@ function statsBody(stats: EventStats) {
  * organizer list gets `forbidden`.
  */
 export function adminRoutes({
+  modules,
   session,
   games,
   connections,
@@ -205,13 +205,21 @@ export function adminRoutes({
   const app = new Hono<AppEnv & SessionEnv>();
   app.use(requireSession(session), requireRole("organizer"));
 
-  app.route(
-    "/groups",
-    adminGroupRoutes({ organizers: session.organizers, connections, now, shuffle }),
-  );
+  if (modules && !modules.includes("networking"))
+    app.use("/connections/*", async (c) => c.notFound());
+  if (modules && !modules.includes("phrase")) app.use("/groups/phrase", async (c) => c.notFound());
+  if (!modules || modules.includes("groups"))
+    app.route(
+      "/groups",
+      adminGroupRoutes({ organizers: session.organizers, connections, now, shuffle }),
+    );
 
   // The Groups screen's switch: whether a connection needs different token kinds or different
   // groups. Each tap is judged by the setting at that tap, and connections already made stay.
+  const connectionRuleSchema = z.object({
+    connect_across:
+      modules && !modules.includes("groups") ? z.literal("token_kinds") : z.enum(CONNECT_ACROSS),
+  });
   app.put("/connections/rule", jsonBody(connectionRuleSchema), async (c) => {
     const { connect_across } = c.req.valid("json");
     await setConnectAcross(c.var.db, connect_across);

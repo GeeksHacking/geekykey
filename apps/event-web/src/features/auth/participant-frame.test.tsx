@@ -18,14 +18,14 @@ const me = makeMe({
   user: { id: "dev-organizer-1", display_name: "Priya Raman", role: "organizer" },
 });
 
-function renderFrame(loginLinkError: unknown) {
+function renderFrame(loginLinkError: unknown, account = me) {
   const session: SessionState = {
     status: "authenticated",
-    me,
+    me: account,
     error: undefined,
     loginLinkError,
     refresh: async () => {},
-    signIn: async () => me,
+    signIn: async () => account,
     signOut: async () => {},
   };
   const rootRoute = createRootRoute({
@@ -59,4 +59,11 @@ describe("ParticipantFrame", () => {
     expect(await screen.findByText("Dashboard")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+});
+
+it("a named starter participant can reach Passport without networking setup", async () => {
+  renderFrame(undefined, makeMe({ modules: [] }));
+  expect(await screen.findByText("Dashboard")).toBeInTheDocument();
+  expect(screen.getAllByRole("link", { name: "Passport" })).toHaveLength(2);
+  expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
 });

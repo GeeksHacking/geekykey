@@ -3,6 +3,12 @@
 Moved here from `apps/event-web/CLAUDE.md` on 30 Oct 2026. Only the links between sections
 changed.
 
+For modular events, GET `/me` lists enabled optional features in `modules`.
+An empty list keeps the core screens, including Passport. A missing field keeps
+the existing deployment's behaviour. Hide disabled navigation and setup steps.
+Direct links to disabled Connections or Map screens return home. Disabled admin
+Groups links return to Stations. The service enforces access independently.
+
 Each row says what a screen reads and writes, and the cases it must handle.
 
 | Route | Role | Reads | Writes | Must handle |

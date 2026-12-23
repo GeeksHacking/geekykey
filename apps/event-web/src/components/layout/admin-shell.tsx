@@ -20,6 +20,7 @@ const NAV = [
 ] as const;
 
 interface AdminShellProps {
+  showGroups?: boolean;
   user: User;
   onSignOut: () => void;
   children: ReactNode;
@@ -30,8 +31,9 @@ interface AdminShellProps {
  * shows from 768 to 1023 px too, where there is no sidebar; the screens only have to stay
  * usable at 768 px, and every tab fits at 360 px.
  */
-export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
+export function AdminShell({ user, onSignOut, children, showGroups = true }: AdminShellProps) {
   useRouteHeadingFocus();
+  const nav = NAV.filter((item) => showGroups || item.to !== "/admin/groups");
 
   return (
     <div className="min-h-[100dvh] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
@@ -51,7 +53,7 @@ export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
           <PlaceMenu place="organiser" isOrganiser />
         </div>
         <nav aria-label="Console" className="flex flex-1 flex-col gap-1 p-3">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <NavLink key={item.to} variant="side" {...item} />
           ))}
         </nav>
@@ -91,7 +93,7 @@ export function AdminShell({ user, onSignOut, children }: AdminShellProps) {
           className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
         >
           <div className="mx-auto flex max-w-7xl px-2">
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <NavLink key={item.to} variant="bar" {...item} />
             ))}
           </div>

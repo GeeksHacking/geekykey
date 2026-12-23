@@ -1,3 +1,4 @@
+import { enabled } from "@/lib/event-modules";
 import { PageHeader } from "@/components/layout/page-header";
 import { ConnectionCard } from "@/features/passport/connection-card";
 import { connectionKey } from "@/features/passport/connection-key";
@@ -21,7 +22,7 @@ export function ConnectionsScreen() {
   return (
     <div className="space-y-6">
       <PageHeader title="Connections" />
-      <ConnectionRequests requests={me.connection_requests} />
+      <ConnectionRequests showAvatar={enabled(me, "avatars")} requests={me.connection_requests} />
       {me.connections.length > 0 ? (
         <ul aria-label="Connections" className="divide-y rounded-lg border bg-card">
           {me.connections.map((connection) => (

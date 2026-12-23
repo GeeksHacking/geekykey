@@ -12,7 +12,13 @@ import {
  * The requests waiting for this user, with the name and bio of the person asking (BAC-149, BAC-151). The mutations
  * live here and not on each row, because a row goes with its request and its answer has to stay.
  */
-export function ConnectionRequests({ requests }: { requests: ConnectionRequest[] }) {
+export function ConnectionRequests({
+  requests,
+  showAvatar = true,
+}: {
+  requests: ConnectionRequest[];
+  showAvatar?: boolean;
+}) {
   const accept = useAcceptConnectionRequest();
   const decline = useDeclineConnectionRequest();
   const answering = accept.isPending || decline.isPending;
@@ -32,6 +38,7 @@ export function ConnectionRequests({ requests }: { requests: ConnectionRequest[]
         <ul className="divide-y">
           {requests.map((request) => (
             <ConnectionRequestRow
+              showAvatar={showAvatar}
               key={request.id}
               request={request}
               answering={answering}
