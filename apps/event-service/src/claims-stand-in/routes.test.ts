@@ -22,6 +22,31 @@ function standIn(
   });
 }
 
+test("kind lookup includes unclaimed tokens and never exposes stand-in owners", async () => {
+  await claimToken("DEADBEEF", "old-user");
+  await testDb()
+    .insert(tokenKinds)
+    .values([
+      { uid: "DEADBEEF", kind: "E" },
+      { uid: "ABCD1234", kind: "V" },
+      { uid: "FFFFFFFF", kind: "B" },
+    ]);
+  const lookup = (uids: string[]) => standIn("POST", "/token-kinds/lookup", { uids });
+  const res = await lookup(["ABCD1234", "DEADBEEF", "ABCD1234", "00000000"]);
+  assert.equal(res.status, 200);
+  const { kinds } = (await res.json()) as { kinds: { uid: string }[] };
+  assert.deepEqual(
+    kinds.sort((a, b) => a.uid.localeCompare(b.uid)),
+    [
+      { uid: "ABCD1234", kind: "V" },
+      { uid: "DEADBEEF", kind: "E" },
+    ],
+  );
+  assert.deepEqual(await (await lookup([])).json(), { kinds: [] });
+  assert.equal((await lookup(Array(501).fill("DEADBEEF"))).status, 400);
+  assert.equal((await lookup(["bad"])).status, 400);
+});
+
 test("the owners of some tokens leave out the ones nobody owns", async () => {
   await claimToken("04A1B2C3D4E5F6", "user-1");
   await claimToken("04C9E1A27B3080", "user-2");
@@ -84,6 +109,7 @@ test("a UID must arrive normalised", async () => {
 
 test("every route refuses a request without the stand-in's key, or with another", async () => {
   const routes = [
+    ["POST", "/token-kinds/lookup", { uids: ["04A1B2C3D4E5F6"] }],
     ["POST", "/owners", { uids: ["04A1B2C3D4E5F6"] }],
     ["POST", "/tokens/04A1B2C3D4E5F6/claim", { user_id: "user-1" }],
     ["POST", "/tokens/04A1B2C3D4E5F6/release", { owner_id: "user-1" }],

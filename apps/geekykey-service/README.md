@@ -8,7 +8,7 @@ It does six jobs:
 
 - checks each station's key, and hands the station's taps and heartbeats to the Event Service that
   registered it
-- asks the claims stand-in who owns each token, so an Event Service only ever sees users
+- asks the configured claims service who owns each token, so an Event Service only ever sees users
 - logs users in to the GeekyKey screens (`apps/geekykey-web`), makes login links into an
   event's screens, and keeps its own session
 - claims and releases tokens, and lets a GeekyKey admin load token kinds
@@ -23,17 +23,60 @@ stations, 7 and 8 for the screens, 11 for what it sends an Event Service.
 `src/worker.ts` reads the settings once and hands each request to `src/app.ts`, which mounts the
 routes. Each file in `src/` is one area, with its test beside it:
 
-| File                                                                              | What it does                                                                                            |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `station-routes.ts`, `station-auth.ts`, `station-keys.ts`                         | `POST /api/v1/taps` and `POST /api/v1/stations/heartbeat`, and the key check                            |
-| `station-message-routes.ts`, `station-sockets.ts`                                 | `GET /api/v1/stations/socket` and `POST /api/v1/station-messages`, with one Durable Object per station  |
-| `stations-copy.ts`                                                                | The in-memory copy of each Event Service's registered stations                                          |
-| `claims.ts`, `claims-deadline.ts`                                                 | Calls to the claims stand-in, behind one module, `Claims`, so the switch to the Portal changes one file |
-| `event-service.ts`, `service-request.ts`                                          | Calls to an Event Service                                                                               |
-| `auth-routes.ts`, `portal-routes.ts`, `session.ts`                                | Portal sign-in and the `gk_session` cookie                                                              |
-| `me-routes.ts`, `token-routes.ts`, `login-link-routes.ts`, `token-kind-routes.ts` | The screens' endpoints                                                                                  |
-| `rate-limit.ts`                                                                   | The three rate limits in `wrangler.jsonc`                                                               |
-| `config.ts`                                                                       | Every setting, checked at start-up                                                                      |
+| File                                                                              | What it does                                                                                           |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `station-routes.ts`, `station-auth.ts`, `station-keys.ts`                         | `POST /api/v1/taps` and `POST /api/v1/stations/heartbeat`, and the key check                           |
+| `station-message-routes.ts`, `station-sockets.ts`                                 | `GET /api/v1/stations/socket` and `POST /api/v1/station-messages`, with one Durable Object per station |
+| `stations-copy.ts`                                                                | The in-memory copy of each Event Service's registered stations                                         |
+| `claims.ts`, `portal-claims.ts`, `claims-deadline.ts`                             | Ownership, token kinds and the shared deadline                                                         |
+| `event-service.ts`, `service-request.ts`                                          | Calls to an Event Service                                                                              |
+| `auth-routes.ts`, `portal-routes.ts`, `session.ts`                                | Portal sign-in and the `gk_session` cookie                                                             |
+| `me-routes.ts`, `token-routes.ts`, `login-link-routes.ts`, `token-kind-routes.ts` | The screens' endpoints                                                                                 |
+| `rate-limit.ts`                                                                   | The three rate limits in `wrangler.jsonc`                                                              |
+| `config.ts`                                                                       | Every setting, checked at start-up                                                                     |
+
+## Portal ownership (BAC-219)
+
+The Worker uses the claims stand-in by default. Leave `PORTAL_CLAIMS_ENABLED` unset or
+false in production until the checks below pass. Portal sign-in alone does not switch ownership.
+
+For staging, deploy the stand-in's authenticated `POST /claims-stand-in/v1/token-kinds/lookup`
+first. Keep `CLAIMS_STAND_IN_URL` and `CLAIMS_STAND_IN_KEY` for kinds. Follow
+[Portal #249](https://github.com/GeeksHacking/portal/pull/249) to verify the unique UID index
+and register the confidential client `geekykey-service`. Store the migrator's
+`GEEKYKEY_CLIENT_SECRET` as the Worker's `PORTAL_NFC_CLIENT_SECRET` (32 random bytes as
+64 lowercase hex digits). Give it a separate value from the browser client and service keys.
+Set `PORTAL_CLAIMS_ENABLED=true` with the existing Portal sign-in settings.
+`PORTAL_OIDC_ISSUER` must be the HTTPS origin that serves both `/connect/token` and `/nfc/v1`.
+
+The Worker requests `nfc.ownership` with client credentials and reuses the bearer token until
+shortly before expiry. Every ownership read goes to Portal. The Worker asks the stand-in for
+kinds only for UIDs that Portal reports as claimed. A failed call returns
+`503 claims_unavailable`. The Worker never retries a mutation or consults old owners.
+After a timeout, check current ownership before acting again. A conditional release cannot
+distinguish a later claim by the same person.
+
+### Before switching production
+
+- Test all four calls with staging Portal accounts, including competing claims and a release
+  after reassignment. Confirm unrelated clients get no access. Verify the Portal SDK in CI.
+- Freeze writes and inventory both stores. Exclude every Firebase claim (ADR 0004).
+  Identify newer claims made through Portal sign-in while the stand-in still held ownership.
+  Reconcile these with any existing Portal rows by UID, verified account and claim time.
+  Stop on conflicts. Agree on a preservation and rollback procedure before switching writes.
+  The claim endpoint assigns a fresh time, so replay can change a user's first token.
+  Switching back after new writes also requires reconciliation.
+- Resolve kind storage with BAC-221. Loads, writer uploads, totals and tap kinds use the
+  existing list. Portal lacks a complete claims feed and a way to lock a claim against kind
+  deletion. In Portal mode the admin list and kind removal return `503 claims_unavailable`
+  until both operations can meet section 10 of the API agreement.
+- Agree on account deletion. Until then, block claims for the account, release its tokens and
+  verify an empty list before deletion. Ownership stays uncached. Any future cache needs a
+  lifetime and cross-region invalidation for successful and uncertain mutations.
+- Resolve [Portal #237](https://github.com/GeeksHacking/portal/issues/237). Load-test cold
+  starts and concurrent 500-UID batches in staging. Include station registration, machine
+  authentication, owner lookup, kind lookup and event hand-off in the same four seconds.
+  Stations time out after five seconds.
 
 ## How a tap travels
 
@@ -43,14 +86,14 @@ routes. Each file in `src/` is one area, with its test beside it:
 3. It finds the key's hash in its copy of the registered stations, filling the copy first if it is
    empty. The match says which station sent it and which Event Service registered that station.
    An unknown key gets `401`.
-4. It asks the claims stand-in, with `CLAIMS_STAND_IN_KEY`, who owns each token. A token nobody
+4. It asks the configured claims service who owns each token. A token nobody
    owns gets `unknown_token` and goes no further. No proper answer in time fails the request with
    `503 claims_unavailable`.
 5. It sends the rest as users to the Event Service's `POST /geekykey/v1/taps`, with that Event
    Service's key. No proper answer in time fails the request with `503 event_service_unavailable`.
 6. It answers the station with each tap's status, in the order the station sent them.
 
-Neither call is retried. On a `503` the station keeps its taps and sends them again later, so a
+The Worker makes no retries. On a `503` the station keeps its taps and sends them again later, so a
 slow Event Service costs the station's answer, never the tap.
 
 **The registered stations.** The Worker fills its copy from each Event Service's
@@ -73,8 +116,8 @@ GeekyKey signs Portal users in, then returns them to their local page or to an e
 origin from `EVENT_SERVICES`. An event login link is bound to the event and its browser
 transaction. See [Portal sign-in setup](../../docs/portal-sign-in.md).
 
-**`GET /api/v1/me`** reads the session, asks the claims stand-in for the user's tokens, and
-lists the events configured for Portal sign-in. The stand-in has four seconds to answer.
+**`GET /api/v1/me`** reads the session, asks the claims service for the user's tokens, and
+lists the events configured for Portal sign-in. The claims service has four seconds to answer.
 
 **Token kinds.** A GeekyKey admin loads kinds with `POST /api/v1/admin/token-kinds`, up to 500
 tokens at a time, which writes a `token_kinds_loaded` log line. A GeekyKey admin, or an organizer

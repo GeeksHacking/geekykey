@@ -286,3 +286,26 @@ test("the optional writer hash never prevents startup and only valid hashes enab
     "a".repeat(64),
   );
 });
+
+test("Portal claims require explicit opt-in, an HTTPS issuer and a separate machine secret", () => {
+  const secret = "a".repeat(64);
+  const enabled = { ...env, PORTAL_CLAIMS_ENABLED: "true", PORTAL_NFC_CLIENT_SECRET: secret };
+  assert.deepEqual(loadConfig(enabled).portalClaims, {
+    origin: new URL(env.PORTAL_OIDC_ISSUER!).origin,
+    secret,
+  });
+  assert.equal(loadConfig({ ...enabled, PORTAL_CLAIMS_ENABLED: false }).portalClaims, undefined);
+  for (const changes of [
+    { PORTAL_CLAIMS_ENABLED: "typo" },
+    { PORTAL_NFC_CLIENT_SECRET: undefined },
+    { PORTAL_NFC_CLIENT_SECRET: env.CLAIMS_STAND_IN_KEY },
+    { PORTAL_NFC_CLIENT_SECRET: "short" },
+    { PORTAL_OIDC_CLIENT_SECRET: secret },
+    { PORTAL_OIDC_ISSUER: "https://example.test/subpath" },
+    {
+      PORTAL_OIDC_ISSUER: "http://localhost",
+      PORTAL_OIDC_REDIRECT_URI: "http://localhost/auth/callback",
+    },
+  ])
+    assert.throws(() => loadConfig({ ...enabled, ...changes }), ConfigError);
+});

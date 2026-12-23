@@ -8,6 +8,7 @@ import {
   type SentRequest,
 } from "../test-support/fake-services.ts";
 import { fakeLimiter } from "../test-support/fake-limiter.ts";
+import type { Send } from "./service-request.ts";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { hashStationKey } from "./station-keys.ts";
@@ -35,7 +36,10 @@ const STATION_LIMIT = 60;
  */
 async function harness(
   settings: Record<string, unknown> = {},
-  { stationLimit = fakeLimiter(STATION_LIMIT) }: { stationLimit?: RateLimit } = {},
+  {
+    stationLimit = fakeLimiter(STATION_LIMIT),
+    intercept,
+  }: { stationLimit?: RateLimit; intercept?: (send: Send) => Send } = {},
 ) {
   const config = loadConfig({ ...env, ...settings });
   const fake = fakeServices(config);
@@ -44,7 +48,7 @@ async function harness(
   ]);
   fake.owners.set(UID, USER_ID);
   const app = createApp(config, {
-    send: fake.send,
+    send: intercept ? intercept(fake.send) : fake.send,
     stationSockets: fakeStationSockets(),
     stationLimit,
     userLimit: fakeLimiter(60),
@@ -115,6 +119,49 @@ const COUNTDOWN = {
   lines: ["Team duels", "3 in, {s}s left"],
   ending: ["Round started!", "Check your phone"],
 };
+
+test("Portal taps hand off the current owner and local kind, and stop on a Portal outage", async () => {
+  loggedLines();
+  const owner = "22222222-2222-4222-8222-222222222222";
+  let offline = false;
+  const { post, sentTo } = await harness(
+    {
+      PORTAL_CLAIMS_ENABLED: true,
+      PORTAL_NFC_CLIENT_SECRET: "a".repeat(64),
+      PORTAL_OIDC_ISSUER: "https://portal.test",
+    },
+    {
+      intercept: (send) => async (url, init) => {
+        if (url === "https://portal.test/connect/token")
+          return Response.json({ access_token: "machine", token_type: "Bearer", expires_in: 300 });
+        if (url === "https://portal.test/nfc/v1/owners")
+          return offline
+            ? new Response(null, { status: 503 })
+            : Response.json({ owners: [{ uid: UID, user_id: owner }] });
+        if (url.endsWith("/token-kinds/lookup"))
+          return Response.json({ kinds: [{ uid: UID, kind: "E" }] });
+        return send(url, init);
+      },
+    },
+  );
+  const tap = { taps: [{ client_tap_id: "t1", uid: UID }] };
+  const res = await post(tap);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    station_id: STATION_ID,
+    results: [{ client_tap_id: "t1", status: "accepted" }],
+  });
+  offline = true;
+  const failed = await post(tap);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), { error: "claims_unavailable" });
+  assert.deepEqual(sentTo("/owners"), []);
+  const handoffs = sentTo("/geekykey/v1/taps");
+  assert.equal(handoffs.length, 1);
+  assert.deepEqual((handoffs[0]!.body as { taps: HandedOffTap[] }).taps, [
+    { client_tap_id: "t1", user_id: owner, tapped_at: null, kind: "E" },
+  ]);
+});
 
 // Each status a station can hear.
 

@@ -27,7 +27,7 @@ export class Unanswered extends Error {
 }
 
 /**
- * One request to another service, with `key` as its bearer key, and the
+ * One request to another service, with a bearer key or an OAuth form, and the
  * answer checked against `answer`. Throws `fail`, a kind of Unanswered, for
  * anything but a 2xx whose body fits, or when `signal` fires first. There's
  * no retry. A fake `send` may not stop when its signal fires, so the wait for
@@ -45,6 +45,7 @@ export async function askService<T>(
     url,
     key,
     body,
+    form,
     answer,
     quickAnswer,
     signal,
@@ -52,13 +53,14 @@ export async function askService<T>(
   }: {
     method: "GET" | "POST" | "DELETE";
     url: string;
-    key: string;
-    body?: unknown;
     answer: ZodType<T>;
     quickAnswer?: (value: unknown) => T | undefined;
     signal: AbortSignal;
     fail: new (reason: UnansweredReason, status?: number) => Unanswered;
-  },
+  } & (
+    | { key: string; body?: unknown; form?: never }
+    | { form: URLSearchParams; key?: never; body?: never }
+  ),
 ): Promise<T> {
   // Out of time already, so not worth asking.
   if (signal.aborted) throw new fail("timeout");
@@ -67,11 +69,13 @@ export async function askService<T>(
     try {
       res = await send(url, {
         method,
-        headers: {
-          Authorization: `Bearer ${key}`,
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: form
+          ? { "Content-Type": "application/x-www-form-urlencoded" }
+          : {
+              Authorization: `Bearer ${key}`,
+              ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+            },
+        body: form ? form.toString() : body === undefined ? undefined : JSON.stringify(body),
         signal,
         // A redirect would carry the key wherever it points.
         redirect: "manual",
