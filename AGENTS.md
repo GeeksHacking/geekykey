@@ -6,6 +6,10 @@
 
 Tickets live in Linear (workspace `geekykey`, through the Linear MCP). Specs and wayfinder maps live as markdown under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
+### Event template
+
+Before extracting the event template, backporting event fixes or planning sponsor rewards, read [the split notes](docs/agents/event-template.md).
+
 ### Triage labels
 
 Five state labels, each named after its role, plus two category labels (`Bug` and `Improvement`). A ticket labelled `ready-for-human` is not implemented without asking first. See `docs/agents/triage-labels.md`.
