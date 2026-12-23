@@ -12,4 +12,6 @@ cp scripts/package-consumer.mts "$consumer/"
 packages/handoff/node_modules/.bin/tsc --strict --noEmit --module nodenext --resolveJsonModule \
   --target es2024 "$consumer/package-consumer.mts"
 node "$consumer/package-consumer.mts"
+# Drizzle Kit loads the Event schema through require() on Node 24.
+(cd "$consumer" && node -e 'require("@geekykey/handoff").heartbeatsRequest.parse({ station_id: "A" })')
 diff -r packages/handoff/json-schema "$consumer/node_modules/@geekykey/handoff/json-schema"
