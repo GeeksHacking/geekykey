@@ -64,24 +64,31 @@ test("--production with no production login set fails, and says which variable t
   );
 });
 
-test("--production reads the login from --env-file, and won't migrate without TLS, even when the URL says ssl=false", async () => {
-  // The Docker TiDB doesn't offer TLS at all.
-  const dir = await mkdtemp(join(tmpdir(), "geekykey-migrate-"));
-  const envFile = join(dir, "tidb-migration.env");
-  await writeFile(envFile, `TIDB_MIGRATION_URL=${STAND_IN_URL}?ssl=false\n`);
-  try {
-    await assert.rejects(
-      dbMigrate(["--production", "--env-file", envFile]),
-      (error: { stderr: string }) => error.stderr.includes("HANDSHAKE_NO_SSL_SUPPORT"),
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+// Both TLS checks start a fresh Node process and wait for a TiDB handshake.
+const tlsTimeout = { timeout: 15_000 };
 
-  assert.deepEqual(await standInTables(), []);
-});
+test(
+  "--production reads the login from --env-file, and won't migrate without TLS, even when the URL says ssl=false",
+  tlsTimeout,
+  async () => {
+    // The Docker TiDB doesn't offer TLS at all.
+    const dir = await mkdtemp(join(tmpdir(), "geekykey-migrate-"));
+    const envFile = join(dir, "tidb-migration.env");
+    await writeFile(envFile, `TIDB_MIGRATION_URL=${STAND_IN_URL}?ssl=false\n`);
+    try {
+      await assert.rejects(
+        dbMigrate(["--production", "--env-file", envFile]),
+        (error: { stderr: string }) => error.stderr.includes("HANDSHAKE_NO_SSL_SUPPORT"),
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
 
-test("--env-file wins over a production login left set in the shell", async () => {
+    assert.deepEqual(await standInTables(), []);
+  },
+);
+
+test("--env-file wins over a production login left set in the shell", tlsTimeout, async () => {
   const dir = await mkdtemp(join(tmpdir(), "geekykey-migrate-"));
   const envFile = join(dir, "tidb-migration.env");
   await writeFile(envFile, `TIDB_MIGRATION_URL=${STAND_IN_URL}\n`);
