@@ -243,8 +243,10 @@ test checks here and in the three `packages/`, builds and starts the image, and 
 
 From the repository root, run `pnpm --filter @geekykey/event-service test:isolation` with
 Docker running. The test starts a disposable TiDB on a random loopback port and migrates
-two fresh databases. It runs the service apps in process, follows browser redirects with
-cookies and uses a local Portal fixture. Event A hosts the shared stand-in so the test
+two fresh databases. It starts GeekyKey and two Event Services in separate Node processes,
+follows redirects with cookies over loopback HTTP and uses a local Portal fixture.
+The [split CI check](../../.scratch/repo-split/trial/integration.md) runs these same cases
+with a separate install for each repository. Event A hosts the shared stand-in so the test
 catches a reset that deletes global records.
 
 On 23 December 2026, one sign-in opened both events. The owner could organise B and

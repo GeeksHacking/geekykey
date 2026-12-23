@@ -5,6 +5,7 @@ cd "$(git rev-parse --show-toplevel)"
 here=$PWD/.scratch/repo-split/trial
 candidate=${1:-both}
 root=$(mktemp -d "${TMPDIR:-/tmp}/bac226.XXXXXXXX")
+root=$(realpath "$root")
 trap 'rm -rf "$root"' EXIT
 unset NODE_PATH
 export GIT_CONFIG_GLOBAL=/dev/null
@@ -18,23 +19,31 @@ for file in scripts/event-isolation.mjs scripts/isolation-event.mjs; do
 done
 git show HEAD:apps/geekykey-service/test-support/isolation-key.mjs > "$root/$key/test-support/isolation-key.mjs"
 cd "$root"
-sha256sum -c "$here/pins.sha256"
+# A PR can change its own dependencies. Only the baseline peer's lock is
+# fixed across PRs. Both installs use the exact archives and frozen locks.
+grep '  producer/' "$here/pins.sha256" > expected.sha256
+case "$candidate" in
+  geekykey) grep '  event-template/' "$here/pins.sha256" >> expected.sha256 ;;
+  event) grep '  geekykey/' "$here/pins.sha256" >> expected.sha256 ;;
+esac
+sha256sum -c expected.sha256
+sha256sum producer/*.tgz event-template/pnpm-lock.yaml geekykey/pnpm-lock.yaml | tee tested.sha256
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  {
+    echo "### BAC-226 ($candidate)"
+    echo '~~~'
+    grep -E '^(main |event-template |geekykey )[0-9a-f]{40}' pack.log
+    cat tested.sha256
+    echo '~~~'
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
 for side in geekykey event-template; do
   for archive in producer/*.tgz; do
     cmp "$archive" "$side/vendor/${archive##*/}"
   done
   bash "$here/check.sh" "$side" integration
 done
-
-if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-  {
-    echo "### BAC-226 ($candidate)"
-    echo '~~~'
-    grep -E '^(main |event-template |geekykey )[0-9a-f]{40}' pack.log
-    cat "$here/pins.sha256"
-    echo '~~~'
-  } >> "$GITHUB_STEP_SUMMARY"
-fi
 
 run_isolation() {
   ISOLATION_KEY_SERVICE="$root/$key" node --test --test-reporter=spec "$event/scripts/event-isolation.mjs"

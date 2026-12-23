@@ -93,14 +93,12 @@ async function event(t, root, id, key, organizerId) {
   });
   const db = pool.db;
   const stationKey = "gk_sta_" + id;
-  await db
-    .insert(stations)
-    .values({
-      id,
-      label: id,
-      apiKeyHash: createHash("sha256").update(stationKey).digest("hex"),
-      game: "passport",
-    });
+  await db.insert(stations).values({
+    id,
+    label: id,
+    apiKeyHash: createHash("sha256").update(stationKey).digest("hex"),
+    game: "passport",
+  });
   await db.insert(passportStations).values({ stationId: id, name: id });
   const url = "https://" + id + ".test";
   return {
