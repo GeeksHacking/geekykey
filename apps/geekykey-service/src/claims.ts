@@ -119,6 +119,9 @@ const releaseAnswer = z.object({ result: z.enum(["released", "not_owner"]) });
 const tokensAnswer = z.object({
   tokens: z.array(z.object({ uid: z.string(), claimed_at: z.string() })),
 });
+const kindsAnswer = z.object({
+  kinds: z.array(z.object({ uid: z.string(), kind: z.string().regex(/^[A-Z]$/) })),
+});
 const kindTokensAnswer = z.object({
   tokens: z.array(
     z.object({
@@ -185,6 +188,23 @@ export class StandInClaims implements Claims {
     const path = `/users/${encodeURIComponent(userId)}/tokens`;
     const { tokens } = await this.#call("GET", path, undefined, tokensAnswer, signal);
     return tokens.map((token) => ({ uid: token.uid, claimedAt: token.claimed_at }));
+  }
+
+  async kindsOf(uids: string[], signal: AbortSignal) {
+    const { kinds } = await this.#call(
+      "POST",
+      "/token-kinds/lookup",
+      { uids },
+      kindsAnswer,
+      signal,
+    );
+    const requested = new Set(uids);
+    const result = new Map<string, string>();
+    for (const { uid, kind } of kinds) {
+      if (!requested.delete(uid)) throw new ClaimsUnavailable("unparseable");
+      result.set(uid, kind);
+    }
+    return result;
   }
 
   async listKindTokens(signal: AbortSignal) {

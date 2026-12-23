@@ -23,9 +23,9 @@ const kind = z.string().regex(/^[A-Z]$/, "kind must be one capital letter");
  * The claims stand-in's routes (mounted at /claims-stand-in/v1): who owns
  * each token, until the GeekyKey Service asks the Portal's tag APIs instead.
  * Only the GeekyKey Service calls them, with CLAIMS_STAND_IN_KEY, so they aren't
- * in the API agreement. Their shapes are the migration spec's, section 4.
- *
- * GeekyKey's stand-in, removed after the switch.
+ * in the API agreement. Section 4 of the migration spec covers ownership.
+ * Token kinds, including POST /token-kinds/lookup, stay here after the
+ * ownership switch until BAC-221 moves them.
  */
 export function claimsStandInRoutes({ key }: { key: string }) {
   return new Hono<AppEnv>()
@@ -104,6 +104,21 @@ export function claimsStandInRoutes({ key }: { key: string }) {
         .orderBy(asc(tokens.claimedAt), asc(tokens.uid));
       return c.json({ tokens: theirs.map((t) => ({ uid: t.uid, claimed_at: t.claimedAt })) });
     })
+    .post(
+      "/token-kinds/lookup",
+      jsonBody(z.object({ uids: z.array(uid).max(MAX_UIDS) })),
+      async (c) => {
+        const { uids } = c.req.valid("json");
+        const kinds =
+          uids.length === 0
+            ? []
+            : await c.var.db
+                .select({ uid: tokenKinds.uid, kind: tokenKinds.kind })
+                .from(tokenKinds)
+                .where(inArray(tokenKinds.uid, uids));
+        return c.json({ kinds });
+      },
+    )
     .get("/token-kinds", async (c) => {
       const totals = await c.var.db
         .select({ kind: tokenKinds.kind, tokens: count() })

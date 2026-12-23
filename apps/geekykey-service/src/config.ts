@@ -37,7 +37,8 @@ export interface Config {
   tokenWriterKeyHash: string | null;
   /** The Event Services whose stations this Worker takes taps from, and hands them to. */
   eventServices: EventServiceEntry[];
-  /** Who owns each token, until the switch to the Portal's tag APIs. */
+  portalClaims?: { origin: string; secret: string };
+  /** Token kinds, plus ownership while Portal claims are disabled. */
   claimsStandIn: {
     /** Where its routes start, such as `https://event-api.geekshacking.com/claims-stand-in/v1`. */
     url: string;
@@ -262,6 +263,27 @@ export function loadConfig(settings: object): Config {
     key: keyFromEnv(env, `EVENT_SERVICE_KEY_${id.toUpperCase()}`),
   }));
   const portal = portalFromEnv(env);
+  let portalClaims: Config["portalClaims"];
+  if (boolFromEnv(env, "PORTAL_CLAIMS_ENABLED")) {
+    if (
+      !portal ||
+      portal.issuer.protocol !== "https:" ||
+      portal.issuer.href !== portal.issuer.origin + "/"
+    ) {
+      throw new ConfigError(
+        "PORTAL_CLAIMS_ENABLED requires an HTTPS origin for PORTAL_OIDC_ISSUER",
+      );
+    }
+    const secret = keyFromEnv(env, "PORTAL_NFC_CLIENT_SECRET");
+    if (
+      secret === portal.clientSecret ||
+      secret === env.CLAIMS_STAND_IN_KEY ||
+      eventServices.some((entry) => entry.key === secret)
+    ) {
+      throw new ConfigError("PORTAL_NFC_CLIENT_SECRET must be a separate secret");
+    }
+    portalClaims = { origin: portal.issuer.origin, secret };
+  }
   const portalEvents = eventServices.filter(({ portalSignIn }) => portalSignIn);
   if (portalEvents.length > 0 && !portal) {
     throw new ConfigError("Portal events require PORTAL_OIDC settings");
@@ -292,6 +314,7 @@ export function loadConfig(settings: object): Config {
       /^[0-9a-f]{64}$/.test(env.TOKEN_WRITER_KEY_HASH)
         ? env.TOKEN_WRITER_KEY_HASH
         : null,
+    ...(portalClaims && { portalClaims }),
     claimsStandIn: {
       url: checkedSetting("CLAIMS_STAND_IN_URL", address, required(env, "CLAIMS_STAND_IN_URL")),
       key: keyFromEnv(env, "CLAIMS_STAND_IN_KEY"),

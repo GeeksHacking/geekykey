@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authRoutes } from "./auth-routes.ts";
+import { PortalClaims } from "./portal-claims.ts";
 import { StandInClaims } from "./claims.ts";
 import type { Config } from "./config.ts";
 import { EventService } from "./event-service.ts";
@@ -114,7 +115,10 @@ export function createApp(
     c.json({ status: "ok", service: "geekykey-service", timestamp: new Date().toISOString() }),
   );
 
-  const claims = new StandInClaims({ ...config.claimsStandIn, send });
+  const standIn = new StandInClaims({ ...config.claimsStandIn, send });
+  const claims = config.portalClaims
+    ? new PortalClaims(config.portalClaims, send, standIn)
+    : standIn;
   app.route(
     "/api/v1/token-writer/tokens",
     tokenWriterRoutes({
