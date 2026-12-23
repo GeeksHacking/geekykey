@@ -255,3 +255,23 @@ describe("StationsScreen", () => {
     expect(after?.game).toBe("team_duels");
   });
 });
+
+it("shows available modules on an empty board and refreshes the selection after a change", async () => {
+  const api = createMockClient({ latencyMs: [0, 0], storage: null, moduleDemo: true });
+  api.mock.setSession(SEEDED_ORGANIZER_ID);
+  api.mock.data.stations.length = 0;
+  const { Providers } = createTestProviders(api);
+  const user = userEvent.setup();
+  render(
+    <Providers>
+      <StationsScreen />
+    </Providers>,
+  );
+  await user.click(await screen.findByText("Event modules"));
+  await user.click(screen.getByRole("checkbox", { name: "Relay" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Turn on groups first.");
+  const groups = screen.getByRole("checkbox", { name: "Groups" });
+  await user.click(groups);
+  await waitFor(() => expect(groups).toBeChecked());
+  expect(screen.queryByRole("alert")).toBeNull();
+});

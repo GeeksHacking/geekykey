@@ -139,6 +139,9 @@ export function createHttpClient(options: HttpClientOptions = {}): ApiClient {
     // Agreement 9.2. The Event Service answers with its own registered stations, so
     // this is the only call to this path that reads.
     listStationBoard: () => sendJson("/api/v1/admin/stations").then(parseEventStationBoardResponse),
+    setModule: async (input) => {
+      await send("/api/v1/admin/modules", jsonBody(input, "PUT"));
+    },
 
     // Agreement 9.7. The response is the one place the key is ever sent.
     createStation: (input) =>

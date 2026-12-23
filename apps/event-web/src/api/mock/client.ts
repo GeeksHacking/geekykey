@@ -171,6 +171,8 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
 export type MockFailure = ErrorCode | "network";
 
 export interface MockClientOptions {
+  /** Exercise the blank Groups and Relay starter in the station board. */
+  moduleDemo?: boolean;
   data?: MockData;
   roundScenario?: RoundScenario;
   /** [min, max] simulated latency. Use [0, 0] in tests. */
@@ -201,6 +203,16 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
   if ((options.relayDemo ?? options.simulate) && !options.data) {
     data.stations.push(...relayDemoStations(now()));
   }
+  const modules = options.moduleDemo
+    ? [
+        { id: "groups", enabled: false },
+        { id: "relay", enabled: false },
+      ]
+    : undefined;
+  const stationGames = () =>
+    modules
+      ? GAMES.filter(({ id }) => id === "passport" || modules.some((m) => m.id === id && m.enabled))
+      : GAMES;
   let relayStarted: number | undefined;
   let hintHuntStarted: number | undefined;
   const latency = options.latencyMs ?? MOCK_LATENCY_MS;
@@ -752,6 +764,7 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
             received_at: t.received_at,
           }));
         return {
+          ...(modules && { modules: modules.filter((m) => m.enabled).map((m) => m.id) }),
           round: roundNow(),
           round_wins: round?.result?.outcome === "win" ? 1 : 0,
           user: toUser(user),
@@ -865,7 +878,8 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         const station = stationById(id);
         if (!station) fail("not_found");
         // 9.11: one of 9.2's games, or none.
-        if (game !== null && !GAMES.some((one) => one.id === game)) fail("validation_failed");
+        if (game !== null && !stationGames().some((one) => one.id === game))
+          fail("validation_failed");
         station.game = game;
         return { station: toStationBoardStation(station) };
       }),
@@ -1012,13 +1026,34 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
         setSession(null);
       }),
 
+    setModule: ({ module, enabled }) =>
+      call(() => {
+        currentOrganizer();
+        if (!modules) throw new ApiError(404, "not_found");
+        const target = modules.find((m) => m.id === module);
+        if (!target) fail("validation_failed");
+        if (module === "relay" && enabled && !modules.some((m) => m.id === "groups" && m.enabled))
+          fail("validation_failed", [{ path: ["module"], message: "Turn on groups first." }]);
+        if (module === "groups" && !enabled && modules.some((m) => m.id === "relay" && m.enabled))
+          fail("validation_failed", [{ path: ["module"], message: "Turn off relay first." }]);
+        const station = data.stations.find((s) => gameOf(s) === module);
+        if (!enabled && station)
+          fail("validation_failed", [
+            {
+              path: ["module"],
+              message: "Change the game at " + station.label + " or select no game first.",
+            },
+          ]);
+        target.enabled = enabled;
+      }),
     listStationBoard: () =>
       call((): EventStationBoardResponse => {
         currentOrganizer();
         return {
           stations: data.stations.map(toStationBoardStation),
           // A copy, so a caller that sorts or edits the list can't change the next answer.
-          games: GAMES.map((game) => ({ ...game })),
+          ...(modules && { modules: modules.map((m) => ({ ...m })) }),
+          games: stationGames().map((game) => ({ ...game })),
         };
       }),
 

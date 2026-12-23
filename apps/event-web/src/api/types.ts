@@ -377,6 +377,7 @@ export interface EventGame {
 }
 
 export interface EventStationBoardResponse {
+  modules?: { id: string; enabled: boolean }[];
   games?: EventGame[];
   stations: EventStationBoardStation[];
 }

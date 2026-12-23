@@ -1,3 +1,4 @@
+import type { EventModule } from "../event-modules.ts";
 import { type AvatarLook, TOKEN_KIND_MAX } from "@geekykey/handoff";
 import {
   boolean,
@@ -257,6 +258,8 @@ export const CHALLENGES = ["random", "dice", "reaction"] as const;
  * which the evening-before clear keeps, as it keeps the groups.
  */
 export const eventSettings = mysqlTable("event_settings", {
+  /** Null uses the event defaults. An empty list explicitly selects Passport alone. */
+  enabledModules: json("enabled_modules").$type<EventModule[]>(),
   id: int("id").primaryKey(),
   /** What the connections game needs of the two people in a connection. */
   connectAcross: mysqlEnum("connect_across", CONNECT_ACROSS).notNull(),

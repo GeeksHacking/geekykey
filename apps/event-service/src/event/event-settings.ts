@@ -26,7 +26,7 @@ export type ConnectAcross = (typeof CONNECT_ACROSS)[number];
 export type Challenge = (typeof CHALLENGES)[number];
 
 /** The one row of event_settings. */
-const SETTINGS_ROW = 1;
+export const SETTINGS_ROW = 1;
 
 /** What a new event connects across, before an organizer changes it. */
 export const CONNECT_ACROSS_DEFAULT: ConnectAcross = "token_kinds";
@@ -44,7 +44,7 @@ export async function loadConnectAcross(db: Db | Tx): Promise<ConnectAcross> {
 }
 
 /** Sets what the event connects across, from the next tap on. Connections already made stay. */
-export async function setConnectAcross(db: Db, connectAcross: ConnectAcross): Promise<void> {
+export async function setConnectAcross(db: Db | Tx, connectAcross: ConnectAcross): Promise<void> {
   await db
     .insert(eventSettings)
     .values({ id: SETTINGS_ROW, connectAcross })

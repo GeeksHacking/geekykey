@@ -181,6 +181,7 @@ const eventStationBoardStationSchema = z.object({
 });
 
 export const eventStationBoardResponseSchema: z.ZodMiniType<EventStationBoardResponse> = z.object({
+  modules: z.optional(z.array(z.object({ id: z.string(), enabled: z.boolean() }))),
   stations: z.array(eventStationBoardStationSchema),
   games: z.optional(z.array(z.object({ id: z.string(), name: z.string() }))),
 });
