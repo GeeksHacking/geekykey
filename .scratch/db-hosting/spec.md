@@ -1010,6 +1010,8 @@ A target changes only when the hunter asks. A find, a connection with the curren
 
 ### Checkpoint 8. Ready for the event
 
+> **Draft for BAC-221, after the showcase.** The November clear procedure below applied to one event. With shared tokens, both `db:clear-test-data` and the organiser participant reset keep claims, token kinds and writer timestamps. Clear pending station taps before either reset. A delayed tap can still identify the owner and record activity again. Release returned tokens separately through GeekyKey.
+
 - **Three tasks** in TypeScript with `mysql2`, run from Adam's laptop with the migration login, and tested in CI against the Docker TiDB:
   - `db:backup` writes every table, the stand-in's included, to a file on Adam's laptop, a few MB for the whole showcase;
   - `db:restore <file> --tables <names>` puts back chosen tables only, so restoring taps doesn't undo claims, key replacements or stations disabled since;

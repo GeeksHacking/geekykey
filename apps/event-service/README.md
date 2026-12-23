@@ -66,9 +66,15 @@ never import each other.
 The base imports neither `games/` nor `showcase/`. `src/app.ts` hands it the games the settings
 name.
 
-**The claims stand-in** (`src/claims-stand-in/`) keeps who owns each token, and each token's kind,
-until the GeeksHacking Portal can. Only the GeekyKey Service calls it, with `CLAIMS_STAND_IN_KEY`.
-It goes at the switch to the Portal, so token UIDs never reach the Event side.
+**The claims stand-in** (`src/claims-stand-in/`) stores ownership until the switch to Portal.
+GeekyKey owns the global UID, kind and latest writer timestamp in `token_kinds`. The stand-in
+hosts that list even when Portal handles ownership. Only GeekyKey calls the stand-in, with
+`CLAIMS_STAND_IN_KEY`. Each event stores the first kind it saw for a user in `user_kinds`.
+
+Neither the Groups screen's participant reset nor `db:clear-test-data` releases tokens or
+clears writer records. Release a returned token through GeekyKey before issuing it again.
+The old migration plan assumed one event at a time and released claims between trials.
+This change applies to event resets only. Dropping the database still destroys the stand-in.
 
 The lint rule in `.oxlintrc.json` stops an import across these lines, and `src/areas.test.ts`
 checks the rule.
@@ -232,3 +238,35 @@ of each script in `scripts/` says what it does and which options it takes.
 CI's Event Service job (`.github/workflows/event-service.yml`) runs the lint, format, type and
 test checks here and in the three `packages/`, builds and starts the image, and runs
 `check:migrations`. The deploy workflow runs the same job first.
+
+## Two-event isolation check (BAC-221)
+
+From the repository root, run `pnpm --filter @geekykey/event-service test:isolation` with
+Docker running. The test starts a disposable TiDB on a random loopback port and migrates
+two fresh databases. It runs the service apps in process, follows browser redirects with
+cookies and uses a local Portal fixture. Event A hosts the shared stand-in so the test
+catches a reset that deletes global records.
+
+On 23 December 2026, one sign-in opened both events. The owner could organise B and
+received 403 when trying to reset A. A platform admin could read and load token records.
+A viewer could read totals only. A's organiser had neither platform permission.
+
+Both stations accepted the same token and tap ID. A's organiser reset three participants.
+A lost its taps and participant kinds and rejected the owner's old session. GeekyKey still
+returned the same claim and claim time. The writer upload, its timestamp and a second kind
+loaded from a sample serial log survived. B kept its users, taps and signed-in profile.
+The separate event clear tests also checked the complete claim and kind rows.
+
+### Before the split
+
+- Repeat with Portal ownership after Portal #184 and with hackathon roles after BAC-217.
+  The local run used separate organiser lists. Verify the admin and viewer subjects separately
+  under BAC-228 before changing either list.
+- Keep explicit event selection until BAC-23 settles navigation for simultaneous events.
+  Move the shared kind and writer records to GeekyKey storage before retiring the stand-in.
+  Choose the physical store and migration procedure before removing its host event.
+- HAR-31 needs Zi Tao's board. Check the startup message for enabled uploads, interrupt WiFi
+  during five writes, restore it and compare all five kinds with the serial log. Record the
+  result and test a paste from the board. The firmware prints each line before queueing the
+  upload. The local writer and parser tests passed. The board's settings and five-token
+  result remain unknown.

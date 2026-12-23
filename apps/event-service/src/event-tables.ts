@@ -29,7 +29,7 @@ import { openSeatLock, openSeats } from "./games/open-seat/schema.ts";
   gets a place here when it's made. event-clear.test.ts needs a row in it too.
 */
 
-/** The event's own data: the taps, every claim, every game's records, and the people. */
+/** The event's own data: the taps, every game's records, and the people. */
 export const clearedTables: readonly MySqlTable[] = [
   taps,
   hintHuntPlayers,
@@ -42,9 +42,7 @@ export const clearedTables: readonly MySqlTable[] = [
   duels,
   duelRoundPlayers,
   duelRounds,
-  // The claims stand-in's claims, so a returned token is claimed afresh.
-  tokens,
-  // Each user's first kind came from a token the clear releases.
+  // The first kind seen at this event goes with the participant.
   userKinds,
   // The answers game's, and the connections game's halves and connections.
   answers,
@@ -59,12 +57,13 @@ export const clearedTables: readonly MySqlTable[] = [
   users,
 ];
 
-/** The settings, which both events share. */
+/** Event settings, login replay protection and global token records. */
 export const keptTables: readonly MySqlTable[] = [
   // Before `stations`, which it points at, so test-support/empty-tables.ts can delete in this order.
   passportStations,
   stations,
-  // A kind belongs to the token, which keeps it at the next event.
+  // The stand-in can serve several events. Only an explicit release ends ownership.
+  tokens,
   tokenKinds,
   // Each row goes a minute after its link expires anyway, and emptying it could let a used link in again.
   usedLoginLinks,

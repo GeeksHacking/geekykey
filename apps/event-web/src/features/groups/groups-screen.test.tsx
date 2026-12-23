@@ -2286,6 +2286,7 @@ describe("reset all participants", () => {
     await user.click(reset);
     const alert = await screen.findByRole("alertdialog");
     expect(alert).toHaveTextContent("Reset all participants?");
+    expect(alert).toHaveTextContent("They keep ownership of their tokens.");
     await user.click(within(alert).getByRole("button", { name: "Cancel" }));
     expect(api.mock.data.users.length).toBeGreaterThan(organisers.length);
 

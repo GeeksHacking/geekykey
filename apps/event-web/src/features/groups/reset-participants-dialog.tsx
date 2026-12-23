@@ -58,9 +58,9 @@ function ResetParticipantsConfirm({ onDone }: { onDone: () => void }) {
       <AlertDialogHeader>
         <AlertDialogTitle>Reset all participants?</AlertDialogTitle>
         <AlertDialogDescription>
-          Everyone except organisers is signed out and their account goes: name, answers, stamps,
-          connections, requests and place in a group. Their tokens are free to claim again.
-          Stations, groups and settings stay. This can't be undone.
+          Participants sign out of this event and lose their profiles, answers, stamps, connections,
+          requests and group places. They keep ownership of their tokens. Organisers and map screens
+          stay signed in. Stations, groups and settings stay. This can't be undone.
         </AlertDialogDescription>
       </AlertDialogHeader>
       {error ? (
