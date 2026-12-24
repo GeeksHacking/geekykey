@@ -2,7 +2,7 @@ import { notInArray, sql } from "drizzle-orm";
 import type { MySqlColumn, MySqlTable } from "drizzle-orm/mysql-core";
 import type { Db } from "./db/pool.ts";
 import { userKinds, users } from "./event/schema.ts";
-import { clearedTables } from "./event-tables.ts";
+import { clearedTables } from "./cleared-tables.ts";
 
 /*
   The Groups screen resets all participants in one transaction (BAC-202). It clears the same

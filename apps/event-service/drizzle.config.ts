@@ -1,17 +1,9 @@
 import { defineConfig } from "drizzle-kit";
+import starter from "./drizzle.starter.config.ts";
 
-// Only `generate` is used, and it needs no database. `mise run db:migrate`
-// applies the migrations it writes (src/db/migrate.ts).
+// The deployed journal covers both schemas. Never generate drops for the shared tables.
 export default defineConfig({
   dialect: "mysql",
-  schema: [
-    "./src/event/schema.ts",
-    "./src/games/connections/schema.ts",
-    "./src/games/team-duels/schema.ts",
-    "./src/games/relay/schema.ts",
-    "./src/games/open-seat/schema.ts",
-    "./src/games/hint-hunt/schema.ts",
-    "./src/claims-stand-in/schema.ts",
-  ],
+  schema: [...starter.schema, "./src/claims-stand-in/schema.ts"],
   out: "./drizzle",
 });

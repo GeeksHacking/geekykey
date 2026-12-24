@@ -9,11 +9,17 @@
  */
 import { serve } from "@hono/node-server";
 import { type AppDeps, createApp } from "./app.ts";
-import { ConfigError, loadConfig, unpackAppSecrets } from "./config.ts";
+import { ConfigError, keyFromEnv, loadConfig, unpackAppSecrets } from "./config.ts";
 import { createDbPool } from "./db/pool.ts";
 import { errorFields, log } from "./lib/log.ts";
 
-export function start(event: AppDeps) {
+export function start(
+  event: AppDeps,
+  host?: {
+    secret: string;
+    mount: (app: ReturnType<typeof createApp>, key: string) => void;
+  },
+) {
   // Anything thrown and never caught, as the server starts or later, stops it
   // with one log line rather than Node's own report, which prints the error's
   // every property: a DATABASE_URL that won't parse would print its password.
@@ -23,9 +29,11 @@ export function start(event: AppDeps) {
     process.exit(1);
   });
 
-  const config = loadConfig(unpackAppSecrets(process.env));
+  const env = unpackAppSecrets(process.env, host?.secret);
+  const config = loadConfig(env);
   const database = createDbPool(config.databaseUrl);
   const app = createApp(config, database.db, event);
+  if (host) host.mount(app, keyFromEnv(env, host.secret, config.devAuthEnabled));
 
   // Every network interface, not only localhost: real stations call a laptop by
   // name, such as http://A-Mac.local:8000, and Cloud Run calls the container

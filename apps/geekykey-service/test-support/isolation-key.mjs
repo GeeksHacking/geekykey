@@ -12,7 +12,18 @@ import { fakePortal, PORTAL_TEST_CLIENT, PORTAL_TEST_SECRET } from "./portal-pro
 
 process.once(
   "message",
-  async ({ issuer, screens, claimsKey, writer, admin, viewer, entries, aKey, bKey }) => {
+  async ({
+    issuer,
+    screens,
+    claimsOrigin,
+    claimsKey,
+    writer,
+    admin,
+    viewer,
+    entries,
+    aKey,
+    bKey,
+  }) => {
     const callback = screens + "/auth/callback";
     const portal = await fakePortal(issuer, callback);
     // Node lacks the Workers extension used to compare the writer key.
@@ -26,7 +37,7 @@ process.once(
         EVENT_SERVICES: entries,
         EVENT_SERVICE_KEY_ALPHA: aKey,
         EVENT_SERVICE_KEY_BRAVO: bKey,
-        CLAIMS_STAND_IN_URL: entries[0].url + "/claims-stand-in/v1",
+        CLAIMS_STAND_IN_URL: claimsOrigin + "/claims-stand-in/v1",
         CLAIMS_STAND_IN_KEY: claimsKey,
         TOKEN_WRITER_KEY_HASH: await hashStationKey(writer),
         SESSION_SECRET: crypto.randomUUID(),
@@ -41,7 +52,7 @@ process.once(
           const url = new URL(address);
           if (url.origin === new URL(issuer).origin) return portal.respond(url, init.body);
           assert.ok(
-            entries.some((entry) => entry.url === url.origin),
+            url.origin === claimsOrigin || entries.some((entry) => entry.url === url.origin),
             address,
           );
           return fetch(address, { ...init, redirect: "error" });

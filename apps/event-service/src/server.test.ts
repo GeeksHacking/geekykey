@@ -37,8 +37,8 @@ function logLines(output: string): LogLine[] {
  * Starts `node src/server.ts` with only these environment variables, as
  * `pnpm dev` and the image do, and keeps everything it prints.
  */
-function startServer(env: Record<string, string>) {
-  const server = spawn(process.execPath, ["src/server.ts"], { cwd: backendDir, env });
+function startServer(env: Record<string, string>, entry = "src/server.ts") {
+  const server = spawn(process.execPath, [entry], { cwd: backendDir, env });
   onTestFinished(() => {
     if (server.exitCode === null) server.kill("SIGKILL");
   });
@@ -59,6 +59,23 @@ function startServer(env: Record<string, string>) {
 
   return { server, listening, exited, output: () => output };
 }
+
+test("only the showcase hosts shared ownership and legacy token kinds", async () => {
+  const { DATABASE_URL, SESSION_SECRET, EVENT_SERVICE_KEY } = SETTINGS;
+  const starter = startServer(
+    bundled({ DATABASE_URL, SESSION_SECRET, EVENT_SERVICE_KEY }),
+    "src/starter.ts",
+  );
+  const showcase = startServer(SETTINGS);
+  for (const [method, path] of [
+    ["POST", "owners"],
+    ["GET", "token-kinds"],
+  ] as const) {
+    const route = "/claims-stand-in/v1/" + path;
+    assert.equal((await fetch((await starter.listening) + route, { method })).status, 404);
+    assert.equal((await fetch((await showcase.listening) + route, { method })).status, 401);
+  }
+});
 
 test("the server answers /api/health on the port it's given", async () => {
   const { listening } = startServer(SETTINGS);

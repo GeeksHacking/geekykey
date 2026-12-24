@@ -42,8 +42,12 @@ for side in geekykey event-template; do
   for archive in producer/*.tgz; do
     cmp "$archive" "$side/vendor/${archive##*/}"
   done
-  bash "$here/check.sh" "$side" integration
+  bash "$here/check.sh" "$side" integration "$candidate"
 done
+
+# Only the pinned #397 Event peer still requires its own dummy stand-in key.
+export ISOLATION_LEGACY_EVENT=0
+if [[ $candidate == geekykey ]]; then export ISOLATION_LEGACY_EVENT=1; fi
 
 run_isolation() {
   ISOLATION_KEY_SERVICE="$root/$key" node --test --test-reporter=spec "$event/scripts/event-isolation.mjs"

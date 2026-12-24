@@ -6,7 +6,7 @@ root=$(mktemp -d /tmp/bac220.XXXXXXXX)
 echo "Trial directories and logs in $root"
 unset NODE_PATH
 export GIT_CONFIG_GLOBAL=/dev/null
-python3 "$here/extract.py" "$root" | tee "$root/pack.log"
+python3 "$here/extract.py" "$root" event | tee "$root/pack.log"
 cd "$root"
 sha256sum -c "$here/pins.sha256"
 # Commit the template before any build writes generated files.

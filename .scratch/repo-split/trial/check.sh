@@ -16,6 +16,13 @@ for package in handoff login-link; do
   ' "$path/package.json" "$package" "$PWD"/apps/*-service/package.json
 done
 
+check_starter() {
+  if grep -Eq 'claims-stand-in|CLAIMS_STAND_IN_KEY|tokens_user_id_idx|written_at|Your team is making something new' dist/starter.cjs; then
+    echo "Starter contains shared claims, writer schema or showcase questions" >&2
+    exit 1
+  fi
+}
+
 if [[ ${2:-} == integration ]]; then
   if [[ -d apps/geekykey-service ]]; then
     cd apps/geekykey-service
@@ -25,6 +32,7 @@ if [[ ${2:-} == integration ]]; then
   else
     cd apps/event-service
     pnpm build
+    if [[ ${3:-} != geekykey ]]; then check_starter; fi
     cd ../event-web
     VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm build
   fi
@@ -56,8 +64,8 @@ else
   cd ../event-service
   pnpm typecheck
   pnpm build
-  grep -q '/claims-stand-in/v1' dist/starter.cjs
-  if grep -Fq 'Your team is making something new' dist/starter.cjs; then exit 1; fi
+  check_starter
+  pnpm check:migrations
   db=$(docker run --rm -d -p 127.0.0.1::4000 pingcap/tidb:v8.5.3)
   trap 'docker stop "$db" >/dev/null' EXIT
   port=$(docker port "$db" 4000/tcp | cut -d: -f2)

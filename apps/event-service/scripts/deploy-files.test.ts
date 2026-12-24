@@ -54,7 +54,9 @@ for (const [target, { service }] of Object.entries(TARGETS)) {
     const secrets = pinnedSecrets(deployEnv);
 
     test("its settings and secrets are enough for the server to start, with dev sign-in off", () => {
-      const config = loadConfig(unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }));
+      const config = loadConfig(
+        unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }, "CLAIMS_STAND_IN_KEY"),
+      );
       assert.equal(config.devAuthEnabled, false);
       assert.equal(config.sessionCookieSecure, true);
       if (target === "production") {
@@ -68,7 +70,9 @@ for (const [target, { service }] of Object.entries(TARGETS)) {
     test("it has the organizer list, with nobody from dev sign-in", () => {
       // An unset list would mean nobody too, but it's here to be filled in.
       assert.ok("ORGANIZERS" in settings, "ORGANIZERS is missing");
-      const config = loadConfig(unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }));
+      const config = loadConfig(
+        unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }, "CLAIMS_STAND_IN_KEY"),
+      );
       assert.ok(!config.organizers.includes("dev-organizer-1"));
     });
 
@@ -76,7 +80,9 @@ for (const [target, { service }] of Object.entries(TARGETS)) {
       // A map screen sits where the public can reach it, so its login mustn't
       // open the organizer screens too.
       assert.ok("MAP_SCREENS" in settings, "MAP_SCREENS is missing");
-      const config = loadConfig(unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }));
+      const config = loadConfig(
+        unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }, "CLAIMS_STAND_IN_KEY"),
+      );
       const organizers = new Set(config.organizers);
       assert.deepEqual(
         config.mapScreens.filter((id) => organizers.has(id)),
@@ -99,7 +105,9 @@ for (const [target, { service }] of Object.entries(TARGETS)) {
     });
 
     test("station messages use production's GeekyKey Service and stay off on staging for now", () => {
-      const config = loadConfig(unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }));
+      const config = loadConfig(
+        unpackAppSecrets({ ...settings, APP_SECRETS: STAND_IN_SECRETS }, "CLAIMS_STAND_IN_KEY"),
+      );
       assert.equal(
         config.geekykeyServiceUrl,
         target === "production" ? "https://key-api.geekshacking.com" : undefined,

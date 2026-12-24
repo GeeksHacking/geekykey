@@ -20,12 +20,6 @@ export interface Config {
   /** `Secure` on the session cookie. A Secure cookie is never sent back over plain http. */
   sessionCookieSecure: boolean;
   /**
-   * The key the GeekyKey Service's requests to the claims stand-in carry, and
-   * the stand-in checks. 64 lower-case hex characters, as `openssl rand -hex 32`
-   * writes them.
-   */
-  claimsStandInKey: string;
-  /**
    * The key the GeekyKey Service's requests to the Event side carry, and the
    * Event side checks: the Event Service key. 64 lower-case hex characters,
    * as `openssl rand -hex 32` writes them.
@@ -84,12 +78,7 @@ export class ConfigError extends Error {
 type Env = Record<string, string | undefined>;
 
 /** The secrets APP_SECRETS may hold. Ordinary settings stay out, so a secret can't switch on dev sign-in. */
-const APP_SECRET_NAMES = new Set([
-  "SESSION_SECRET",
-  "DATABASE_URL",
-  "EVENT_SERVICE_KEY",
-  "CLAIMS_STAND_IN_KEY",
-]);
+const APP_SECRET_NAMES = new Set(["SESSION_SECRET", "DATABASE_URL", "EVENT_SERVICE_KEY"]);
 
 /**
  * `env` with APP_SECRETS, one JSON object of secrets by name, unpacked into
@@ -98,7 +87,7 @@ const APP_SECRET_NAMES = new Set([
  * settings and there's no APP_SECRETS. No error quotes the JSON, since it's
  * all secret: even JSON.parse's own message would show the start of it.
  */
-export function unpackAppSecrets(env: Env): Env {
+export function unpackAppSecrets(env: Env, extraSecret?: string): Env {
   const raw = env.APP_SECRETS;
   if (raw === undefined || raw === "") return env;
 
@@ -115,7 +104,8 @@ export function unpackAppSecrets(env: Env): Env {
   const unpacked: Env = { ...env };
   delete unpacked.APP_SECRETS;
   for (const [name, value] of Object.entries(secrets)) {
-    if (!APP_SECRET_NAMES.has(name)) throw new ConfigError(`${name} can't be in APP_SECRETS`);
+    if (!APP_SECRET_NAMES.has(name) && name !== extraSecret)
+      throw new ConfigError(`${name} can't be in APP_SECRETS`);
     if (typeof value !== "string") {
       throw new ConfigError(`${name} in APP_SECRETS must be a string`);
     }
@@ -163,7 +153,7 @@ function sessionSecretFromEnv(env: Env, devAuthEnabled: boolean): string {
  * starting with a key that can't be the one in Secret Manager, and never
  * says what it was given.
  */
-function keyFromEnv(env: Env, name: string, devAuthEnabled: boolean): string {
+export function keyFromEnv(env: Env, name: string, devAuthEnabled: boolean): string {
   const key = env[name];
   if (key) {
     if (!/^[0-9a-f]{64}$/.test(key)) {
@@ -249,7 +239,6 @@ export function loadConfig(env: Env): Config {
     sessionSecret: sessionSecretFromEnv(env, devAuthEnabled),
     // Dev auth means a developer on http://localhost, where a Secure cookie never comes back.
     sessionCookieSecure: !devAuthEnabled,
-    claimsStandInKey: keyFromEnv(env, "CLAIMS_STAND_IN_KEY", devAuthEnabled),
     eventServiceKey: keyFromEnv(env, "EVENT_SERVICE_KEY", devAuthEnabled),
     geekykeyServiceUrl: geekykeyServiceUrlFromEnv(env),
     organizers: userIdsFromEnv(env, "ORGANIZERS", devAuthEnabled, DEV_ORGANIZERS),

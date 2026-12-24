@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { claimToken, testApp, testDb, TEST_CLAIMS_STAND_IN_KEY } from "../test-helpers.ts";
 import { tokenKinds, tokens } from "./schema.ts";
+import { claimsStandInRoutes } from "./routes.ts";
 
-const app = testApp();
+const app = testApp().route(
+  "/claims-stand-in/v1",
+  claimsStandInRoutes({ key: TEST_CLAIMS_STAND_IN_KEY }),
+);
 
 /** A request to one of the stand-in's routes, with the stand-in's key unless told otherwise. */
 function standIn(
