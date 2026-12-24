@@ -15,3 +15,9 @@ node "$consumer/package-consumer.mts"
 # Drizzle Kit loads the Event schema through require() on Node 24.
 (cd "$consumer" && node -e 'require("@geekykey/handoff").heartbeatsRequest.parse({ station_id: "A" })')
 diff -r packages/handoff/json-schema "$consumer/node_modules/@geekykey/handoff/json-schema"
+
+# Keep the exact archives that passed the isolated consumer checks.
+if [[ -n ${TESTED_ARCHIVES_DIR:-} ]]; then
+  mkdir -p "$TESTED_ARCHIVES_DIR"
+  cp "$consumer"/*.tgz "$TESTED_ARCHIVES_DIR/"
+fi
