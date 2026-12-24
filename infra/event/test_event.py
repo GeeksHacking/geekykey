@@ -11,6 +11,7 @@ from pulumi.runtime import test as pulumi_test
 from pulumi.runtime.mocks import MockMonitor
 
 from catalog import Catalog, Retirement
+from test_evidence import signed_config
 
 
 class GoogleMocks(Mocks):
@@ -51,7 +52,13 @@ class Monitor(MockMonitor):
         return super().RegisterResource(request)
 
 
-def plan(data, stack, retirement=None):
+def plan(data, stack, retirement=None, evidence=None):
+    if evidence is None:
+        evidence = (
+            signed_config(data, stack)
+            if Catalog.model_validate(data).select(stack).release
+            else {}
+        )
     monitor = Monitor()
     set_mocks(
         monitor.mocks,
@@ -60,13 +67,22 @@ def plan(data, stack, retirement=None):
         preview=True,
         monitor=monitor,
     )
+    if retirement is not None:
+        evidence = {**evidence, "retirement": retirement}
+    pulumi.runtime.set_all_config(
+        {
+            "geekykey-event:" + key: value
+            if isinstance(value, str)
+            else json.dumps(value)
+            for key, value in evidence.items()
+        }
+    )
     outputs = {}
 
     @pulumi_test
     def run():
         with (
             patch("catalog.read_catalog", return_value=json.dumps(data)),
-            patch.object(pulumi.Config, "get_object", return_value=retirement),
             patch.object(pulumi, "export") as export,
         ):
             runpy.run_path("__main__.py")
@@ -102,7 +118,7 @@ class EventTests(unittest.TestCase):
         )
         grants = {
             "push": ("repository", name, "roles/artifactregistry.writer", deployer),
-            "deploy": ("service", name, "roles/run.developer", deployer),
+            "deploy": ("service", name, "roles/run.viewer", deployer),
             "invoke": ("service", name, "roles/run.invoker", "allUsers"),
             "read-app-secrets": (
                 "secretId",
@@ -156,6 +172,9 @@ class EventTests(unittest.TestCase):
         self.assertEqual(
             container["image"], outputs["IMAGE"] + "@" + self.alpha["release"]["digest"]
         )
+        self.assertEqual(outputs["IMAGE_DIGEST"], self.alpha["release"]["digest"])
+        self.assertEqual(outputs["RELEASE_COMMIT"], self.alpha["release"]["commit"])
+        self.assertNotIn("signature", str(outputs))
         env = {v["name"]: v for v in container["envs"]}
         self.assertEqual(
             env["APP_SECRETS"]["valueFrom"]["secretKeyRef"],
@@ -185,10 +204,30 @@ class EventTests(unittest.TestCase):
         self.assertEqual(env["GEEKYKEY_PUBLIC_URL"], self.alpha["geekykey_public"])
         self.assertEqual(outputs["proposed_registration"]["token_kinds"], "event")
 
+    def test_missing_or_wrong_evidence_prevents_registration(self):
+        for config in [{}, signed_config(self.data, "ev-alpha-prod", phase="screens")]:
+            with (
+                patch.object(Monitor, "RegisterResource") as register,
+                self.assertRaises((ValueError, pulumi.ConfigMissingError)),
+            ):
+                plan(self.data, "ev-alpha-prod", evidence=config)
+            register.assert_not_called()
+
+    def test_legacy_pins_do_not_block_another_stack(self):
+        del self.alpha["release"]["commit"]
+        plan(self.data, "ev-beta-prod")
+        with self.assertRaisesRegex(ValueError, "reviewed commit"):
+            plan(
+                self.data,
+                "ev-alpha-prod",
+                evidence=signed_config(self.data, "ev-alpha-prod"),
+            )
+
     def test_bootstrap(self):
         resources, outputs, _ = plan(self.data, "ev-beta-prod")
         self.assertFalse({"api", "invoke", "deploy"} & resources.keys())
         self.assertNotIn("proposed_registration", outputs)
+        self.assertNotIn("IMAGE_DIGEST", outputs)
         self.assertEqual(outputs["APP_SECRET_ID"], "ev-beta-prod-app-secrets")
 
     def test_add_and_retire(self):

@@ -46,7 +46,7 @@ For example, `ev-alpha-prod` owns the following resources.
 | Resource | Access |
 | --- | --- |
 | Runtime account `ev-alpha-prod` | Reads `ev-alpha-prod-app-secrets` |
-| Release account `ev-alpha-prod-deployer` | Reads `ev-alpha-prod-migration-database-url`, acts as that runtime, writes to the event image repository and has Run Developer on the event service |
+| Release account `ev-alpha-prod-deployer` | Reads `ev-alpha-prod-migration-database-url`, acts as that runtime, writes to the event image repository and has Run Viewer on the event service |
 | Docker repository `ev-alpha-prod` | Holds that stack's images |
 | Cloud Run service `ev-alpha-prod` | Accepts public requests once released. Runs the pinned digest and reads the pinned app bundle |
 
@@ -89,7 +89,8 @@ named secret's enabled versions. Disable superseded versions after rollout.
   `CLAIMS_STAND_IN_KEY`. Wait for the starter change before testing a real
   release. Never give the starter the shared key. Version the separate
   migration URL for the migration job as `TIDB_MIGRATION_URL`.
-* Push the build to `handoff.IMAGE`. Review its SHA-256 digest and both
+* Push the build to `handoff.IMAGE`. Review the full lowercase Git commit
+  SHA (`release.commit`), SHA-256 digest and both
   positive version numbers together in `release`. Serialize migrations and
   releases per stack. Pulumi owns the revision and sends all traffic to the
   latest ready revision. Keep migrations compatible with rollback. Set
@@ -108,6 +109,69 @@ named secret's enabled versions. Disable superseded versions after rollout.
 Before adoption, review provider previews for adding beta and removing alpha,
 test the release in a disposable environment and agree on backup retention.
 New release jobs and any imports of existing deployments need separate review.
+
+## Verify a migration before Pulumi runs
+
+The [producer changes](producer.md) are pending. Leave releases disabled until
+the infrastructure owner approves the signer, key rotation, deployment records
+and lock store. Bootstrap still needs no evidence. Every preview and update
+with a selected release checks the signature before registering any resources,
+including during retirement. Existing services continue running if the check
+fails. Older entries elsewhere in the catalog may omit the commit.
+
+1. Hold one exclusive operator lock per stack across publish, migration,
+   preview, update, screens and verification. Freeze event main and the
+   reviewed catalog. Save the prior handoff, pins, Worker version and backup.
+   Generate a fresh nonce with `python -c 'import secrets; print(secrets.token_hex(32))'`
+   for this operation. Register it with the signer under the lock.
+2. Pin `geekykey-event:migrationPublicKey` in operator-controlled stack
+   config to the independently verified raw Ed25519 public key (64 hex
+   characters). Only infrastructure owners may change this key, the catalog,
+   stack config, state or program. Never accept a key from the evidence.
+3. Review the migration run and attempt independently. Supply the two
+   objects below as Pulumi stack config. The signature placeholder is invalid.
+
+```yaml
+config:
+  geekykey-event:migrationApproval:
+    nonce: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    run_id: 123
+    run_attempt: 2
+    purpose: release
+  geekykey-event:migrationReceipt:
+    completed_at: 1800000000
+    issued_at: 1800000010
+    signature: "<128 lowercase hex characters from the signer>"
+```
+
+4. Check the lock, current main SHA, registry digest, latest attempt and
+   stack state again before applying. Both migration completion and signature
+   must be less than 30 minutes old for a new release. Stop on expiry,
+   supersession, lock loss, partial DDL or drift. Reconcile with the database
+   owner before starting again. Never reuse a saved plan after losing the lock.
+5. Verify readiness and record the applied pins and migration proof. The
+   released handoff adds `IMAGE_DIGEST` and `RELEASE_COMMIT` alongside
+   `IMAGE` and both version references. Refresh the screens environment.
+   Close the nonce and clear both temporary config objects before unlocking.
+
+Pulumi verifies offline. It cannot see a later run, a moved branch or a
+revoked lock. The same signed input works again during its validity window
+if the operator restores the same nonce. GitHub job concurrency and the
+Pulumi update lock each cover only part of the sequence.
+
+For maintenance or retirement, use `maintain` for the current verified pins.
+For rollback, restore a recorded compatible release including its commit and
+both enabled versions. Use `rollback` and restore the matching Worker and
+routes. Both purposes require a new nonce and fresh signed authorization
+for the original successful migration. Never replay old DDL or remove
+`release` to roll back. If compatibility or history is uncertain, isolate
+traffic and plan a forward repair with the database owner.
+
+This proposal reduces the event account's Run grant to Viewer so the job can
+inspect rollout without writing traffic. Review inherited grants too. For any
+previously applied experimental stack, reconcile the protected Developer
+grant separately before enabling jobs. Reject service replacement or deletion.
+Leave the manual staging and production deployments unchanged.
 
 ## Retire one stack
 
