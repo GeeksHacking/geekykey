@@ -264,6 +264,7 @@ class EventTests(unittest.TestCase):
             {"web": self.alpha["api"]},
             {"web": self.alpha["geekykey_public"]},
             {"api": "https://event-api.geekshacking.com"},
+            {"web": "https://portal.geekshacking.com"},
             {"api": "http://unsafe.invalid"},
             {"repository_id": 101},
             {"ref": "refs/heads/other"},

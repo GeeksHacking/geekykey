@@ -83,6 +83,7 @@ class Catalog(Inputs):
             "https://key-api.geekshacking.com",
             "https://hackomania-api.geekshacking.com",
             "https://portal-api.geekshacking.com",
+            "https://portal.geekshacking.com",
         }
         for event in self.events:
             origins.update([event.geekykey_service, event.geekykey_public])
