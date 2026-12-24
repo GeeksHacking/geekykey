@@ -1,0 +1,13 @@
+{
+  "SERVICE": "ev-hill-top-stg",
+  "web": {
+    "EVENT_API_URL": "https://api.hill.example.org",
+    "VITE_LIVE_API": "1",
+    "VITE_GEEKYKEY_PUBLIC_URL": "https://key.example.org"
+  },
+  "proposed_registration": {
+    "id": "hill_top",
+    "url": "https://api.hill.example.org",
+    "public_url": "https://hill.example.org"
+  }
+}
