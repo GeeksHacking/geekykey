@@ -37,9 +37,9 @@ versions may differ from this snapshot.
 
 After the [handover to GeeksHacking](../handover.md), the team added Portal sign-in and
 separated the reusable event code from the showcase games and venue map. This repository
-still holds the shared GeekyKey services and the showcase event. Organisers can export a
-standalone starter with its own Event Service, screens and database. GeeksHacking still needs to review the
-export before publishing it in the separate template repository.
+still holds the shared GeekyKey services and the showcase event. GeeksHacking published the
+[event template](https://github.com/GeeksHacking/event-template) so each new event can
+run its own Event Service, screens and database.
 
 See the [architecture guide](../architecture.md) for the current split and the
 [project README](../../README.md) for local setup.
