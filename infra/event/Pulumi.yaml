@@ -1,0 +1,7 @@
+name: geekykey-event
+runtime:
+  name: python
+  options:
+    toolchain: uv
+    virtualenv: .venv
+description: One new GeekyKey event in one environment
