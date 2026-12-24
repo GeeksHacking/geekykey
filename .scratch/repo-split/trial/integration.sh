@@ -9,36 +9,43 @@ root=$(realpath "$root")
 trap 'rm -rf "$root"' EXIT
 unset NODE_PATH
 export GIT_CONFIG_GLOBAL=/dev/null
-python3 "$here/extract.py" "$root" "$candidate" | tee "$root/pack.log"
+python3 -B "$here/extract.py" "$root" "$candidate" | tee "$root/pack.log"
 
-# The pinned peer predates the process fixtures. Overlay only test entry points.
-event=event-template/apps/event-service
+event=event-template
+if [[ $candidate == geekykey ]]; then event=event-peer; fi
 key=geekykey/apps/geekykey-service
-for file in scripts/event-isolation.mjs scripts/isolation-event.mjs; do
-  git show "HEAD:apps/event-service/$file" > "$root/$event/$file"
-done
+# The host needs the original claims code and its historical schema. Keep both
+# outside the template. The Event child imports the actual consumer's source.
+fixture=$root/integration
+mkdir -p "$fixture/peer/scripts"
+git archive HEAD:apps/event-service src drizzle scripts/event-isolation.mjs |
+  tar -xC "$fixture"
+git show HEAD:apps/event-service/scripts/isolation-event.mjs > "$fixture/peer/scripts/isolation-event.mjs"
+ln -s "$root/$event/apps/event-service/src" "$fixture/peer/src"
+ln -s "$root/$event/apps/event-service/node_modules" "$fixture/node_modules"
+ln -s ../peer/scripts/isolation-event.mjs "$fixture/scripts/isolation-event.mjs"
 git show HEAD:apps/geekykey-service/test-support/isolation-key.mjs > "$root/$key/test-support/isolation-key.mjs"
 cd "$root"
 # A PR can change its own dependencies. Only the baseline peer's lock is
 # fixed across PRs. Both installs use the exact archives and frozen locks.
 grep '  producer/' "$here/pins.sha256" > expected.sha256
 case "$candidate" in
-  geekykey) grep '  event-template/' "$here/pins.sha256" >> expected.sha256 ;;
+  geekykey) sed -n 's|  event-template/|  event-peer/|p' "$here/pins.sha256" >> expected.sha256 ;;
   event) grep '  geekykey/' "$here/pins.sha256" >> expected.sha256 ;;
 esac
 sha256sum -c expected.sha256
-sha256sum producer/*.tgz event-template/pnpm-lock.yaml geekykey/pnpm-lock.yaml | tee tested.sha256
+sha256sum producer/*.tgz "$event/pnpm-lock.yaml" geekykey/pnpm-lock.yaml | tee tested.sha256
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     echo "### BAC-226 ($candidate)"
     echo '~~~'
-    grep -E '^(main |event-template |geekykey )[0-9a-f]{40}' pack.log
+    grep -E '^(main |event-template |event-peer |geekykey )[0-9a-f]{40}' pack.log
     cat tested.sha256
     echo '~~~'
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-for side in geekykey event-template; do
+for side in geekykey "$event"; do
   for archive in producer/*.tgz; do
     cmp "$archive" "$side/vendor/${archive##*/}"
   done
@@ -47,10 +54,14 @@ done
 
 # Only the pinned #397 Event peer still requires its own dummy stand-in key.
 export ISOLATION_LEGACY_EVENT=0
-if [[ $candidate == geekykey ]]; then export ISOLATION_LEGACY_EVENT=1; fi
+if [[ $candidate == geekykey ]]; then
+  export ISOLATION_LEGACY_EVENT=1
+else
+  export ISOLATION_MIGRATOR="$root/$event/apps/event-service/scripts/migrate.ts"
+fi
 
 run_isolation() {
-  ISOLATION_KEY_SERVICE="$root/$key" node --test --test-reporter=spec "$event/scripts/event-isolation.mjs"
+  ISOLATION_KEY_SERVICE="$root/$key" node --test --test-reporter=spec "$fixture/scripts/event-isolation.mjs"
 }
 run_isolation
 

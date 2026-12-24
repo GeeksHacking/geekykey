@@ -1,6 +1,6 @@
 import type { Config } from "drizzle-kit";
 
-// Export only. Keep starter snapshots away from the deployed migration journal.
+// Fresh events have their own journal. Existing deployments keep drizzle/.
 export default {
   dialect: "mysql",
   schema: [
@@ -11,5 +11,5 @@ export default {
     "./src/games/open-seat/schema.ts",
     "./src/games/hint-hunt/schema.ts",
   ],
-  out: "./dist/starter-schema",
+  out: "./drizzle-starter",
 } satisfies Config;

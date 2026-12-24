@@ -2,11 +2,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 here=$PWD/.scratch/repo-split/trial
-root=$(mktemp -d /tmp/bac220.XXXXXXXX)
+root=$(mktemp -d "${TMPDIR:-/tmp}/bac220.XXXXXXXX")
 echo "Trial directories and logs in $root"
 unset NODE_PATH
 export GIT_CONFIG_GLOBAL=/dev/null
-python3 "$here/extract.py" "$root" event | tee "$root/pack.log"
+python3 -B "$here/extract.py" "$root" event | tee "$root/pack.log"
 cd "$root"
 sha256sum -c "$here/pins.sha256"
 # Commit the template before any build writes generated files.
@@ -26,4 +26,5 @@ for side in geekykey event-template; do
   fi
   grep -E 'Tests +[0-9]|Empty databases|[0-9]+ passed \(|dry-run: exiting|built in' "$side.log"
 done
+bash "$here/check-release.sh" event-template
 bash "$here/propagate.sh" "$root"

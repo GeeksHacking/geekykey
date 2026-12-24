@@ -7,13 +7,13 @@ It pins the GeekyKey consumer to main at
 Commit changes before running. The hashes
 in `pins.sha256` detect changes to either archive or consumer lockfile.
 
-See the [recorded checks and failures](evidence.txt) for the local results.
+The [earlier trial results](evidence.txt) cover the full source export before filtering.
 
 ## Reproduce it
 
-Use Linux, Git, Python 3 with PyYAML, Node 24.22.1, pnpm 12.10.0, Docker
+Use Linux, Git, Python 3 with PyYAML, Node 24.22.1, pnpm 12.10.0
 and Playwright's Chromium for the setup page. Allow access to the dependency
-registry or populate the pnpm cache first. Docker needs `pingcap/tidb:v8.5.3`.
+registry or populate the pnpm cache first. Cache the Docker images `pingcap/tidb:v8.5.3` and `node:24.23.0-slim` before running the full trial.
 Run at the repository root with the main commit available in local history.
 
 ```sh
@@ -21,9 +21,8 @@ bash .scratch/repo-split/trial/run.sh
 python3 .scratch/repo-split/check-boundaries.py | diff -u .scratch/repo-split/evidence.txt -
 ```
 
-The first command prints a fresh directory under `/tmp`. Keep it for review.
-It contains the extracted trees, logs, local tags and patches. The script stops
-its own disposable database. It never connects to an existing TiDB instance.
+The first command prints a fresh directory under `TMPDIR` (default `/tmp`).
+It contains the extracted trees, logs, local tags and patches. The release check creates and removes a disposable TiDB container.
 Run the whole command again for a clean retry.
 
 [extract.py](extract.py) uses Git archives so local environment files and
@@ -38,52 +37,43 @@ The two apps on each side share a local pnpm root. Neither service can use
 | Directory | Contents and dependencies |
 | --- | --- |
 | producer | GeekyKey owns `@geekykey/handoff` 0.1.1 for wire schemas and `@geekykey/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
-| event-template | Event Service and Event Web default to their starter scripts. The service tests use the web schemas and four tracked settings and deploy files under `infra` as fixtures. Each service dependency points to a versioned tarball under this root's `vendor`. |
+| event-template | The filtered Event Service and Event Web use the starter entry points. Each service dependency points to a versioned tarball under this root's `vendor`. |
 | geekykey | GeekyKey Service, GeekyKey Web, updates and firmware. The Worker consumes its own copies of both archives. Its tests fake external services. The build uses Wrangler's dry run. |
 | event and recipient | Independent local copies of the original template with different card headings. Each installs from its own lockfile and archives. |
 
-## What still belongs to the first event
+## Check the starter on its own
 
-The [module guide](../../../apps/event-service/EVENT-MODULES.md) lists core
-screens and optional games. A blank event starts with Passport, no questions
-and no stations. Developers offer modules and organisers enable them. Keep
-the November questionnaire, artwork, venue, seeds and exhibit with the first
-event. This trial retains their source for existing tests. The starter build
-checks exclude the exhibit and sample content. The Event Web Worker expects
-`dist`, so the trial points that local directory at `dist-starter`.
+To inspect the export without running the backport trial, run these commands
+from the repository root.
 
-The original deployment still uses its own server and web profile. Keep its
-claims stand-in, key and database running. Both Worker environments still
-depend on it. The starter bundle excludes shared routes, key and table definitions.
-Only the original server accepts the shared key in its secret bundle. Leave
-Portal ownership off. Remove the stand-in source, its fixtures and writer
-tools from the distributable tree when separating the showcase tests.
+```sh
+root=$(mktemp -d)
+python3 -B .scratch/repo-split/trial/extract.py "$root" event
+bash .scratch/repo-split/trial/check.sh "$root/event-template"
+```
 
-Use the [ownership map](../boundaries.md) and [CI and migration inventory](../inventory.md)
-for the split. GeekyKey keeps the shared Worker, registry, DNS zone and project.
-Each event owns its own API, screens, database, deploy identity, key and migrations.
-Keep all 36 migrations, including the historical claims tables, with no imported
-owners or writer data. The baseline check compares the event-only schema export
-with the full schema minus the two shared tables and their index. A separate
-event migration journal still needs a clean starting point before distribution.
-The trial uses a random loopback port and changes only
-the extracted database helper until tests finish. The offline ownership check
-compares proposed resources. GeekyKey has no Pulumi program to preview.
+Only `event-template` is the starter. [The filter](starter.py) selects tracked
+sources and rewrites the copies. [The source check](check-source.py) runs
+before installation and again before the tests. The service starts with
+Passport and no optional modules. The web app uses the HTTP client and
+an empty venue plan. Set `VITE_GEEKYKEY_PUBLIC_URL` for the intended GeekyKey
+screens when building. It defaults to localhost for development.
 
-## Drizzle compatibility
+The first event keeps its questions, venue, artwork, exhibit and seeds.
+The starter has simple placeholder shapes for the optional avatar module.
+Supply event artwork before offering it. The original service still hosts
+shared claims. Keep its key and database with that service.
 
-Drizzle Kit reads the Event schema through `require()`. Handoff 0.1.1
-exposes the same JavaScript file to both Node 24 loaders. Run
-`pnpm test:packages` in GeekyKey to test both loaders against the packed
-archive. The trial runs `pnpm check:baseline` in the extracted Event Service
-with the ordinary Node settings.
+The [integration trial](integration.md) runs each candidate event against its
+own fresh journal. Only the claims host and pinned peer use historical SQL.
+The [release check](check-release.sh) applies the baseline twice, compares the
+empty tables to the schema, starts the compiled image without networking and
+runs a Worker dry run. See the [deployment guide](../deploy/README.md).
 
 ## Before release
 
 * Julian must confirm licensing and asset permissions under BAC-225. Keep the
-  archives private and the template local. Remove event data, existing deploy
-  targets and credentials from any distributable tree. Replace the fixture
-  tests and workspace Dockerfile with event-specific equivalents.
+  archives private and the template local. Review the event migration baseline and deployment configuration before release.
 * [BAC-226](integration.md) covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.

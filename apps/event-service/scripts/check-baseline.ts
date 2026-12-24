@@ -1,28 +1,11 @@
 /** Compare a schema-only install with the complete migration history in two disposable local databases. */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { createConnection, type RowDataPacket } from "mysql2/promise";
 import { migrate, refuseChangedMigrations } from "../src/db/migrate.ts";
 import { LOCAL_ROOT } from "./local-tidb.ts";
+import { exportSchema } from "./export-schema.ts";
 
-const kit = join(dirname(createRequire(import.meta.url).resolve("drizzle-kit")), "bin.cjs");
-function exportSchema(config: string) {
-  const output = execFileSync(process.execPath, [kit, "export", "--sql", "--config", config], {
-    cwd: join(import.meta.dirname, ".."),
-    encoding: "utf8",
-  });
-  // Drizzle prints the paths it read before the DDL.
-  const start = output.search(/^CREATE TABLE /m);
-  assert.ok(start >= 0, "Drizzle did not export a schema");
-  return output
-    .slice(start)
-    .split(";")
-    .map((statement) => statement.trim())
-    .filter(Boolean);
-}
 const full = exportSchema("drizzle.config.ts");
 const starter = exportSchema("drizzle.starter.config.ts");
 const shared = /^CREATE TABLE `(tokens|token_kinds)` /;

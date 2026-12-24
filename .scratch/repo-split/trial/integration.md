@@ -41,12 +41,17 @@ Follow the [package upgrade sequence](../../../packages/README.md) for wire chan
 
 ## What crosses the process boundary
 
-The script copies the candidate's three test entry points into the extracted
-trees because the baseline predates them. The [BAC-221 driver](../../../apps/event-service/scripts/event-isolation.mjs)
+The script puts the Event test driver, claims host and original migrations
+in a temporary sibling directory. Its Event child imports the exported
+service through a link from that directory. The pinned Event peer lives in
+`event-peer` for the GeekyKey job. Only the GeekyKey test entry point goes
+into a consumer tree. The [BAC-221 driver](../../../apps/event-service/scripts/event-isolation.mjs)
 starts the service apps from each tree's source with Node. The driver follows
 browser redirects and sends cookies. GeekyKey fetches station lists, calls
 a separate HTTP stand-in in the driver and forwards taps to Alpha and Bravo
-over HTTP. The stand-in has its own database. Both candidate events start
+over HTTP. The stand-in keeps its historical database. For each candidate event,
+the driver runs the exported migration command against a fresh database and
+checks that neither shared table exists. Both candidate events start
 without the shared key and return 404 for ownership and legacy kind requests.
 Only the pinned #397 Event peer still needs a dummy key. Its routes stay unused. The local fixtures replace Portal, rate limit bindings and
 station sockets. This checks neither the deployed Worker runtime nor browser

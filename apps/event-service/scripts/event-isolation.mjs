@@ -81,7 +81,20 @@ async function databaseFor(t, root, id) {
     await sql.end();
   }
   const database = root + id;
-  await migrate(database);
+  const migrator = id !== "shared" && process.env.ISOLATION_MIGRATOR;
+  if (migrator) {
+    execFileSync(process.execPath, [migrator], { env: { TIDB_MIGRATION_URL: database } });
+    const connection = await createConnection(database);
+    try {
+      const [tables] = await connection.query("SHOW TABLES");
+      const names = tables.map((row) => Object.values(row)[0]);
+      assert.ok(!names.includes("tokens") && !names.includes("token_kinds"));
+    } finally {
+      await connection.end();
+    }
+  } else {
+    await migrate(database);
+  }
   const pool = createDbPool(database);
   t.after(() => pool.close());
 
@@ -335,10 +348,11 @@ test("an event reset preserves shared token records and the other event", async 
   const before = await records();
   assert.equal(before.claims.length, 1);
   assert.equal(before.claims[0].userId, owner);
-  for (const { db } of [a, b]) {
-    assert.deepEqual(await db.select().from(tokens), []);
-    assert.deepEqual(await db.select().from(tokenKinds), []);
-  }
+  if (!process.env.ISOLATION_MIGRATOR)
+    for (const { db } of [a, b]) {
+      assert.deepEqual(await db.select().from(tokens), []);
+      assert.deepEqual(await db.select().from(tokenKinds), []);
+    }
   assert.equal(before.kinds[0].uid, uid);
   assert.ok(before.kinds[0].writtenAt);
   assert.deepEqual(before.kinds[1], { ...backup.tokens[0], writtenAt: null });

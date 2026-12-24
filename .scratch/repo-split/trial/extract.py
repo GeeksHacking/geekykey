@@ -5,12 +5,13 @@ import shutil
 import subprocess
 import sys
 import yaml
+import starter
 
 MAIN = "4524ac77f741221ecbbe8471537709594e408137"
 PRODUCER = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-root = Path(sys.argv[1])
-candidate = sys.argv[2] if len(sys.argv) > 2 else None
-if candidate not in (None, "event", "geekykey", "both"):
+root = Path(sys.argv[1]).resolve()
+candidate = sys.argv[2] if len(sys.argv) > 2 else "event"
+if candidate not in ("event", "geekykey", "both"):
     raise ValueError("unknown consumer")
 print("main", MAIN, "producer", PRODUCER, flush=True)
 
@@ -33,7 +34,10 @@ def export(name, *paths, revision=MAIN):
             raise RuntimeError("archive failed")
     manifest = dest / "package.json"
     package = json.loads(manifest.read_text())
-    package.update(name=name, scripts={})
+    scripts = {}
+    if name == "event-template":
+        scripts = {task: f"pnpm -r {task}" for task in ("build", "typecheck", "test", "lint", "format:check")}
+    package.update(name=name, scripts=scripts)
     write(manifest, package)
     lock = dest / "pnpm-lock.yaml"
     manager, data = yaml.safe_load_all(lock.read_text())
@@ -49,13 +53,18 @@ run(producer, "pnpm", "-r", "test")
 run(producer, "pnpm", "-r", "pack", "--pack-destination", str(producer))
 
 for name, side, extras in [
-    ("event-template", "event", ["infra/" + env + "/" + file + ".env"
-                                 for env in ("staging", "production") for file in ("settings", "deploy")]),
+    ("event-template", "event", []),
     ("geekykey", "geekykey", ["apps/updates", "firmware"]),
 ]:
     revision = PRODUCER if candidate in (side, "both") else MAIN
     print(name, revision, flush=True)
-    dest = export(name, f"apps/{side}-service", f"apps/{side}-web", *extras, revision=revision)
+    clean = side == "event" and candidate != "geekykey"
+    paths = starter.starter_paths(revision) if clean else [f"apps/{side}-service", f"apps/{side}-web", *extras]
+    # The old peer is only a compatibility fixture. Never label it a template.
+    directory = "event-peer" if side == "event" and not clean else name
+    dest = export(directory, *paths, revision=revision)
+    if clean:
+        starter.prepare(dest)
     (dest / "vendor").mkdir()
     for suffix in ("service", "web"):
         manifest = dest / f"apps/{side}-{suffix}/package.json"
@@ -66,19 +75,17 @@ for name, side, extras in [
                 archive = f"geekykey-{dep}-{version}.tgz"
                 shutil.copyfile(producer / archive, dest / "vendor" / archive)
                 package["dependencies"]["@geekykey/" + dep] = "file:../../vendor/" + archive
-        if side == "event":
-            scripts = package["scripts"]
-            scripts["build"] = scripts["build:starter"]
-            if suffix == "web":
-                scripts["dev"] = scripts["dev:starter"]
-            else:
-                dev = manifest.parent / "scripts/dev-server.ts"
-                source = dev.read_text()
-                if source.count("../src/server.ts") != 1:
-                    raise RuntimeError("unexpected development entry point")
-                dev.write_text(source.replace("../src/server.ts", "../src/starter.ts"))
+        if clean:
+            package["scripts"] = starter.scripts_for(suffix, package["scripts"])
+        elif side == "event":
+            package["scripts"]["build"] = package["scripts"]["build:starter"]
         write(manifest, package)
+        if clean:
+            # Format the transformed sources before a consumer commits the export.
+            run(manifest.parent, producer / "packages/handoff/node_modules/.bin/oxfmt")
     run(dest, "pnpm", "install", "--lockfile-only", "--no-frozen-lockfile")
     lock = (dest / "pnpm-lock.yaml").read_text()
     if "workspace:" in lock or "version: link:" in lock or lock.count("tarball: file:") != 2:
         raise RuntimeError("expected two local archive pins and no workspace links")
+    if clean:
+        run(dest, "python3", str(starter.HERE / "check-source.py"))

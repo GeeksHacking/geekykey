@@ -18,6 +18,7 @@
     "format:check": "oxfmt --check",
     "check:migrations": "node scripts/check-migrations.ts",
     "check:baseline": "node scripts/check-baseline.ts",
+    "check:starter": "node scripts/check-starter.ts --compare-history",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.ts",
     "db:logins": "node scripts/create-logins.ts",
