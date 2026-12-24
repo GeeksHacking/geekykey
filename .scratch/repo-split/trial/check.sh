@@ -16,6 +16,21 @@ for package in handoff login-link; do
   ' "$path/package.json" "$package" "$PWD"/apps/*-service/package.json
 done
 
+if [[ ${2:-} == integration ]]; then
+  if [[ -d apps/geekykey-service ]]; then
+    cd apps/geekykey-service
+    pnpm check:build
+    cd ../geekykey-web
+    pnpm build
+  else
+    cd apps/event-service
+    pnpm build
+    cd ../event-web
+    VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm build
+  fi
+  exit 0
+fi
+
 if [[ -d apps/geekykey-service ]]; then
   cd apps/geekykey-service
   pnpm typecheck

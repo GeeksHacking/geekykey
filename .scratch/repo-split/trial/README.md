@@ -80,7 +80,7 @@ with the ordinary Node settings.
   archives private and the template local. Remove event data, existing deploy
   targets and credentials from any distributable tree. Replace the fixture
   tests and workspace Dockerfile with event-specific equivalents.
-* BAC-226 covers integration across live processes. This run checks neither
+* [BAC-226](integration.md) covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.
 

@@ -10,6 +10,7 @@ ci.yml | setup-page | Shared GeekyKey
 ci.yml | geekykey-service | Shared GeekyKey
 ci.yml | event-service | Event
 ci.yml | smoke-test | Shared GeekyKey
+ci.yml | split-integration | Shared GeekyKey and Event
 ci.yml | updates | Shared GeekyKey
 ci.yml | audit | Shared GeekyKey
 deploy.yml | event-service | Event

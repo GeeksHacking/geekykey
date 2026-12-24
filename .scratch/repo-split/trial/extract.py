@@ -9,6 +9,9 @@ import yaml
 MAIN = "4524ac77f741221ecbbe8471537709594e408137"
 PRODUCER = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 root = Path(sys.argv[1])
+candidate = sys.argv[2] if len(sys.argv) > 2 else None
+if candidate not in (None, "event", "geekykey", "both"):
+    raise ValueError("unknown consumer")
 print("main", MAIN, "producer", PRODUCER, flush=True)
 
 
@@ -50,7 +53,9 @@ for name, side, extras in [
                                  for env in ("staging", "production") for file in ("settings", "deploy")]),
     ("geekykey", "geekykey", ["apps/updates", "firmware"]),
 ]:
-    dest = export(name, f"apps/{side}-service", f"apps/{side}-web", *extras)
+    revision = PRODUCER if candidate in (side, "both") else MAIN
+    print(name, revision, flush=True)
+    dest = export(name, f"apps/{side}-service", f"apps/{side}-web", *extras, revision=revision)
     (dest / "vendor").mkdir()
     for suffix in ("service", "web"):
         manifest = dest / f"apps/{side}-{suffix}/package.json"
