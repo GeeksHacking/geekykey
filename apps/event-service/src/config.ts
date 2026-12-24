@@ -87,7 +87,7 @@ const APP_SECRET_NAMES = new Set(["SESSION_SECRET", "DATABASE_URL", "EVENT_SERVI
  * settings and there's no APP_SECRETS. No error quotes the JSON, since it's
  * all secret: even JSON.parse's own message would show the start of it.
  */
-export function unpackAppSecrets(env: Env, extraSecret?: string): Env {
+export function unpackAppSecrets(env: Env, extraSecret?: "CLAIMS_STAND_IN_KEY"): Env {
   const raw = env.APP_SECRETS;
   if (raw === undefined || raw === "") return env;
 

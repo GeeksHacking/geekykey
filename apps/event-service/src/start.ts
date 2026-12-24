@@ -16,7 +16,7 @@ import { errorFields, log } from "./lib/log.ts";
 export function start(
   event: AppDeps,
   host?: {
-    secret: string;
+    secret: "CLAIMS_STAND_IN_KEY";
     mount: (app: ReturnType<typeof createApp>, key: string) => void;
   },
 ) {
