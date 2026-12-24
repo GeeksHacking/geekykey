@@ -1,21 +1,20 @@
 # Prepare one event release
 
-Copy this directory to `deploy/` at the root of the extracted event.
-Keep the following inputs in that repository.
+Run these commands from the extracted event root. Use Node 24, the pinned
+pnpm version and Docker with a cached `node:24.23.0-slim` image.
 
-* The locked pnpm installation must resolve the service's shared packages from
-  pinned archives or published versions. The image build needs no producer checkout.
-* `apps/event-service` must provide `build:starter` to bundle `src/starter.ts`
-  into `dist/starter.cjs`. Omit the original Dockerfile, its ignore file and
-  its image script from the export.
-* `apps/event-web` must provide `build:starter` to build and check
-  `dist-starter`. Include `worker/index.ts`, its imports and Wrangler. Omit
-  the original Wrangler config and scripts that assume the old config or
-  `dist`. Use the generated config explicitly.
+## Local development
 
-Run the commands from the extracted root in a fresh checkout per stack.
-Use Node 24, the repository's pinned pnpm and Docker with a cached
-`node:24.23.0-slim` image. The commands below build local artifacts only.
+Run `pnpm install --frozen-lockfile`, then `pnpm build` before `pnpm typecheck`.
+The first build generates the route tree. Run `pnpm test` for the starter tests.
+
+Create an empty TiDB database for this event. Supply its migration login as
+a MySQL URL in `TIDB_MIGRATION_URL` and run
+`pnpm --dir apps/event-service db:migrate`. Use this journal only for fresh
+events and their subsequent upgrades. Never point it at an existing shared
+database. Set `DATABASE_URL` to the event's runtime login in your shell or
+`apps/event-service/.env`. Start each app with `pnpm --dir apps/event-service dev`
+and `pnpm --dir apps/event-web dev` in separate terminals.
 
 ## Check a blank event
 

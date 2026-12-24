@@ -62,7 +62,10 @@ def prepare_service(service):
     (service / "drizzle.starter.config.ts").rename(config)
     edit(config, r'out: "./drizzle-starter"', 'out: "./drizzle"')
     shutil.copyfile(HERE / "migrate.ts", service / "scripts/migrate.ts")
-    edit(service / "dev.env", r"(?s:^# The TiDB from .*?$\nDATABASE_URL=.*)", "")
+    (service / "dev.env").write_text(
+        "# Set DATABASE_URL for a dedicated local database in .env or the shell.\n"
+        "DEV_AUTH_ENABLED=true\nPORT=8001\nGEEKYKEY_SERVICE_URL=http://localhost:8000\n"
+    )
     local = service / "scripts/local-tidb.ts"
     edit(local, r"(?s:^.*?export const LOCAL_ROOT = )", "export const LOCAL_ROOT = ")
     edit(local, r"(?s:;\n.*)", ";\n")
@@ -149,6 +152,8 @@ def prepare_web(web):
     edit(config, r"(?s:        \.\.\.\(starter.*?      react\(\),)",
          '        routeFileIgnorePattern: "\\\\\\\\.test\\\\\\\\.tsx?$",\n      }),\n      react(),')
     edit(config, r'(?s:        \.\.\.\(starter.*?        "@":)', '        "@":')
+
+
 def prepare(dest):
     (dest / ".scratch/repo-split/deploy").rename(dest / "deploy")
     (dest / ".scratch/repo-split").rmdir()

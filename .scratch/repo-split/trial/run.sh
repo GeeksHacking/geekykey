@@ -26,4 +26,5 @@ for side in geekykey event-template; do
   fi
   grep -E 'Tests +[0-9]|Empty databases|[0-9]+ passed \(|dry-run: exiting|built in' "$side.log"
 done
+bash "$here/check-release.sh" event-template
 bash "$here/propagate.sh" "$root"

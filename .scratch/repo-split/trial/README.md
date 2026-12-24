@@ -13,7 +13,7 @@ The [earlier trial results](evidence.txt) cover the full source export before fi
 
 Use Linux, Git, Python 3 with PyYAML, Node 24.22.1, pnpm 12.10.0
 and Playwright's Chromium for the setup page. Allow access to the dependency
-registry or populate the pnpm cache first. The separate integration run needs Docker and `pingcap/tidb:v8.5.3`.
+registry or populate the pnpm cache first. Cache the Docker images `pingcap/tidb:v8.5.3` and `node:24.23.0-slim` before running the full trial.
 Run at the repository root with the main commit available in local history.
 
 ```sh
@@ -22,7 +22,7 @@ python3 .scratch/repo-split/check-boundaries.py | diff -u .scratch/repo-split/ev
 ```
 
 The first command prints a fresh directory under `TMPDIR` (default `/tmp`).
-It contains the extracted trees, logs, local tags and patches. The source checks need no database.
+It contains the extracted trees, logs, local tags and patches. The release check creates and removes a disposable TiDB container.
 Run the whole command again for a clean retry.
 
 [extract.py](extract.py) uses Git archives so local environment files and
@@ -64,11 +64,11 @@ The starter has simple placeholder shapes for the optional avatar module.
 Supply event artwork before offering it. The original service still hosts
 shared claims. Keep its key and database with that service.
 
-The [integration trial](integration.md) runs the original database history
-and shared claims host outside the starter. The starter includes the event
-schema and omits the original journal. A fresh migration baseline and
-deployment files are separate work. These checks cover the source and
-builds only. They do not provision a database or exercise an Event Worker.
+The [integration trial](integration.md) runs each candidate event against its
+own fresh journal. Only the claims host and pinned peer use historical SQL.
+The [release check](check-release.sh) applies the baseline twice, compares the
+empty tables to the schema, starts the compiled image without networking and
+runs a Worker dry run. See the [deployment guide](../deploy/README.md).
 
 ## Before release
 
