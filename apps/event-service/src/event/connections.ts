@@ -1,4 +1,4 @@
-import type { AvatarLook, MeetingStatus } from "@geekykey/handoff";
+import type { AvatarLook, MeetingStatus } from "@geekshacking/handoff";
 import type { Tx } from "./games.ts";
 import type { Db } from "../db/pool.ts";
 

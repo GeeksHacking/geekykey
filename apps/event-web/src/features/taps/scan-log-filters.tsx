@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { StationOption } from "@/features/stations/station-options";
+import type { StationOption } from "@/lib/station-options";
 import type { ScanLogFilters as Filters } from "@/features/taps/use-scan-log";
 
 const ALL = "all";

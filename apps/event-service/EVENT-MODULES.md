@@ -85,7 +85,7 @@ trusted provisioning code, outside the event runtime. Supply normalized uppercas
 UIDs without separators and kind names of 1 to 32 characters.
 
 ```ts
-import { eventTokenReferences } from "@geekykey/login-link";
+import { eventTokenReferences } from "@geekshacking/login-link";
 
 const reference = eventTokenReferences(eventServiceKey, eventId);
 const catalogue = await Promise.all(

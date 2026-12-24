@@ -124,8 +124,8 @@ the showcase. See [architecture.md](architecture.md) for details and commands.
 - **Claims stand-in isolated to the showcase (BAC-220, PR #401).** Only `src/server.ts` mounts
   `/claims-stand-in/v1` and accepts `CLAIMS_STAND_IN_KEY`. Do not remove the showcase service while
   both shared Workers still point `CLAIMS_STAND_IN_URL` at it.
-- **Shared packages run outside the workspace (BAC-222, PR #389, #398).** `@geekykey/handoff`
-  `0.1.1` and `@geekykey/login-link` `0.1.0` pack as private tarballs.
+- **Shared packages run outside the workspace (BAC-222, PR #389, #398).** `@geekshacking/handoff`
+  `0.1.1` and `@geekshacking/login-link` `0.1.0` pack as private tarballs.
 - **Standalone event starter export and cross-revision CI (BAC-220, PR #402; BAC-226, PR #399).**
   Local export produces a blank event with `drizzle-starter/0000_event_baseline.sql` (24 tables, no
   shared tables) and deployment files.

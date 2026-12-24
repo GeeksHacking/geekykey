@@ -103,13 +103,13 @@ See [docs/architecture.md](docs/architecture.md) for the full breakdown after PR
 - Optional Portal token ownership (BAC-219, PR #390) is implemented behind `PORTAL_CLAIMS_ENABLED`, which stays off by default.
 - Modular events, blank starter defaults, and event-local token kinds ([EVENT-MODULES.md](apps/event-service/EVENT-MODULES.md), [ADR 0011](docs/adr/0011-event-token-kinds.md)).
 - Only the showcase server (`src/server.ts`) mounts `/claims-stand-in/v1` and accepts `CLAIMS_STAND_IN_KEY` (PR #401).
-- Shared packages (`@geekykey/handoff` `0.1.1` and `@geekykey/login-link` `0.1.0`) build and run outside the workspace as private tarballs (PR #389, PR #398).
+- Shared packages (`@geekshacking/handoff` `0.1.1` and `@geekshacking/login-link` `0.1.0`) build and run outside the workspace as private tarballs (PR #389, PR #398).
 - A local standalone event exporter, fresh baseline journal (`drizzle-starter/`), and cross-revision integration CI job (`split-integration`) exist (PR #399, PR #402).
 - `infra/event/` holds an unapplied Pulumi program for isolated event stacks (BAC-224, PR #400), tested with mocks only.
 
 **Planned or pending approval:**
 
-- **Publishing and licensing (BAC-225).** The repo has no licence yet, and the shared packages remain `"private": true`. Julian approved Apache 2.0 for the reusable Event code and shared packages. Check the export for third-party assets and confirm the npm scope before release.
+- **Publishing and licensing (BAC-225).** The repo has no licence yet, and the shared packages remain `"private": true`. Julian approved Apache 2.0 for the reusable Event code and shared packages. Check the export for third-party assets and confirm release permissions before release.
 - **Portal ownership cutover (BAC-219)** and **Portal organiser roles** (drafted in open [PR #387](https://github.com/GeeksHacking/geekykey/pull/387), BAC-217; admin/viewer UUID checks under BAC-228).
 - **Live Pulumi stacks and template repo extraction.** Showcase production and staging still run from the manual runbook in `infra/README.md`, and automated template backports remain a prototype on open [PR #391](https://github.com/GeeksHacking/geekykey/pull/391).
 - **Token writer uploads** stay off in production until Julian sets the Worker secret `TOKEN_WRITER_KEY_HASH` on `geekykey-service` after HAR-31 board verification. Until then the writer still writes and logs every token, and a GeekyKey admin loads its log on the Token kinds screen.

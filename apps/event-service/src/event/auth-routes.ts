@@ -4,7 +4,7 @@ import {
   loginReturnPath,
   loginTransactionId,
   newLoginTransactionId,
-} from "@geekykey/login-link";
+} from "@geekshacking/login-link";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";

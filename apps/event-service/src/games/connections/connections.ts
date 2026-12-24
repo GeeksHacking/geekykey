@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { MeetingStatus } from "@geekykey/handoff";
+import type { MeetingStatus } from "@geekshacking/handoff";
 import { and, asc, desc, eq, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import type { Answers, Question } from "../../event/answers.ts";
 import type { Db } from "../../db/pool.ts";

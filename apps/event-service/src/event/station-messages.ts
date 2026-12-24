@@ -4,7 +4,7 @@ import {
   stationMessageAnswer,
   stationMessageRequest,
   type StationMessageRequest,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import type { Config } from "../config.ts";
 import { log, type LogName } from "../lib/log.ts";
 

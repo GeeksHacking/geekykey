@@ -1,7 +1,13 @@
 {
-  "name": "@geekykey/login-link",
+  "name": "@geekshacking/login-link",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeeksHacking/geekykey.git",
+    "directory": "packages/login-link"
+  },
   "files": [
     "dist"
   ],

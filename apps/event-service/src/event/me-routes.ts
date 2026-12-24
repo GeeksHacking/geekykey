@@ -181,7 +181,7 @@ export function meRoutes({
     // The session already loaded the profile, so only the rest is read here.
     const user = c.var.user;
     const [me, answers, connections, requests] = await Promise.all([
-      loadMe(c.var.db, user.id),
+      loadMe(c.var.db, user.id, now()),
       game ? game.answersOf(c.var.db, user.id) : {},
       connectionsGame ? connectionsGame.connectionsOf(c.var.db, user.id, now()) : [],
       connectionsGame ? connectionsGame.requestsFor(c.var.db, user.id) : [],

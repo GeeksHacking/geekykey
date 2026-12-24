@@ -1,5 +1,5 @@
 import { connections } from "./games/connections/schema.ts";
-import { meetingsAnswer } from "@geekykey/handoff";
+import { meetingsAnswer } from "@geekshacking/handoff";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { configureEvent } from "./event-modules.ts";

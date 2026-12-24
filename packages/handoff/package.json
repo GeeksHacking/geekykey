@@ -1,7 +1,13 @@
 {
-  "name": "@geekykey/handoff",
+  "name": "@geekshacking/handoff",
   "version": "0.1.1",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeeksHacking/geekykey.git",
+    "directory": "packages/handoff"
+  },
   "files": [
     "dist",
     "json-schema"

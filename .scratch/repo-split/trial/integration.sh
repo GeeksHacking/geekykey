@@ -30,7 +30,7 @@ cd "$root"
 # fixed across PRs. Both installs use the exact archives and frozen locks.
 grep '  producer/' "$here/pins.sha256" > expected.sha256
 case "$candidate" in
-  geekykey) sed -n 's|  event-template/|  event-peer/|p' "$here/pins.sha256" >> expected.sha256 ;;
+  geekykey) cat "$here/peer.sha256" >> expected.sha256 ;;
   event) grep '  geekykey/' "$here/pins.sha256" >> expected.sha256 ;;
 esac
 sha256sum -c expected.sha256
@@ -56,6 +56,8 @@ done
 export ISOLATION_LEGACY_EVENT=0
 if [[ $candidate == geekykey ]]; then
   export ISOLATION_LEGACY_EVENT=1
+  # Current test helpers import the new scope. The #397 peer uses the old one.
+  ln -s @geekykey "$fixture/node_modules/@geekshacking"
 else
   export ISOLATION_MIGRATOR="$root/$event/apps/event-service/scripts/migrate.ts"
 fi

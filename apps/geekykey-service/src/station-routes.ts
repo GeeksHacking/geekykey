@@ -1,4 +1,4 @@
-import { type HeartbeatsRequest, heartbeatsRequest, type TapsAnswer } from "@geekykey/handoff";
+import { type HeartbeatsRequest, heartbeatsRequest, type TapsAnswer } from "@geekshacking/handoff";
 import { Hono } from "hono";
 import { z } from "zod";
 import { regexes } from "zod/v4/core";

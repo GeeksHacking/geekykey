@@ -6,7 +6,7 @@ import { ApiError } from "@/api/errors";
 import { createMockClient } from "@/api/mock/client";
 import { SEEDED_ORGANIZER_ID } from "@/api/mock/fixtures";
 import { FallbackForm } from "@/features/fallback/fallback-form";
-import type { StationOption } from "@/features/stations/station-options";
+import type { StationOption } from "@/lib/station-options";
 import { createTestProviders } from "@/test/providers";
 
 const station: StationOption = {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { env } from "cloudflare:test";
-import { eventTokenReferences, loginLinks, newLoginTransactionId } from "@geekykey/login-link";
+import { eventTokenReferences, loginLinks, newLoginTransactionId } from "@geekshacking/login-link";
 import { test } from "vitest";
 import { fakeLimiter } from "../test-support/fake-limiter.ts";
 import { fakeServices } from "../test-support/fake-services.ts";

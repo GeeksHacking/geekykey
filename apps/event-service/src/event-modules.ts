@@ -1,4 +1,4 @@
-import { tokenReference, loginKind } from "@geekykey/login-link";
+import { tokenReference, loginKind } from "@geekshacking/login-link";
 import type { AppDeps } from "./app.ts";
 import type { Question } from "./event/answers.ts";
 import type { GameOnStations } from "./event/games.ts";

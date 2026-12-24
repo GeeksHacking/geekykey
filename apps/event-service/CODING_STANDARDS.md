@@ -19,7 +19,7 @@ oxfmt and `tsc` cover the rest. Each rule names an example to copy.
   accents off and returns null for anything else, such as Chinese characters. On null, fall back
   to the agreement's wording for that line rather than sending a broken one. Example:
   `nextStopLine()` in `src/games/passport/passport.ts`.
-- **Fit each line to `LINE_LENGTH`** from `@geekykey/handoff`, cutting the least important part
+- **Fit each line to `LINE_LENGTH`** from `@geekshacking/handoff`, cutting the least important part
   (a name, a booth) so the part that matters stays whole: `progressLine()` keeps `3 of 6` and
   shortens the name.
 

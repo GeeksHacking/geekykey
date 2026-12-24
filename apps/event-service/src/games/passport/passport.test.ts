@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { tapsAnswer } from "@geekykey/handoff";
+import { tapsAnswer } from "@geekshacking/handoff";
 import { eq } from "drizzle-orm";
 import { test } from "vitest";
 import { passportStations, stations, taps, users } from "../../event/schema.ts";

@@ -3,7 +3,7 @@ import {
   MAX_COUNTDOWN_SECONDS,
   SECONDS_LEFT,
   type Countdown,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import type { StationText } from "../../event/games.ts";
 
 /** Wording for the API agreement's 6.1, next version after 0.14 (BAC-203). */

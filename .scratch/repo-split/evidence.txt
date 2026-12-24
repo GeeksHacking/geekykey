@@ -1,6 +1,6 @@
 production: showcase hosts the shared stand-in and has a required Worker key
 staging: showcase hosts the shared stand-in and has a required Worker key
-Matched 12 jobs and 36 journal entries to inventory
+Matched 14 jobs and 36 journal entries to inventory
 add beta: +14 -0 ~0
   account/ev-beta-prod account/ev-beta-prod-deploy build/ev-beta-prod database/ev_beta_prod host/ev-beta-prod-api.example.invalid host/ev-beta-prod.example.invalid login/ev_beta_prod_app login/ev_beta_prod_mig registry/ev-beta-prod run/ev-beta-prod secret/ev-beta-prod-app-secrets secret/ev-beta-prod-migration-database-url trust/org/beta/production worker/ev-beta-prod
 remove alpha: +0 -14 ~0

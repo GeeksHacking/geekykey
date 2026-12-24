@@ -1,4 +1,4 @@
-import { stationMessageRequest } from "@geekykey/handoff";
+import { stationMessageRequest } from "@geekshacking/handoff";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { EventServiceEntry } from "./config.ts";

@@ -23,7 +23,7 @@ def starter_paths(revision):
             yield path
         elif file in {
             "src/starter/profile.test.tsx", "src/test/setup.ts", "src/lib/format.test.ts",
-            "src/lib/csv.test.ts", "src/lib/form-errors.test.ts", "src/lib/group-link.test.ts",
+            "src/lib/station-options.test.ts", "src/lib/csv.test.ts", "src/lib/form-errors.test.ts", "src/lib/group-link.test.ts",
             "src/lib/login-link.test.ts", "src/config.test.ts", "src/event/station-messages.test.ts",
         }:
             yield path

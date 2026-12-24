@@ -79,7 +79,7 @@ test("an area may import itself and the shared code", async () => {
     ["event/tap-pipeline.ts", from("./schema.ts"), true],
     ["event/tap-pipeline.ts", from("../db/pool.ts"), true],
     ["event/handoff-routes.ts", from("../lib/log.ts"), true],
-    ["event/handoff-routes.ts", from("@geekykey/handoff"), true],
+    ["event/handoff-routes.ts", from("@geekshacking/handoff"), true],
     ["claims-stand-in/routes.ts", from("./schema.ts"), true],
   ]);
 });

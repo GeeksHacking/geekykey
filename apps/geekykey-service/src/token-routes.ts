@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AvatarLook, MeetingStatus } from "@geekykey/handoff";
+import type { AvatarLook, MeetingStatus } from "@geekshacking/handoff";
 import { ClaimsUnavailable, type Claims, type StandInClaims } from "./claims.ts";
 import { withClaimsDeadline } from "./claims-deadline.ts";
 import { type EventService, EventServiceUnavailable } from "./event-service.ts";

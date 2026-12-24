@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { tapsAnswerMatching, type TapsRequest } from "@geekykey/handoff";
+import { tapsAnswerMatching, type TapsRequest } from "@geekshacking/handoff";
 import { test } from "vitest";
 import { quickTapsAnswer } from "./event-service.ts";
 

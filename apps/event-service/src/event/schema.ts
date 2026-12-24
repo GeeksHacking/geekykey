@@ -1,5 +1,5 @@
 import type { EventModule } from "../event-modules.ts";
-import { type AvatarLook, TOKEN_KIND_MAX } from "@geekykey/handoff";
+import { type AvatarLook, TOKEN_KIND_MAX } from "@geekshacking/handoff";
 import {
   boolean,
   index,

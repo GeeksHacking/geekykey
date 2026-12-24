@@ -36,7 +36,7 @@ The two apps on each side share a local pnpm root. Neither service can use
 
 | Directory | Contents and dependencies |
 | --- | --- |
-| producer | GeekyKey owns `@geekykey/handoff` 0.1.1 for wire schemas and `@geekykey/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
+| producer | GeekyKey owns `@geekshacking/handoff` 0.1.1 for wire schemas and `@geekshacking/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
 | event-template | The filtered Event Service and Event Web use the starter entry points. Each service dependency points to a versioned tarball under this root's `vendor`. |
 | geekykey | GeekyKey Service, GeekyKey Web, updates and firmware. The Worker consumes its own copies of both archives. Its tests fake external services. The build uses Wrangler's dry run. |
 | event and recipient | Independent local copies of the original template with different card headings. Each installs from its own lockfile and archives. |
@@ -72,8 +72,9 @@ runs a Worker dry run. See the [deployment guide](../deploy/README.md).
 
 ## Before release
 
-* Julian must confirm licensing and asset permissions under BAC-225. Keep the
-  archives private and the template local. Review the event migration baseline and deployment configuration before release.
+* Julian approved Apache 2.0 for the reusable starter and shared packages. Review
+  the export for third-party assets and notices. Keep npm publishing disabled
+  until the release owner configures approvals and trusted publishing.
 * [BAC-226](integration.md) covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.

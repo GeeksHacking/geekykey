@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { stationMessageRequest, stationsAnswer, tapsAnswer } from "@geekykey/handoff";
+import { stationMessageRequest, stationsAnswer, tapsAnswer } from "@geekshacking/handoff";
 import { test } from "vitest";
 import { eq } from "drizzle-orm";
 import type { RelayMapState } from "../../event/relay.ts";

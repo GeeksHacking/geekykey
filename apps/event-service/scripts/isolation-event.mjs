@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { eventTokenReferences } from "@geekykey/login-link";
+import { eventTokenReferences } from "@geekshacking/login-link";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import { createDbPool } from "../src/db/pool.ts";

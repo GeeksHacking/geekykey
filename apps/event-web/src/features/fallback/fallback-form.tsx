@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FallbackResult } from "@/features/fallback/fallback-result";
-import type { StationOption } from "@/features/stations/station-options";
+import type { StationOption } from "@/lib/station-options";
 import { useLogFallbackTap } from "@/features/fallback/use-log-fallback-tap";
 import { applyApiIssues } from "@/lib/form-errors";
 
