@@ -1,3 +1,19 @@
+BAC-220 claims split, 24 December 2026
+Event and package source 7ef1a9a, GeekyKey baseline 4524ac7
+  Full extraction and backport trial passed. Event Web passed 1,258 screen
+  and 8 Worker tests. Event Service passed 783 tests. All 36 migrations
+  stayed intact. The event-only export omits tokens, token_kinds and the
+  owner index. The full schema matched 153 columns and 58 index entries.
+  The starter bundle passed the claims and sample content checks.
+  All three BAC-226 combinations passed with a separate claims database.
+  The broken sender failed at Alpha as expected.
+Follow-up tests and docs e74447b
+  The compiled starter returned 404 for owners and token-kinds/lookup.
+  The showcase returned 200 for both with its key and empty UID lists.
+  All 16 server tests passed. One login test exceeded five seconds during
+  overlapping suites. All 12 login tests passed on a fresh database with
+  the same timeout. The offline ownership check matched ../evidence.txt.
+
 BAC-220 local trial, 23 December 2026
 main 4524ac77f741221ecbbe8471537709594e408137
 package source 7fea2a4647746490bccadf8266a2a45327c585cb
