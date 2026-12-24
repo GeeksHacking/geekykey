@@ -1,0 +1,38 @@
+{
+  "project": "example-events",
+  "region": "asia-southeast1",
+  "provider": "projects/123456789/locations/global/workloadIdentityPools/event-releases/providers/github",
+  "events": [
+    {
+      "id": "alpha",
+      "name": "Alpha",
+      "environment": "production",
+      "owner_id": 100,
+      "repository_id": 101,
+      "approver": "alpha-reviewer",
+      "credential_contact": "alpha-operator",
+      "api": "https://api.alpha.example.invalid",
+      "web": "https://alpha.example.invalid",
+      "geekykey_service": "https://key-api.example.invalid",
+      "geekykey_public": "https://key.example.invalid",
+      "release": {
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "app_version": 2,
+        "migration_version": 3
+      }
+    },
+    {
+      "id": "beta",
+      "name": "Beta",
+      "environment": "production",
+      "owner_id": 100,
+      "repository_id": 102,
+      "approver": "beta-reviewer",
+      "credential_contact": "beta-operator",
+      "api": "https://api.beta.example.invalid",
+      "web": "https://beta.example.invalid",
+      "geekykey_service": "https://key-api.example.invalid",
+      "geekykey_public": "https://key.example.invalid"
+    }
+  ]
+}
