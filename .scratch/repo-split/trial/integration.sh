@@ -39,7 +39,7 @@ if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     echo "### BAC-226 ($candidate)"
     echo '~~~'
-    grep -E '^(main |event-template |geekykey )[0-9a-f]{40}' pack.log
+    grep -E '^(main |event-template |event-peer |geekykey )[0-9a-f]{40}' pack.log
     cat tested.sha256
     echo '~~~'
   } >> "$GITHUB_STEP_SUMMARY"
@@ -54,7 +54,11 @@ done
 
 # Only the pinned #397 Event peer still requires its own dummy stand-in key.
 export ISOLATION_LEGACY_EVENT=0
-if [[ $candidate == geekykey ]]; then export ISOLATION_LEGACY_EVENT=1; fi
+if [[ $candidate == geekykey ]]; then
+  export ISOLATION_LEGACY_EVENT=1
+else
+  export ISOLATION_MIGRATOR="$root/$event/apps/event-service/scripts/migrate.ts"
+fi
 
 run_isolation() {
   ISOLATION_KEY_SERVICE="$root/$key" node --test --test-reporter=spec "$fixture/scripts/event-isolation.mjs"

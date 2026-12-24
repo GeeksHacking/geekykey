@@ -31,9 +31,10 @@ if [[ -d apps/event-service ]]; then
     exit 0
   fi
   python3 "$here/check-source.py"
+  # Vite generates the router tree from the exported routes.
+  VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm -r build
   pnpm -r typecheck
   pnpm -r test
-  VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm -r build
   (cd apps/event-service && check_starter)
   node "$here/check-web.mjs"
   exit 0

@@ -41,7 +41,7 @@ def starter_paths(revision):
                       "vitest.config.ts"}:
             yield path
         elif file.startswith("src/") and file.endswith((".ts", ".tsx", ".css")) and not file.startswith((
-            "src/showcase/", "src/api/mock/", "src/test/", "src/features/booth/",
+            "src/routeTree.gen.ts", "src/showcase/", "src/api/mock/", "src/test/", "src/features/booth/",
             "src/routes/what-stays.", "src/features/auth/dev-login-form.", AVATAR + "lab/",
             AVATAR + "art-data.", AVATAR + "voxel-data.", AVATAR + "demo-pieces.",
             AVATAR + "use-demo-outfit.", "src/components/layout/data-source-notice.",
@@ -62,6 +62,10 @@ def prepare_service(service):
     (service / "drizzle.starter.config.ts").rename(config)
     edit(config, r'out: "./drizzle-starter"', 'out: "./drizzle"')
     shutil.copyfile(HERE / "migrate.ts", service / "scripts/migrate.ts")
+    edit(service / "dev.env", r"(?s:^# The TiDB from .*?$\nDATABASE_URL=.*)", "")
+    local = service / "scripts/local-tidb.ts"
+    edit(local, r"(?s:^.*?export const LOCAL_ROOT = )", "export const LOCAL_ROOT = ")
+    edit(local, r"(?s:;\n.*)", ";\n")
     src = service / "src"
     for test in ("config.test.ts", "event/station-messages.test.ts"):
         path = src / test
@@ -145,13 +149,6 @@ def prepare_web(web):
     edit(config, r"(?s:        \.\.\.\(starter.*?      react\(\),)",
          '        routeFileIgnorePattern: "\\\\\\\\.test\\\\\\\\.tsx?$",\n      }),\n      react(),')
     edit(config, r'(?s:        \.\.\.\(starter.*?        "@":)', '        "@":')
-    tree = src / "routeTree.gen.ts"
-    edit(tree, r"(?s:^const WhatStaysRoute = .*?\} as any\)\n)")
-    edit(tree, r"(?s:^    '/what-stays': \{.*?^    \}\n)")
-    tree.write_text("".join(line for line in tree.read_text().splitlines(True)
-                            if "what-stays" not in line and "WhatStaysRoute" not in line))
-
-
 def prepare(dest):
     (dest / ".scratch/repo-split/deploy").rename(dest / "deploy")
     (dest / ".scratch/repo-split").rmdir()
