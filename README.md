@@ -6,7 +6,9 @@ points, and tap their phone on someone else's token to connect with them. Organi
 from the Event screens: stations, groups, the tap log and a map of the hall.
 
 A capstone team built it with GeeksHacking for the Capstone Showcase at Ngee Ann Polytechnic on
-Tue 17 Nov 2026, and handed it over to GeeksHacking afterwards. [The handover](docs/handover.md)
+Tue 17 Nov 2026, and handed it over to GeeksHacking afterwards. The [showcase archive](docs/archive/capstone-2026.md)
+links to the original source and explains how the stations handled taps and timed clues.
+[The handover](docs/handover.md)
 says what runs where, what costs money, what is unfinished and what is still to agree.
 
 ## The pieces
