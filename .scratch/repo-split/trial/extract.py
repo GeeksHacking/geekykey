@@ -72,9 +72,10 @@ for name, side, extras in [
         if suffix == "service":
             for dep in ("handoff", "login-link"):
                 version = json.loads((producer / "packages" / dep / "package.json").read_text())["version"]
-                archive = f"geekykey-{dep}-{version}.tgz"
+                archive = f"geekshacking-{dep}-{version}.tgz"
                 shutil.copyfile(producer / archive, dest / "vendor" / archive)
-                package["dependencies"]["@geekykey/" + dep] = "file:../../vendor/" + archive
+                scope = "@geekshacking" if revision == PRODUCER else "@geekykey"
+                package["dependencies"][scope + "/" + dep] = "file:../../vendor/" + archive
         if clean:
             package["scripts"] = starter.scripts_for(suffix, package["scripts"])
         elif side == "event":

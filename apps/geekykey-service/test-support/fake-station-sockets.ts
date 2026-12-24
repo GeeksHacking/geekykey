@@ -1,4 +1,4 @@
-import type { StationMessageFrame } from "@geekykey/handoff";
+import type { StationMessageFrame } from "@geekshacking/handoff";
 import type { StationConnections } from "../src/station-sockets.ts";
 
 /** A station's connections, with no Durable Object needed for route tests. */

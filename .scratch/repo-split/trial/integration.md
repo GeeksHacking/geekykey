@@ -27,7 +27,7 @@ before running in a shallow clone.
 | both | Candidate | Candidate |
 
 No separate service releases exist yet. All rows use private archives of
-`@geekykey/handoff` 0.1.1 and `@geekykey/login-link` 0.1.0 from the candidate,
+`@geekshacking/handoff` 0.1.1 and `@geekshacking/login-link` 0.1.0 from the candidate,
 pinned by [SHA-256](pins.sha256) to the bytes tested with PR #398 at `8c91431`.
 Each consumer has its own archive copies and frozen install. The baseline lock
 must match its pin. The candidate lock comes from its own revision with the

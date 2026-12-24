@@ -43,19 +43,19 @@ jobs:
       # tests fail when json-schema/ no longer matches the schemas.
       - name: Hand-off package
         run: |
-          pnpm --filter @geekykey/handoff lint
-          pnpm --filter @geekykey/handoff format:check
-          pnpm --filter @geekykey/handoff typecheck
-          pnpm --filter @geekykey/handoff test
+          pnpm --filter @geekshacking/handoff lint
+          pnpm --filter @geekshacking/handoff format:check
+          pnpm --filter @geekshacking/handoff typecheck
+          pnpm --filter @geekshacking/handoff test
 
       # packages/login-link, which both services bundle: the login link the
       # GeekyKey Service makes and POST /auth/login-link reads.
       - name: Login link package
         run: |
-          pnpm --filter @geekykey/login-link lint
-          pnpm --filter @geekykey/login-link format:check
-          pnpm --filter @geekykey/login-link typecheck
-          pnpm --filter @geekykey/login-link test
+          pnpm --filter @geekshacking/login-link lint
+          pnpm --filter @geekshacking/login-link format:check
+          pnpm --filter @geekshacking/login-link typecheck
+          pnpm --filter @geekshacking/login-link test
 
       - name: Install and check the shared package tarballs outside the workspace
         run: pnpm test:packages

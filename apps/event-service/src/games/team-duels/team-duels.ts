@@ -5,7 +5,7 @@ import {
   LINE_LENGTH,
   MAX_COUNTDOWN_SECONDS,
   SECONDS_LEFT,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/pool.ts";
 import { DEFAULT_DISPLAY_NAME, greetingNames } from "../../event/display-names.ts";

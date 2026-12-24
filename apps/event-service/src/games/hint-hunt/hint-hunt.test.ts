@@ -18,7 +18,7 @@ import {
   stationWakeRequest,
   stationsAnswer,
   tapsAnswer,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import { test } from "vitest";
 import { stations, users, participantGroups, groupMembers } from "../../event/schema.ts";
 import {
@@ -85,8 +85,8 @@ async function harness(
       .insert(groupMembers)
       .values({ userId: id, groupId: i === 0 ? "g1" : "g2", joinedAt: clock.now().toISOString() });
   }
-  const messages: import("@geekykey/handoff").StationMessageRequest[] = [];
-  const wakes: import("@geekykey/handoff").StationWakeRequest[] = [];
+  const messages: import("@geekshacking/handoff").StationMessageRequest[] = [];
+  const wakes: import("@geekshacking/handoff").StationWakeRequest[] = [];
   const scheduled: { work: () => Promise<void>; at: number }[] = [];
   const gameAnswers = answersGame(options.questions ?? questions);
   const app = testApp(

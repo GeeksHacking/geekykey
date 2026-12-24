@@ -1,4 +1,4 @@
-import { eventIdSchema, loginOrigin } from "@geekykey/login-link";
+import { eventIdSchema, loginOrigin } from "@geekshacking/login-link";
 
 export interface Config {
   /**

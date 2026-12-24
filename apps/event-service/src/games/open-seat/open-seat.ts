@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { LINE_LENGTH, SECONDS_LEFT, type Countdown } from "@geekykey/handoff";
+import { LINE_LENGTH, SECONDS_LEFT, type Countdown } from "@geekshacking/handoff";
 import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/pool.ts";
 import type { RequestRule } from "../../event/connections.ts";

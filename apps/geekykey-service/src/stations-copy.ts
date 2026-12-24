@@ -1,4 +1,4 @@
-import type { RegisteredStation } from "@geekykey/handoff";
+import type { RegisteredStation } from "@geekshacking/handoff";
 import { errorFields, log } from "./lib/log.ts";
 import { beforeDeadline, Unanswered } from "./service-request.ts";
 

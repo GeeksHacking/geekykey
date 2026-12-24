@@ -1,4 +1,4 @@
-import type { LoginLink } from "@geekykey/login-link";
+import type { LoginLink } from "@geekshacking/login-link";
 import { lt } from "drizzle-orm";
 import type { Db } from "../db/pool.ts";
 import { errorCode } from "../lib/log.ts";

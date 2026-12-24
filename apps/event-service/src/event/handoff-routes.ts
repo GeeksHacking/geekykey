@@ -5,7 +5,7 @@ import {
   meetingsRequest,
   type StationsAnswer,
   tapsRequest,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import { eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";

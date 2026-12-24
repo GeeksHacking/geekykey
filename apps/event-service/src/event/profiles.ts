@@ -1,4 +1,4 @@
-import { type AvatarLook, avatarLook } from "@geekykey/handoff";
+import { type AvatarLook, avatarLook } from "@geekshacking/handoff";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/pool.ts";

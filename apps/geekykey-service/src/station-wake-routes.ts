@@ -1,4 +1,4 @@
-import { stationWakeRequest } from "@geekykey/handoff";
+import { stationWakeRequest } from "@geekshacking/handoff";
 import { Hono } from "hono";
 import type { EventServiceEntry } from "./config.ts";
 import type { EventService } from "./event-service.ts";

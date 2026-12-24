@@ -1,4 +1,4 @@
-import { LINE_LENGTH } from "@geekykey/handoff";
+import { LINE_LENGTH } from "@geekshacking/handoff";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { forTheScreen, greetingNames } from "../../event/display-names.ts";
 import type { Game, JudgedTap, StationText, Tx } from "../../event/games.ts";

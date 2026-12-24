@@ -174,10 +174,10 @@ importers:
 
   apps/event-service:
     dependencies:
-      '@geekykey/handoff':
+      '@geekshacking/handoff':
         specifier: workspace:*
         version: link:../../packages/handoff
-      '@geekykey/login-link':
+      '@geekshacking/login-link':
         specifier: workspace:*
         version: link:../../packages/login-link
       '@hono/node-server':
@@ -383,10 +383,10 @@ importers:
 
   apps/geekykey-service:
     dependencies:
-      '@geekykey/handoff':
+      '@geekshacking/handoff':
         specifier: workspace:*
         version: link:../../packages/handoff
-      '@geekykey/login-link':
+      '@geekshacking/login-link':
         specifier: workspace:*
         version: link:../../packages/login-link
       '@hono/zod-validator':

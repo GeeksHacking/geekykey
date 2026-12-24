@@ -1,4 +1,4 @@
-import { tokenKind } from "@geekykey/handoff";
+import { tokenKind } from "@geekshacking/handoff";
 import { z, type ZodType } from "zod";
 import { askService, type Send, Unanswered } from "./service-request.ts";
 

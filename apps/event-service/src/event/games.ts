@@ -1,4 +1,4 @@
-import type { Countdown } from "@geekykey/handoff";
+import type { Countdown } from "@geekshacking/handoff";
 import type { AnswersGame } from "./answers.ts";
 import type { Db } from "../db/pool.ts";
 import type { ConnectionsGame, ReadyToConnect } from "./connections.ts";

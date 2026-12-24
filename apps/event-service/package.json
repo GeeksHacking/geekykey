@@ -31,8 +31,8 @@
     "seed": "node scripts/seed.ts"
   },
   "dependencies": {
-    "@geekykey/handoff": "workspace:*",
-    "@geekykey/login-link": "workspace:*",
+    "@geekshacking/handoff": "workspace:*",
+    "@geekshacking/login-link": "workspace:*",
     "@hono/node-server": "^2.1.6",
     "@hono/zod-validator": "^0.9.1",
     "drizzle-orm": "^0.45.4",

@@ -13,7 +13,7 @@ test("json-schema/ holds what the schemas say, so other teams never get an old o
     assert.equal(
       readFileSync(join(dir, name), "utf8"),
       contents,
-      `${name} is out of date: run \`pnpm --filter @geekykey/handoff json-schema\``,
+      `${name} is out of date: run \`pnpm --filter @geekshacking/handoff json-schema\``,
     );
   }
 });

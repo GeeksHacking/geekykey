@@ -1,4 +1,4 @@
-import { eventIdSchema, loginOrigin, loginUrl } from "@geekykey/login-link";
+import { eventIdSchema, loginOrigin, loginUrl } from "@geekshacking/login-link";
 import { z } from "zod";
 
 /** An Event Service this Worker takes stations' taps for: one entry in EVENT_SERVICES. */

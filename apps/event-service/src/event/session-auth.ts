@@ -1,4 +1,4 @@
-import type { AvatarLook } from "@geekykey/handoff";
+import type { AvatarLook } from "@geekshacking/handoff";
 import { eq } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";

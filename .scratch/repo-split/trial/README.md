@@ -36,7 +36,7 @@ The two apps on each side share a local pnpm root. Neither service can use
 
 | Directory | Contents and dependencies |
 | --- | --- |
-| producer | GeekyKey owns `@geekykey/handoff` 0.1.1 for wire schemas and `@geekykey/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
+| producer | GeekyKey owns `@geekshacking/handoff` 0.1.1 for wire schemas and `@geekshacking/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
 | event-template | The filtered Event Service and Event Web use the starter entry points. Each service dependency points to a versioned tarball under this root's `vendor`. |
 | geekykey | GeekyKey Service, GeekyKey Web, updates and firmware. The Worker consumes its own copies of both archives. Its tests fake external services. The build uses Wrangler's dry run. |
 | event and recipient | Independent local copies of the original template with different card headings. Each installs from its own lockfile and archives. |

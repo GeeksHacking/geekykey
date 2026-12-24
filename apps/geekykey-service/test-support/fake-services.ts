@@ -1,4 +1,4 @@
-import type { MeetingsRequest, RegisteredStation } from "@geekykey/handoff";
+import type { MeetingsRequest, RegisteredStation } from "@geekshacking/handoff";
 import type { Config } from "../src/config.ts";
 import type { Send } from "../src/service-request.ts";
 

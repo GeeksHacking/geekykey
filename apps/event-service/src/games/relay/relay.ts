@@ -4,7 +4,7 @@ import {
   MAX_COUNTDOWN_SECONDS,
   SECONDS_LEFT,
   type Countdown,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/pool.ts";
 import { forTheScreen } from "../../event/display-names.ts";

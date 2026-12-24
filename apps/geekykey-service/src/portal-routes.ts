@@ -11,7 +11,7 @@ import {
   loginTransactionId,
   loginUrl,
   newLoginTransactionId,
-} from "@geekykey/login-link";
+} from "@geekshacking/login-link";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import * as oauth from "oauth4webapi";

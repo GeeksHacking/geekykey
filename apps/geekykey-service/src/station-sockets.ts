@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import type { StationMessageFrame } from "@geekykey/handoff";
+import type { StationMessageFrame } from "@geekshacking/handoff";
 import { loadConfig } from "./config.ts";
 import { EventService } from "./event-service.ts";
 import { log } from "./lib/log.ts";

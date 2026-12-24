@@ -1,4 +1,4 @@
-import { eventTokenReferences } from "@geekykey/login-link";
+import { eventTokenReferences } from "@geekshacking/login-link";
 import {
   COUNTDOWN_LINE_PATTERN,
   type Countdown,
@@ -17,7 +17,7 @@ import {
   tapsAnswerMatching,
   type TapsRequest,
   type WakeRequest,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import { z } from "zod";
 import { log } from "./lib/log.ts";
 import { askService, type Send, Unanswered } from "./service-request.ts";
@@ -177,7 +177,7 @@ export class EventService {
   }
 }
 
-/** The pattern tapsAnswer checks each status with, in @geekykey/handoff. */
+/** The pattern tapsAnswer checks each status with, in @geekshacking/handoff. */
 const STATUS_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
 /** Whether `lines` are a result's lines as tapsAnswer takes them. */

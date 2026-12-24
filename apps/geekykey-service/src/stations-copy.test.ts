@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { RegisteredStation } from "@geekykey/handoff";
+import type { RegisteredStation } from "@geekshacking/handoff";
 import { onTestFinished, test, vi } from "vitest";
 import { EventServiceUnavailable } from "./event-service.ts";
 import { StationsCopy } from "./stations-copy.ts";

@@ -14,13 +14,13 @@ To keep the archives for a separate checkout, run these commands at the repo roo
 
 ```bash
 archives=$(mktemp -d)
-mise exec -- pnpm --filter @geekykey/handoff --filter @geekykey/login-link pack --pack-destination "$archives"
+mise exec -- pnpm --filter @geekshacking/handoff --filter @geekshacking/login-link pack --pack-destination "$archives"
 ```
 
 Use the repo's pinned pnpm. Its `prepack` step builds ESM JavaScript and declarations in
 each package's `dist/`. pnpm applies `publishConfig.exports` to the packed manifest so Node
 loads JavaScript. Node 24 can also load the same handoff module through `require()` when Drizzle Kit reads the Event schema. Import each package by name. Schema files also have public paths such as
-`@geekykey/handoff/json-schema/taps-request.schema.json`.
+`@geekshacking/handoff/json-schema/taps-request.schema.json`.
 
 In a disposable consumer checkout, run `pnpm add "$archives"/*.tgz` in the service directory.
 Keep Event Web alongside Event Service and include the staging and production settings
@@ -28,8 +28,8 @@ that its tests read. The existing Dockerfile still builds from the GeekyKey work
 
 ## Versions and rollback
 
-Keep both packages private here. Confirmation of the npm scope, release owner and publication is
-pending. Each package has its own semantic version in its manifest. Bump only the changed
+Keep both packages private until the release owner approves publication under
+`@geekshacking`. Each package has its own semantic version in its manifest. Bump only the changed
 package. A compatible fix gets a patch, an additive feature a minor, and a breaking change
 a major. The protocol version is independent.
 
@@ -53,7 +53,7 @@ section 11).
 another language. After changing a schema, regenerate it and commit what it writes:
 
 ```bash
-mise exec -- pnpm --filter @geekykey/handoff json-schema
+mise exec -- pnpm --filter @geekshacking/handoff json-schema
 ```
 
 A test fails while the two differ.
@@ -83,10 +83,8 @@ compromised build. Review the actual archive before approving.
 
 ### Before enabling publication
 
-1. Confirm the npm organisation with Julian. The workflow currently accepts
-   only `@geekykey/handoff` and `@geekykey/login-link`. If the organisation uses a
-   different scope, change package names, imports, pins, exporter, tests and
-   workflow together before the first release.
+1. Julian confirmed the `@geekshacking` scope. Confirm who will own releases for
+   `@geekshacking/handoff` and `@geekshacking/login-link`.
 2. Protect `main`. Require independent review for workflow, build script,
    dependency and package changes. Limit who can change rules or environment
    settings. Create [npm-production](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)

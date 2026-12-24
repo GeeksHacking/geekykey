@@ -5,7 +5,7 @@ import {
   stationMessageRequest,
   stationsAnswer,
   tapsAnswer,
-} from "@geekykey/handoff";
+} from "@geekshacking/handoff";
 import { test } from "vitest";
 import { setConnectAcross } from "../../event/event-settings.ts";
 import { groupMembers, participantGroups, stations, taps, users } from "../../event/schema.ts";

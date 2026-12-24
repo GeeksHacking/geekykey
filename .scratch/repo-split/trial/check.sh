@@ -7,13 +7,14 @@ cd "$1"
 [[ -d vendor && ! -e packages ]]
 pnpm install --frozen-lockfile
 for package in handoff login-link; do
-  path=$(realpath apps/*-service/node_modules/@geekykey/"$package")
+  path=$(realpath apps/*-service/node_modules/@*/"$package")
   [[ $path == "$PWD"/node_modules/.pnpm/* && -f $path/dist/index.js ]]
   node -e '
     const p = require(process.argv[1]);
     const dep = process.argv[2];
-    const pin = require(process.argv[3]).dependencies["@geekykey/" + dep];
-    if (p.name !== "@geekykey/" + dep || pin !== "file:../../vendor/geekykey-" + dep + "-" + p.version + ".tgz") process.exit(1);
+    const deps = require(process.argv[3]).dependencies;
+    const pin = deps["@geekshacking/" + dep] ?? deps["@geekykey/" + dep];
+    if (p.name !== "@geekshacking/" + dep || pin !== "file:../../vendor/geekshacking-" + dep + "-" + p.version + ".tgz") process.exit(1);
   ' "$path/package.json" "$package" "$PWD"/apps/*-service/package.json
 done
 

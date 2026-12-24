@@ -1,6 +1,6 @@
-import { heartbeatsRequest, type HeartbeatsRequest } from "@geekykey/handoff";
-import schema from "@geekykey/handoff/json-schema/heartbeats-request.schema.json" with { type: "json" };
-import { loginLinks, newLoginTransactionId, type LoginLink } from "@geekykey/login-link";
+import { heartbeatsRequest, type HeartbeatsRequest } from "@geekshacking/handoff";
+import schema from "@geekshacking/handoff/json-schema/heartbeats-request.schema.json" with { type: "json" };
+import { loginLinks, newLoginTransactionId, type LoginLink } from "@geekshacking/login-link";
 
 if (!schema.required.includes("station_id")) throw new Error("Missing station ID in JSON Schema");
 const heartbeat: HeartbeatsRequest = heartbeatsRequest.parse({ station_id: "A" });

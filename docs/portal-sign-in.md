@@ -93,7 +93,7 @@ tokens. Run `pnpm db:up`, then run the sign-in tests.
 ```sh
 pnpm --filter @geekykey/geekykey-service test src/portal-routes.test.ts
 pnpm --filter @geekykey/event-service test src/event/auth-routes.test.ts
-pnpm --filter @geekykey/login-link test
+pnpm --filter @geekshacking/login-link test
 ```
 
 To exercise the real screens against the same fixture, run

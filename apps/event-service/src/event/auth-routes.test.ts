@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { loginLinks, newLoginTransactionId } from "@geekykey/login-link";
+import { loginLinks, newLoginTransactionId } from "@geekshacking/login-link";
 import { test } from "vitest";
 import { screensSchemas, setupFixture, testApp } from "../test-helpers.ts";
 

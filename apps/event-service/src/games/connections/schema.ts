@@ -1,4 +1,4 @@
-import { TOKEN_KIND_MAX } from "@geekykey/handoff";
+import { TOKEN_KIND_MAX } from "@geekshacking/handoff";
 import {
   index,
   int,
