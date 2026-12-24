@@ -191,12 +191,15 @@ run = "pnpm --filter @geekykey/event-web lint"
 
 CI (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, with the same
 tool versions. It has one job per part: Event web, GeekyKey web, Setup page, GeekyKey Service,
-Event Service, the end-to-end smoke test, the updates site and a dependency audit. Each part's
-README lists its checks. The ones that catch most problems:
+Event Service, the end-to-end smoke test, the updates site, a dependency audit, and the
+cross-revision `split-integration` matrix. Each part's README lists its checks, and
+[architecture.md](architecture.md#running-testing-and-exporting-safely) lists the starter,
+isolation, export, and Pulumi offline checks. The ones that catch most problems:
 
 ```bash
 mise exec -- pnpm install --frozen-lockfile   # fails if pnpm-lock.yaml is out of date
 mise exec -- pnpm check:dashes                 # no em or en dash in tracked Markdown
+mise exec -- pnpm test:packages                # pack and check shared package tarballs outside the workspace
 mise run test:<part>                           # the tests of each part you changed
 ```
 

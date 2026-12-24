@@ -17,9 +17,10 @@ builds are in the runbook, [infra/README.md](../infra/README.md).
 
 The Workers live in GeeksHacking's Cloudflare account, which Julian runs. The team can't deploy
 there, set a Worker's secrets or read its logs. The Event Service lives in a Google Cloud project of
-our own, `geekykey-b035a`, on GeeksHacking's billing account. It is also our Firebase project. There
-is no infrastructure as code yet: Julian asked on 8 Oct 2026 for the setup to stay by hand, written
-down command by command in the runbook, while the architecture settles.
+our own, `geekykey-b035a`, on GeeksHacking's billing account. It is also our Firebase project. There is no live infrastructure as code for the showcase yet: Julian asked on 8 Oct 2026 for the
+setup to stay by hand, written down command by command in the runbook, while the architecture
+settles. `infra/event/` holds an unapplied Pulumi proposal for new events (BAC-224), tested with
+mocks only ([docs/architecture.md](architecture.md#pulumi-and-resource-boundaries)).
 
 ## Who can do what
 
@@ -147,16 +148,18 @@ exits with an error.
 
 | Empties | Keeps |
 | --- | --- |
-| Taps and claims | Stations and passport settings |
-| Every game's records: answers, connection requests and connections | Token kinds |
+| Taps (claims are kept since BAC-221 / PR #394) | Stations and passport settings |
+| Every game's records: answers, connection requests and connections | Token kinds and claims stand-in tables (`tokens`, `token_kinds`) |
 | Group members, and whether allocation has started | The groups themselves |
 | Users and their first kinds | The event's settings, such as the connection rule and the challenge |
 | | Used login links, which expire by themselves |
 
-`apps/event-service/src/event-tables.ts` holds the two lists. If they disagree with the database's tables, the
+`apps/event-service/src/event-tables.ts` holds `keptTables` and re-exports `clearedTables` from
+`apps/event-service/src/cleared-tables.ts`. If they disagree with the database's tables, the
 command stops before changing anything, so run it from an up-to-date `main`.
 
-Afterwards everyone logs in again and claims their tokens again, and any name used before is free.
+Afterwards everyone logs in again, and any name used before is free. Existing token claims and
+writer records stay intact (BAC-221, PR #394); release returned tokens explicitly through GeekyKey.
 The GeekyKey screens' session reads no database, so someone still signed in there stays signed in
 for up to 12 hours, and can reach the Event screens from there.
 
@@ -255,7 +258,7 @@ Each Cloud Run service has two secrets:
 | Secret | Read by | What it is |
 |---|---|---|
 | `APP_SECRETS` | The service, at start-up | Four values in one JSON object: `SESSION_SECRET`, `DATABASE_URL` (the app login, which can read and write rows but not change tables), `EVENT_SERVICE_KEY` and `CLAIMS_STAND_IN_KEY` |
-| `MIGRATION_DATABASE_URL` | The deploy workflow only | The migration login, which can also change tables |
+| `MIGRATION_SECRET` (`event-service-migration-database-url`) | The deploy workflow only (passed as `TIDB_MIGRATION_URL`) | The migration login, which can also change tables |
 
 The four values share one secret because Secret Manager bills each stored version. Locally they are
 four separate settings. Staging's secrets are named `event-service-staging-…` and production's
@@ -282,7 +285,7 @@ Where each one is, never its value.
 |---|---|---|---|
 | TiDB root login | `~/.config/geekykey/tidb.env` on Adam's laptop. Never deployed | Julian | Ask Julian |
 | TiDB app logins | Secret Manager, as `DATABASE_URL` in each service's `APP_SECRETS` | `db:logins`, added without keeping a copy | Give it a new password, add a new `APP_SECRETS` version, pin it in a pull request |
-| TiDB migration logins | Secret Manager, as `MIGRATION_DATABASE_URL`, and `~/.config/geekykey/` on Adam's laptop | `db:logins` | Give it a new password and add a new version |
+| TiDB migration logins | Secret Manager (`event-service-migration-database-url` / staging equivalent, passed as `TIDB_MIGRATION_URL`), and `~/.config/geekykey/` on Adam's laptop | `db:logins` | Give it a new password and add a new version |
 | `SESSION_SECRET`, one per service | Secret Manager in `APP_SECRETS`, and a Worker secret | A random value nobody keeps | A new one signs everyone out of that service |
 | `EVENT_SERVICE_KEY`, `CLAIMS_STAND_IN_KEY` | Secret Manager in `APP_SECRETS`, and Worker secrets on the GeekyKey Service | Random values nobody keeps. Julian copied production's onto the Worker | Set a new one on both sides, outside an event. Taps fail with `503` until both match, and stations resend them |
 | Station keys | Each station's setup mode, or its gitignored `secrets.h`. The database keeps only a hash | An organizer, on the station board | Replace the key on the station board, and give the station the new one with the setup mode |

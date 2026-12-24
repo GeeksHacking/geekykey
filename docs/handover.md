@@ -5,8 +5,9 @@ to November 2026, and ran it at the Capstone Showcase at Ngee Ann Polytechnic on
 This page hands it over to GeeksHacking. It says what runs where, what is unfinished, what costs
 money, and what to change first.
 
-Adam wrote it on 20 Nov 2026. The [README](../README.md) says what GeekyKey is and how to run it
-locally.
+Adam wrote it on 20 Nov 2026 as the showcase handover snapshot. The [README](../README.md) says what
+GeekyKey is and how to run it locally, and [architecture.md](architecture.md) tracks what has
+changed on `main` since handover through [PR #402](https://github.com/GeeksHacking/geekykey/pull/402).
 
 ## What you get
 
@@ -81,7 +82,7 @@ GeeksHacking agrees the handover, take away the team's access:
 
 ## What is built
 
-The README's [status at handover](../README.md#status-at-handover) has the list, and
+The README's [current status vs planned](../README.md#current-status-vs-planned) has the list, and
 [CONTEXT.md](../CONTEXT.md) defines each game. Participants claim tokens, collect stamps in the
 passport, and connect with each other through the answers game and a challenge. Organizers split
 them into groups and watch the map. Stations can also run team duels, the relay, the open seat and
@@ -89,9 +90,8 @@ the hint hunt.
 
 ## Known problems
 
-- **CI fails on `main`.** Two open seat tests in the Event screens use fixed dates, and the real
-  clock passed them on 17 Nov (BAC-210). Every pull request shows a failed Event web check until
-  someone fixes them.
+- **CI failed on `main` at handover (fixed since).** Two open seat tests in the Event screens used
+  fixed dates that passed on 17 Nov (BAC-210). Commit `1b57469` fixed them with a fixed clock.
 - **Each tap on a phone opens a new browser tab** (FRO-132). Tapping a token opens its address in
   the browser, which opens a new tab each time. An installed web app (a PWA) stops this on Android
   only. An iPhone opens a link from an NFC tag in Safari whatever is installed, so stopping it on
@@ -105,14 +105,54 @@ the hint hunt.
   `TOKEN_WRITER_KEY_HASH` on `geekykey-service` (HAR-31, and the runbook). Until then a GeekyKey
   admin loads the writer's log on the Token kinds screen.
 
+## Updates since handover (through PR #402)
+
+This section keeps the 20 Nov 2026 handover above intact while recording what moved on `main` after
+the showcase. See [architecture.md](architecture.md) for details and commands.
+
+**Implemented on `main` (not all active in production):**
+
+- **Portal sign-in (BAC-216, PR #385, [ADR 0010](adr/0010-geekykey-signs-portal-users-in-to-events.md)).**
+  GeekyKey signs Portal users in and issues login links to events. The showcase rollback revision
+  keeps Firebase login ([ADR 0004](adr/0004-the-showcase-logs-in-through-firebase.md)) until cutover.
+- **Showcase mode removed (BAC-218, PR #388), optional event modules added (BAC-223, PR #392, #393,
+  #397), and event-local token kinds added (BAC-221, PR #396, [ADR 0011](adr/0011-event-token-kinds.md)).**
+  Blank events start with Passport only and no showcase data.
+- **Participant resets preserve token claims and writer records (BAC-221, PR #394).**
+- **Optional Portal token ownership (BAC-219, PR #390).** Implemented behind
+  `PORTAL_CLAIMS_ENABLED`, which stays off by default while staging and migration checks remain open.
+- **Claims stand-in isolated to the showcase (BAC-220, PR #401).** Only `src/server.ts` mounts
+  `/claims-stand-in/v1` and accepts `CLAIMS_STAND_IN_KEY`. Do not remove the showcase service while
+  both shared Workers still point `CLAIMS_STAND_IN_URL` at it.
+- **Shared packages run outside the workspace (BAC-222, PR #389, #398).** `@geekykey/handoff`
+  `0.1.1` and `@geekykey/login-link` `0.1.0` pack as private tarballs.
+- **Standalone event starter export and cross-revision CI (BAC-220, PR #402; BAC-226, PR #399).**
+  Local export produces a blank event with `drizzle-starter/0000_event_baseline.sql` (24 tables, no
+  shared tables) and deployment files.
+- **Pulumi stack model (BAC-224, PR #395, #400).** `infra/event/` defines isolated event stacks and
+  passes mock tests only; no GeekyKey Pulumi stack is applied in Google Cloud.
+
 ## Planned changes
 
-The README lists these under [status at handover](../README.md#status-at-handover):
+The handover listed four changes; here is where each stands after PR #402:
 
-- logins through the GeeksHacking Portal instead of Firebase;
-- removing the claims stand-in once the Portal has its tag APIs;
-- moving the Event Service and its screens to a repo of their own;
-- infrastructure as code for the Google Cloud setup.
+- **Portal sign-in instead of Firebase:** implemented on `main` (BAC-216); Firebase remains the
+  showcase rollback baseline until cutover and retirement.
+- **Removing the claims stand-in once Portal has tag APIs:** optional Portal ownership is merged
+  behind a flag (BAC-219), but legacy token kinds and staging/reconciliation gates still depend on
+  the stand-in.
+- **Moving the Event Service and screens to their own repo:** local export works (PR #402), but
+  Julian approved Apache 2.0 for the starter and shared packages. Asset review and npm setup remain open.
+- **Infrastructure as code for Google Cloud:** `infra/event/` exists with mock tests (BAC-224),
+  while showcase production and staging still run from the manual runbook (`infra/README.md`).
+
+Also still open:
+
+- **Portal organiser roles** are drafted in open [PR #387](https://github.com/GeeksHacking/geekykey/pull/387)
+  (BAC-217); platform admin and viewer UUIDs need verification under BAC-228.
+- **Automated template backports** are a prototype on open
+  [PR #391](https://github.com/GeeksHacking/geekykey/pull/391) (`docs/bac-220-template-notes`).
+- **Simultaneous event navigation (BAC-23)** and **HAR-31 token writer board verification**.
 
 ## Tickets
 
