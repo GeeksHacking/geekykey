@@ -3,7 +3,7 @@
 Run the [CI script](integration.sh) at the repository root on Linux with Docker,
 Git, Python 3, PyYAML 6.0.3, Node 24.22.1 and pnpm 12.10.0. Commit changes
 first. The script reads Git archives and removes its temporary directory on exit.
-Each run starts its own TiDB v8.5.3 container on loopback and migrates two databases.
+Each run starts its own TiDB v8.5.3 container on loopback and migrates three databases.
 
 ```sh
 bash .scratch/repo-split/trial/integration.sh geekykey
@@ -45,8 +45,10 @@ The script copies the candidate's three test entry points into the extracted
 trees because the baseline predates them. The [BAC-221 driver](../../../apps/event-service/scripts/event-isolation.mjs)
 starts the service apps from each tree's source with Node. The driver follows
 browser redirects and sends cookies. GeekyKey fetches station lists, calls
-Alpha's claims stand-in and forwards taps over HTTP to separate Alpha and
-Bravo processes. The local fixtures replace Portal, rate limit bindings and
+a separate HTTP stand-in in the driver and forwards taps to Alpha and Bravo
+over HTTP. The stand-in has its own database. Both candidate events start
+without the shared key and return 404 for ownership and legacy kind requests.
+Only the pinned #397 Event peer still needs a dummy key. Its routes stay unused. The local fixtures replace Portal, rate limit bindings and
 station sockets. This checks neither the deployed Worker runtime nor browser
 cookie enforcement. It needs no live credentials, cloud resources or hardware.
 

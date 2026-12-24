@@ -25,7 +25,7 @@ deployed is in [docs/operations.md](../../docs/operations.md), and the Google Cl
 apps/event-service/
 ├── src/
 │   ├── server.ts          the entry point: reads the settings, starts the server, stops it cleanly
-│   ├── app.ts             mounts every route, given the settings and the database
+│   ├── app.ts             mounts the event routes, given the settings and the database
 │   ├── base-app.ts        what every response shares: no caching, errors as JSON, /api/health
 │   ├── config.ts          every setting, with its default and what it does
 │   ├── event/             the base every event gets (below)
@@ -66,7 +66,12 @@ never import each other.
 The base imports neither `games/` nor `showcase/`. `src/app.ts` hands it the games the settings
 name.
 
-**The claims stand-in** (`src/claims-stand-in/`) stores ownership until the switch to Portal.
+**The starter** (`src/starter.ts`) serves event routes only. Give it its own
+`DATABASE_URL`, `SESSION_SECRET` and `EVENT_SERVICE_KEY`. These are the only fields
+its `APP_SECRETS` bundle accepts. See [Running a blank event](EVENT-MODULES.md#running-a-blank-event).
+
+**The showcase server** (`src/server.ts`) also mounts `/claims-stand-in/v1`.
+The claims stand-in (`src/claims-stand-in/`) stores ownership until the switch to Portal.
 The legacy writer stores the UID, kind and latest write time in `token_kinds`. The stand-in
 hosts that list even when Portal handles ownership. Only GeekyKey calls the stand-in, with
 `CLAIMS_STAND_IN_KEY`. Each event stores the first kind it saw for a user in `user_kinds`.
@@ -140,7 +145,7 @@ secrets ([docs/operations.md](../../docs/operations.md#secrets)).
 | Setting                                                      | What it is                                                                                                                                                                                                           |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                               | The database's `mysql://` address. Required. It connects over TLS, checking the certificate and name, unless the host is on your laptop                                                                              |
-| `SESSION_SECRET`, `CLAIMS_STAND_IN_KEY`, `EVENT_SERVICE_KEY` | Required unless dev sign-in is on, which gives them built-in values. Each key is 64 hex characters                                                                                                                   |
+| `SESSION_SECRET`, `CLAIMS_STAND_IN_KEY`, `EVENT_SERVICE_KEY` | Only the showcase needs `CLAIMS_STAND_IN_KEY`. Both servers require the session secret and event key. Keys use 64 lowercase hex characters. Dev sign-in supplies local defaults.                                     |
 | `GEEKYKEY_SERVICE_URL`                                       | The GeekyKey Service's address for station messages. Optional: unset or empty turns messages off. Use `https://`, or `http://` to this machine. Trailing slashes are removed. Local runs use `http://localhost:8000` |
 | `DEV_AUTH_ENABLED`                                           | `true` adds `POST /auth/dev-login`, which signs in a seeded user without a real login. Never on in production                                                                                                        |
 | `ORGANIZERS`                                                 | User IDs who are organizers, separated by commas. Everyone else is a participant. With dev sign-in on, unset means `dev-organizer-1`                                                                                 |

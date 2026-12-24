@@ -1,10 +1,10 @@
 # BAC-220 local extraction trial
 
-The trial exports both consumers from main at
+The trial exports the Event template and shared packages from the current commit.
+It pins the GeekyKey consumer to main at
 `4524ac77f741221ecbbe8471537709594e408137`, the merge of
 [PR #397](https://github.com/GeeksHacking/geekykey/pull/397).
-It packs the shared packages from the current commit so the same consumers
-can test the Drizzle fix. Commit package changes before running. The hashes
+Commit changes before running. The hashes
 in `pins.sha256` detect changes to either archive or consumer lockfile.
 
 See the [recorded checks and failures](evidence.txt) for the local results.
@@ -54,15 +54,19 @@ checks exclude the exhibit and sample content. The Event Web Worker expects
 
 The original deployment still uses its own server and web profile. Keep its
 claims stand-in, key and database running. Both Worker environments still
-depend on it. The starter service also mounts the stand-in and requires a key
-outside development. Separate that dependency before distribution. Never give
-another event the shared key. Leave Portal ownership off.
+depend on it. The starter bundle excludes shared routes, key and table definitions.
+Only the original server accepts the shared key in its secret bundle. Leave
+Portal ownership off. Remove the stand-in source, its fixtures and writer
+tools from the distributable tree when separating the showcase tests.
 
 Use the [ownership map](../boundaries.md) and [CI and migration inventory](../inventory.md)
 for the split. GeekyKey keeps the shared Worker, registry, DNS zone and project.
 Each event owns its own API, screens, database, deploy identity, key and migrations.
 Keep all 36 migrations, including the historical claims tables, with no imported
-owners or writer data. The trial uses a random loopback port and changes only
+owners or writer data. The baseline check compares the event-only schema export
+with the full schema minus the two shared tables and their index. A separate
+event migration journal still needs a clean starting point before distribution.
+The trial uses a random loopback port and changes only
 the extracted database helper until tests finish. The offline ownership check
 compares proposed resources. GeekyKey has no Pulumi program to preview.
 

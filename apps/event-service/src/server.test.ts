@@ -66,14 +66,30 @@ test("only the showcase hosts shared ownership and legacy token kinds", async ()
     bundled({ DATABASE_URL, SESSION_SECRET, EVENT_SERVICE_KEY }),
     "src/starter.ts",
   );
-  const showcase = startServer(SETTINGS);
-  for (const [method, path] of [
-    ["POST", "owners"],
-    ["GET", "token-kinds"],
-  ] as const) {
+  const showcase = startServer(
+    bundled({
+      DATABASE_URL,
+      SESSION_SECRET,
+      EVENT_SERVICE_KEY,
+      CLAIMS_STAND_IN_KEY: SETTINGS.CLAIMS_STAND_IN_KEY,
+    }),
+  );
+  const method = "POST";
+  for (const path of ["owners", "token-kinds/lookup"]) {
     const route = "/claims-stand-in/v1/" + path;
     assert.equal((await fetch((await starter.listening) + route, { method })).status, 404);
-    assert.equal((await fetch((await showcase.listening) + route, { method })).status, 401);
+    const url = (await showcase.listening) + route;
+    assert.equal((await fetch(url, { method })).status, 401);
+    const response = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${SETTINGS.CLAIMS_STAND_IN_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ uids: [] }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), path === "owners" ? { owners: [] } : { kinds: [] });
   }
 });
 
@@ -142,6 +158,17 @@ test("the server starts with its secrets in APP_SECRETS", async () => {
   );
   const res = await fetch(`${await listening}/api/health`);
   assert.equal(res.status, 200);
+});
+
+test("the starter rejects the showcase secret bundle", async () => {
+  const { DATABASE_URL, SESSION_SECRET, CLAIMS_STAND_IN_KEY, EVENT_SERVICE_KEY } = SETTINGS;
+  const started = startServer(
+    bundled({ DATABASE_URL, SESSION_SECRET, CLAIMS_STAND_IN_KEY, EVENT_SERVICE_KEY }),
+    "src/starter.ts",
+  );
+  const line = await fatalError(started);
+  assert.match(String(line.reason), /CLAIMS_STAND_IN_KEY can't be in APP_SECRETS/);
+  assert.ok(!started.output().includes(CLAIMS_STAND_IN_KEY));
 });
 
 test("an APP_SECRETS that isn't JSON stops the server without logging it", async () => {

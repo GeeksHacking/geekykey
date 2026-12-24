@@ -28,9 +28,14 @@ In Stations, open Event modules and turn on Groups, then Relay. In Stations, cre
 | Event-specific         | Each event supplies its questions, choices, game rules, venue, booth layout, branding and art. HackOMania 2027 owns its Physical Intelligence theme.                                                                                         |
 | Archive when splitting | The November exhibit, dated souvenir, floor plan, questionnaire, demo fixtures and seed data describe one event. Keep them available to the current deployment.                                                                              |
 | Database               | Retain migrations 0000 through 0035 for upgrades and recovery, including the historical mode setting. Compare a fresh schema with the full history using `pnpm check:baseline`. Participant reset must preserve event settings and stations. |
-| Ownership              | Keep the claims stand-in active. Portal ownership stays off.                                                                                                                                                                                 |
+| Ownership              | GeekyKey calls the shared stand-in on the showcase server. Keep Portal ownership off. The starter has no claims routes or shared key.                                                                                                        |
 
 Relay needs groups. Open seat needs networking. Hint hunt needs groups and answers. Phrase needs groups and networking. An event that enables answers supplies its own nonempty question list.
+
+The full history creates empty `tokens` and `token_kinds` tables. Leave both empty.
+The starter uses `user_kinds` for event-local kinds. To inspect the event tables alone,
+run `pnpm exec drizzle-kit export --sql --config drizzle.starter.config.ts`.
+Use the default Drizzle config for all migrations against the existing journal.
 
 ## Draft API addition
 
@@ -40,7 +45,7 @@ Before turning off Relay, change the game on each Relay station, including disab
 
 ## Running a blank event
 
-1. Give this event an empty database and apply the full migration chain. Set the service URL, keys, session secret, GeekyKey login settings and `ORGANIZERS` for this event as described in the [service guide](README.md). Leave the development seed and the November counting scripts alone.
+1. Give this event an empty database and apply the full migration chain. Set the service URL, `EVENT_SERVICE_KEY`, session secret, GeekyKey login settings and `ORGANIZERS` for this event as described in the [service guide](README.md). Leave the development seed and the November counting scripts alone.
 2. In `apps/event-service`, edit the call to `configureEvent` in `src/starter.ts` if you want to offer optional modules. Build with `pnpm build:starter` and run `PORT=8001 node dist/starter.cjs` locally with the event settings. This entry point has no November questionnaire or game catalogue.
 3. In `apps/event-web`, set `VITE_GEEKYKEY_PUBLIC_URL` to the GeekyKey screens for the event. Run `pnpm dev:starter` against the service on port 8001 or set `EVENT_API_URL` for the development proxy. For a built site, `pnpm build:starter` checks the output in `dist-starter/`. Serve the event API and sign-in routes on the same origin as the screens.
 4. Sign in through GeekyKey as an organiser. Use Stations to add a station and save its Passport settings. A participant can now earn a stamp without joining a group or answering questions.
