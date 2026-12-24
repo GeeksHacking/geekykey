@@ -186,24 +186,19 @@ test("an event reset preserves shared token records and the other event", async 
     }
     const link = location(response);
     assert.equal(link.origin, event.entry.public_url);
+    const loginPayload = { login_link: link.hash.slice("#login=".length) };
     if (event === a && userId === owner) {
       const other = await b.app.request("/auth/login");
       const wrong = await b.app.request(
         "/auth/login-link",
-        post(
-          { login_link: link.hash.slice("#login=".length) },
-          { Cookie: cookie(other, "event_login") },
-        ),
+        post(loginPayload, { Cookie: cookie(other, "event_login") }),
       );
       assert.equal(wrong.status, 401);
       assert.equal((await wrong.json()).error, "invalid_login_link");
     }
     const finish = await event.app.request(
       "/auth/login-link",
-      post(
-        { login_link: link.hash.slice("#login=".length) },
-        { Cookie: cookie(start, "event_login") },
-      ),
+      post(loginPayload, { Cookie: cookie(start, "event_login") }),
     );
     assert.equal(finish.status, 200);
     const local = cookie(finish, "event_session");
