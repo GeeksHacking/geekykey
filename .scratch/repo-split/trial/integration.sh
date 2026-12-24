@@ -23,10 +23,6 @@ git archive HEAD:apps/event-service src drizzle scripts/event-isolation.mjs |
 git show HEAD:apps/event-service/scripts/isolation-event.mjs > "$fixture/peer/scripts/isolation-event.mjs"
 ln -s "$root/$event/apps/event-service/src" "$fixture/peer/src"
 ln -s "$root/$event/apps/event-service/node_modules" "$fixture/node_modules"
-# Current test helpers import the new scope. The #397 peer uses the old one.
-if [[ $candidate == geekykey ]]; then
-  ln -s @geekykey "$fixture/node_modules/@geekshacking"
-fi
 ln -s ../peer/scripts/isolation-event.mjs "$fixture/scripts/isolation-event.mjs"
 git show HEAD:apps/geekykey-service/test-support/isolation-key.mjs > "$root/$key/test-support/isolation-key.mjs"
 cd "$root"
@@ -60,6 +56,8 @@ done
 export ISOLATION_LEGACY_EVENT=0
 if [[ $candidate == geekykey ]]; then
   export ISOLATION_LEGACY_EVENT=1
+  # Current test helpers import the new scope. The #397 peer uses the old one.
+  ln -s @geekykey "$fixture/node_modules/@geekshacking"
 else
   export ISOLATION_MIGRATOR="$root/$event/apps/event-service/scripts/migrate.ts"
 fi
