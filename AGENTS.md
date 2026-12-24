@@ -21,7 +21,7 @@ everyone belong in the tracked `.agents/skills/`.
 
 ### Multi-event and split guidance
 
-Before changing event isolation, login/ownership boundaries, shared packages, standalone exports, Pulumi stacks, or onboarding docs, read [docs/architecture.md](docs/architecture.md) for current vs planned state (and pending BAC-225 publication approval).
+Before changing event isolation, login/ownership boundaries, shared packages, standalone exports, Pulumi stacks, or onboarding docs, read [docs/architecture.md](docs/architecture.md) for current vs planned state (and BAC-225 publication scope).
 
 - **Event modules or event-local token kinds:** read [apps/event-service/EVENT-MODULES.md](apps/event-service/EVENT-MODULES.md) and [ADR 0011](docs/adr/0011-event-token-kinds.md).
 - **Portal sign-in or OIDC fixtures:** read [docs/portal-sign-in.md](docs/portal-sign-in.md) and [ADR 0010](docs/adr/0010-geekykey-signs-portal-users-in-to-events.md).

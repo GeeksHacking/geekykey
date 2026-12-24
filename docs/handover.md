@@ -142,7 +142,7 @@ The handover listed four changes; here is where each stands after PR #402:
   behind a flag (BAC-219), but legacy token kinds and staging/reconciliation gates still depend on
   the stand-in.
 - **Moving the Event Service and screens to their own repo:** local export works (PR #402), but
-  licensing, asset permissions, and package publishing wait on BAC-225.
+  Julian approved Apache 2.0 for the starter and shared packages. Asset review and npm setup remain open.
 - **Infrastructure as code for Google Cloud:** `infra/event/` exists with mock tests (BAC-224),
   while showcase production and staging still run from the manual runbook (`infra/README.md`).
 

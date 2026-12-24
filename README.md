@@ -109,7 +109,7 @@ See [docs/architecture.md](docs/architecture.md) for the full breakdown after PR
 
 **Planned or pending approval:**
 
-- **Publishing and licensing (BAC-225).** The repo has no licence yet, and the shared packages remain `"private": true`. Keep exported templates and tarballs local until Julian approves publication.
+- **Publishing and licensing (BAC-225).** The repo has no licence yet, and the shared packages remain `"private": true`. Julian approved Apache 2.0 for the reusable Event code and shared packages. Check the export for third-party assets and confirm the npm scope before release.
 - **Portal ownership cutover (BAC-219)** and **Portal organiser roles** (drafted in open [PR #387](https://github.com/GeeksHacking/geekykey/pull/387), BAC-217; admin/viewer UUID checks under BAC-228).
 - **Live Pulumi stacks and template repo extraction.** Showcase production and staging still run from the manual runbook in `infra/README.md`, and automated template backports remain a prototype on open [PR #391](https://github.com/GeeksHacking/geekykey/pull/391).
 - **Token writer uploads** stay off in production until Julian sets the Worker secret `TOKEN_WRITER_KEY_HASH` on `geekykey-service` after HAR-31 board verification. Until then the writer still writes and logs every token, and a GeekyKey admin loads its log on the Token kinds screen.
