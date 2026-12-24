@@ -72,8 +72,9 @@ runs a Worker dry run. See the [deployment guide](../deploy/README.md).
 
 ## Before release
 
-* Julian must confirm licensing and asset permissions under BAC-225. Keep the
-  archives private and the template local. Review the event migration baseline and deployment configuration before release.
+* Julian approved Apache 2.0 for the reusable starter and shared packages. Review
+  the export for third-party assets and notices. Keep npm publishing disabled
+  until the release owner configures approvals and trusted publishing.
 * [BAC-226](integration.md) covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.

@@ -5,7 +5,7 @@ import {
   allStationOptions,
   passportStationOptions,
   type StationOption,
-} from "@/features/stations/station-options";
+} from "@/lib/station-options";
 
 /** A station with nothing wrong. Each test changes one field. */
 function station(overrides: Partial<EventStationBoardStation> = {}): EventStationBoardStation {
