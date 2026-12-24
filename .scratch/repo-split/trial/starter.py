@@ -11,6 +11,7 @@ AVATAR = "src/features/passport/avatar/"
 
 
 def starter_paths(revision):
+    yield ".scratch/repo-split/deploy"
     paths = subprocess.check_output(
         ["git", "ls-tree", "-r", "--name-only", revision, SERVICE, WEB], text=True
     )
@@ -29,14 +30,14 @@ def starter_paths(revision):
         elif ".test." in file or "/test-" in file or "-test-helpers." in file:
             continue
         elif app == "event-service":
-            if file in {"scripts/dev-server.ts", "dev.env", "drizzle.starter.config.ts"}:
+            if file.startswith("drizzle-starter/") or file in {"scripts/check-starter.ts", "scripts/export-schema.ts", "scripts/local-tidb.ts", "scripts/dev-server.ts", "dev.env", "drizzle.starter.config.ts"}:
                 yield path
             elif file.startswith("src/") and file.endswith(".ts") and not file.startswith((
                 "src/showcase/", "src/claims-stand-in/", "src/server.ts", "src/event-tables.ts",
                 "src/lib/token-uid.ts",
             )):
                 yield path
-        elif file in {"index.html", "tsconfig.app.json", "tsconfig.node.json", "vite.config.ts",
+        elif file in {"worker/index.ts", "worker/config.ts", "worker/hashed-files.ts", "index.html", "tsconfig.app.json", "tsconfig.node.json", "vite.config.ts",
                       "vitest.config.ts"}:
             yield path
         elif file.startswith("src/") and file.endswith((".ts", ".tsx", ".css")) and not file.startswith((
@@ -56,6 +57,11 @@ def edit(path, pattern, replacement=""):
 
 
 def prepare_service(service):
+    (service / "drizzle-starter").rename(service / "drizzle")
+    config = service / "drizzle.config.ts"
+    (service / "drizzle.starter.config.ts").rename(config)
+    edit(config, r'out: "./drizzle-starter"', 'out: "./drizzle"')
+    shutil.copyfile(HERE / "migrate.ts", service / "scripts/migrate.ts")
     src = service / "src"
     for test in ("config.test.ts", "event/station-messages.test.ts"):
         path = src / test
@@ -147,6 +153,9 @@ def prepare_web(web):
 
 
 def prepare(dest):
+    (dest / ".scratch/repo-split/deploy").rename(dest / "deploy")
+    (dest / ".scratch/repo-split").rmdir()
+    (dest / ".scratch").rmdir()
     prepare_service(dest / SERVICE)
     prepare_web(dest / WEB)
 
@@ -154,9 +163,12 @@ def prepare(dest):
 def scripts_for(suffix, scripts):
     keep = ["dev", "typecheck", "test", "lint", "format", "format:check"]
     if suffix == "service":
+        scripts["check:baseline"] = "node scripts/check-starter.ts"
+        keep.extend(["db:generate", "db:migrate", "check:baseline"])
         scripts["build"] = scripts["build:starter"]
     else:
         scripts.update(build="vite build --outDir dist-starter", preview="vite preview --outDir dist-starter",
                        lint="oxlint")
         keep.append("preview")
-    return {key: scripts[key] for key in [*keep, "build"]}
+    scripts["build:starter"] = scripts["build"]
+    return {key: scripts[key] for key in [*keep, "build", "build:starter"]}

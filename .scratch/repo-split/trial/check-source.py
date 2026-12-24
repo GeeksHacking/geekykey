@@ -3,7 +3,8 @@ from pathlib import Path
 import re
 
 for required in ("apps/event-service/src/starter.ts", "apps/event-web/src/starter/profile.ts",
-                 "apps/event-web/src/api/create-client.ts"):
+                 "apps/event-web/src/api/create-client.ts", "apps/event-web/worker/index.ts",
+                 "apps/event-service/drizzle/0000_event_baseline.sql", "deploy/Dockerfile"):
     if not Path(required).is_file():
         raise SystemExit(f"Missing starter file: {required}")
 
@@ -22,11 +23,14 @@ for path in Path(".").rglob("*"):
         continue
     if re.search(r"/(claims-stand-in|showcase|test-support|mock|fixtures|art|lab|booth|e2e|brand)/"
                  r"|/(seed|load-token-kinds|isolation-|event-isolation|art-data|voxel-data|what-stays)"
-                 r"|^infra/|/drizzle/|/Dockerfile|/wrangler\.jsonc", str(path)):
+                 r"|^infra/|/drizzle-starter/|^apps/.*/Dockerfile|/wrangler\.jsonc", str(path)):
         raise SystemExit(f"Unexpected starter file: {path}")
     if path.parent == Path("vendor") and path.suffix == ".tgz":
         continue
-    match = forbidden.search(path.read_text())
+    source = path.read_text()
+    if path == Path("deploy/check.sh"):
+        source = source.replace("/claims-stand-in/v1/", "")
+    match = forbidden.search(source)
     if match:
         raise SystemExit(f"Unexpected starter content in {path}: {match[0]}")
 print("Starter source checks passed")
