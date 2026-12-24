@@ -23,6 +23,10 @@ git archive HEAD:apps/event-service src drizzle scripts/event-isolation.mjs |
 git show HEAD:apps/event-service/scripts/isolation-event.mjs > "$fixture/peer/scripts/isolation-event.mjs"
 ln -s "$root/$event/apps/event-service/src" "$fixture/peer/src"
 ln -s "$root/$event/apps/event-service/node_modules" "$fixture/node_modules"
+# Current test helpers import the new scope. The #397 peer uses the old one.
+if [[ $candidate == geekykey ]]; then
+  ln -s @geekykey "$fixture/node_modules/@geekshacking"
+fi
 ln -s ../peer/scripts/isolation-event.mjs "$fixture/scripts/isolation-event.mjs"
 git show HEAD:apps/geekykey-service/test-support/isolation-key.mjs > "$root/$key/test-support/isolation-key.mjs"
 cd "$root"
@@ -30,7 +34,7 @@ cd "$root"
 # fixed across PRs. Both installs use the exact archives and frozen locks.
 grep '  producer/' "$here/pins.sha256" > expected.sha256
 case "$candidate" in
-  geekykey) sed -n 's|  event-template/|  event-peer/|p' "$here/pins.sha256" >> expected.sha256 ;;
+  geekykey) cat "$here/peer.sha256" >> expected.sha256 ;;
   event) grep '  geekykey/' "$here/pins.sha256" >> expected.sha256 ;;
 esac
 sha256sum -c expected.sha256

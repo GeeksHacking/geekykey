@@ -28,7 +28,7 @@ before running in a shallow clone.
 
 No separate service releases exist yet. All rows use private archives of
 `@geekshacking/handoff` 0.1.1 and `@geekshacking/login-link` 0.1.0 from the candidate,
-pinned by [SHA-256](pins.sha256) to the bytes tested with PR #398 at `8c91431`.
+pinned by [SHA-256](pins.sha256) to the renamed archives. The [legacy Event lock](peer.sha256) retains the old import scope.
 Each consumer has its own archive copies and frozen install. The baseline lock
 must match its pin. The candidate lock comes from its own revision with the
 workspace dependencies replaced by those archives. CI builds both web apps,

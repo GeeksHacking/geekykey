@@ -78,7 +78,7 @@ Before rollout, align the draft agreement and GeekyKey client with the approved 
 | Event data and branding | `src/showcase/` games and questions, `apps/event-web/src/showcase/profile.ts`, floor plan, exhibit route, demo fixtures, and dev seeds. | Blank venue plan and generic card text in `apps/event-web/src/starter/profile.ts`, placeholder avatar shapes, live HTTP client only. |
 | Optional modules | All showcase games wired explicitly in `src/server.ts`. | Developer picks `available` modules in `configureEvent`; organiser enables them in Stations (see [EVENT-MODULES.md](../apps/event-service/EVENT-MODULES.md)). |
 | Token kinds | Shared `token_kinds` table in the claims stand-in, populated by writer uploads or admin paste (ADR 0006). | `token_kinds: "off"` (plain tokens) or `token_kinds: "event"` (per-event catalogue keyed by HMAC reference, ADR 0011). |
-| Shared packages | `workspace:*` inside this monorepo. | Pinned local tarballs under `vendor/` (`geekykey-handoff-0.1.1.tgz`, `geekykey-login-link-0.1.0.tgz`). |
+| Shared packages | `workspace:*` inside this monorepo. | Pinned local tarballs under `vendor/` (`geekshacking-handoff-0.1.1.tgz`, `geekshacking-login-link-0.1.0.tgz`). |
 | Build and deploy files | Root `apps/event-service/Dockerfile`, `infra/production/`, `infra/staging/`, `.github/workflows/deploy.yml`. | `deploy/build-image.sh`, `deploy/Dockerfile`, `deploy/web.mjs`, and `deploy/check.sh` from `.scratch/repo-split/deploy/`. |
 
 Key isolation rules:
