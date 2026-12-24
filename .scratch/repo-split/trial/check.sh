@@ -2,6 +2,7 @@
 set -euo pipefail
 export WRANGLER_SEND_METRICS=false ASTRO_TELEMETRY_DISABLED=1
 unset NODE_PATH
+here=$(cd "$(dirname "$0")" && pwd)
 cd "$1"
 [[ -d vendor && ! -e packages ]]
 pnpm install --frozen-lockfile
@@ -23,24 +24,29 @@ check_starter() {
   fi
 }
 
-if [[ ${2:-} == integration ]]; then
-  if [[ -d apps/geekykey-service ]]; then
-    cd apps/geekykey-service
-    pnpm check:build
-    cd ../geekykey-web
-    pnpm build
-  else
-    cd apps/event-service
-    pnpm build
-    if [[ ${3:-} != geekykey ]]; then check_starter; fi
-    cd ../event-web
-    VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm build
+if [[ -d apps/event-service ]]; then
+  if [[ ${3:-} == geekykey ]]; then
+    pnpm --dir apps/event-service build
+    VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm --dir apps/event-web build
+    exit 0
   fi
+  python3 "$here/check-source.py"
+  pnpm -r typecheck
+  pnpm -r test
+  VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm -r build
+  (cd apps/event-service && check_starter)
+  node "$here/check-web.mjs"
   exit 0
 fi
 
 if [[ -d apps/geekykey-service ]]; then
   cd apps/geekykey-service
+  if [[ ${2:-} == integration ]]; then
+    pnpm check:build
+    cd ../geekykey-web
+    pnpm build
+    exit 0
+  fi
   pnpm typecheck
   pnpm check:build
   pnpm test
@@ -52,33 +58,5 @@ if [[ -d apps/geekykey-service ]]; then
   pnpm build
   cd ../../firmware/setup_page
   pnpm typecheck
-  pnpm test
-else
-  cd apps/event-web
-  pnpm typecheck
-  VITE_GEEKYKEY_PUBLIC_URL=https://key.example.org pnpm build
-  pnpm test --maxWorkers=3
-  # The existing Worker reads dist. Serve only the checked starter output.
-  ln -s dist-starter dist
-  pnpm worker:test
-  cd ../event-service
-  pnpm typecheck
-  pnpm build
-  check_starter
-  pnpm check:migrations
-  db=$(docker run --rm -d -p 127.0.0.1::4000 pingcap/tidb:v8.5.3)
-  trap 'docker stop "$db" >/dev/null' EXIT
-  port=$(docker port "$db" 4000/tcp | cut -d: -f2)
-  [[ $port =~ ^[0-9]+$ ]]
-  cp scripts/local-tidb.ts local-tidb.original
-  trap 'mv local-tidb.original scripts/local-tidb.ts; docker stop "$db" >/dev/null' EXIT
-  sed -i "s/4000/$port/g" scripts/local-tidb.ts
-  for attempt in {1..60}; do
-    if docker exec "$db" curl -sf http://127.0.0.1:10080/status >/dev/null; then break; fi
-    sleep 1
-  done
-  node scripts/create-databases.ts
-  pnpm db:migrate
-  pnpm check:baseline
   pnpm test
 fi
