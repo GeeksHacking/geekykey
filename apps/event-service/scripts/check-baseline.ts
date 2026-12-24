@@ -9,13 +9,31 @@ import { migrate, refuseChangedMigrations } from "../src/db/migrate.ts";
 import { LOCAL_ROOT } from "./local-tidb.ts";
 
 const kit = join(dirname(createRequire(import.meta.url).resolve("drizzle-kit")), "bin.cjs");
-const output = execFileSync(process.execPath, [kit, "export", "--sql"], {
-  cwd: join(import.meta.dirname, ".."),
-  encoding: "utf8",
-});
-// Drizzle prints the paths it read before the DDL.
-const start = output.search(/^CREATE TABLE /m);
-assert.ok(start >= 0, "Drizzle did not export a schema");
+function exportSchema(config: string) {
+  const output = execFileSync(process.execPath, [kit, "export", "--sql", "--config", config], {
+    cwd: join(import.meta.dirname, ".."),
+    encoding: "utf8",
+  });
+  // Drizzle prints the paths it read before the DDL.
+  const start = output.search(/^CREATE TABLE /m);
+  assert.ok(start >= 0, "Drizzle did not export a schema");
+  return output
+    .slice(start)
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+}
+const full = exportSchema("drizzle.config.ts");
+const starter = exportSchema("drizzle.starter.config.ts");
+const shared = /^CREATE TABLE `(tokens|token_kinds)` /;
+assert.equal(full.filter((statement) => shared.test(statement)).length, 2);
+assert.deepEqual(
+  starter,
+  full.filter(
+    (statement) =>
+      !shared.test(statement) && !statement.startsWith("CREATE INDEX `tokens_user_id_idx`"),
+  ),
+);
 const suffix = randomUUID().replaceAll("-", "");
 const baseline = "baseline_" + suffix;
 const history = "history_" + suffix;
@@ -47,8 +65,8 @@ try {
     created.push(name);
   }
   await db.query("USE ??", [baseline]);
-  for (const statement of output.slice(start).split(";")) {
-    if (statement.trim()) await db.query(statement);
+  for (const statement of full) {
+    await db.query(statement);
   }
   const options = { ...LOCAL_ROOT, database: history };
   await migrate(options);

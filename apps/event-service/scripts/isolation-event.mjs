@@ -5,14 +5,15 @@ import { loadConfig } from "../src/config.ts";
 import { createDbPool } from "../src/db/pool.ts";
 import { configureEvent } from "../src/event-modules.ts";
 
-process.once("message", async ({ database, id, key, organizerId, claimsKey, screens, uid }) => {
+process.once("message", async ({ database, id, key, organizerId, legacy, screens, uid }) => {
   const pool = createDbPool(database);
   const config = loadConfig({
     DATABASE_URL: database,
     EVENT_ID: id,
     EVENT_SERVICE_KEY: key,
     SESSION_SECRET: crypto.randomUUID(),
-    CLAIMS_STAND_IN_KEY: claimsKey,
+    // The pinned #397 peer requires a local placeholder. It never gets the shared key.
+    ...(legacy && { CLAIMS_STAND_IN_KEY: "0".repeat(64) }),
     GEEKYKEY_PUBLIC_URL: screens,
     ORGANIZERS: organizerId,
   });

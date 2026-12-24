@@ -1,3 +1,6 @@
+import { serve } from "@hono/node-server";
+import { createBaseApp } from "../src/base-app.ts";
+import { claimsStandInRoutes } from "../src/claims-stand-in/routes.ts";
 import assert from "node:assert/strict";
 import { execFileSync, fork } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -70,7 +73,7 @@ async function disposableTiDB(t) {
   assert.fail("TiDB did not start");
 }
 
-async function event(t, root, id, key, organizerId) {
+async function databaseFor(t, root, id) {
   const sql = await createConnection(root);
   try {
     await sql.query("CREATE DATABASE ??", [id]);
@@ -82,16 +85,38 @@ async function event(t, root, id, key, organizerId) {
   const pool = createDbPool(database);
   t.after(() => pool.close());
 
+  return { database, db: pool.db };
+}
+
+async function sharedHost(t, root) {
+  const { db } = await databaseFor(t, root, "shared");
+  const host = createBaseApp();
+  host.use(async (c, next) => {
+    c.set("db", db);
+    await next();
+  });
+  host.route("/claims-stand-in/v1", claimsStandInRoutes({ key: claimsKey }));
+  const server = serve({ fetch: host.fetch, hostname: "127.0.0.1", port: 0 });
+  t.after(() => server.close());
+  await once(server, "listening");
+  return { db, url: "http://127.0.0.1:" + server.address().port };
+}
+
+async function event(t, root, id, key, organizerId) {
+  const { database, db } = await databaseFor(t, root, id);
   const app = await start(t, resolve(import.meta.dirname, "isolation-event.mjs"), {
     database,
     id,
     key,
     organizerId,
-    claimsKey,
+    legacy: process.env.ISOLATION_LEGACY_EVENT === "1",
     screens,
     uid,
   });
-  const db = pool.db;
+  if (process.env.ISOLATION_LEGACY_EVENT !== "1") {
+    assert.equal((await app.request("/claims-stand-in/v1/owners", post({ uids: [] }))).status, 404);
+    assert.equal((await app.request("/claims-stand-in/v1/token-kinds")).status, 404);
+  }
   const stationKey = "gk_sta_" + id;
   await db.insert(stations).values({
     id,
@@ -147,6 +172,7 @@ test("an event reset preserves shared token records and the other event", async 
   const root = await disposableTiDB(t);
   const aKey = "a".repeat(64),
     bKey = "b".repeat(64);
+  const shared = await sharedHost(t, root);
   const a = await event(t, root, "alpha", aKey, organizer);
   const b = await event(t, root, "bravo", bKey, owner);
 
@@ -160,6 +186,7 @@ test("an event reset preserves shared token records and the other event", async 
       issuer,
       screens,
       claimsKey,
+      claimsOrigin: shared.url,
       writer,
       admin,
       viewer,
@@ -299,13 +326,19 @@ test("an event reset preserves shared token records and the other event", async 
     );
   }
   const records = async () => ({
-    claims: await a.db.select().from(tokens),
-    kinds: await a.db.select().from(tokenKinds).orderBy(tokenKinds.uid),
+    claims: await shared.db.select().from(tokens),
+    kinds: await shared.db.select().from(tokenKinds).orderBy(tokenKinds.uid),
     users: await b.db.select().from(users).orderBy(users.id),
     taps: await b.db.select().from(taps),
     profile: await me(b.app, second.local),
   });
   const before = await records();
+  assert.equal(before.claims.length, 1);
+  assert.equal(before.claims[0].userId, owner);
+  for (const { db } of [a, b]) {
+    assert.deepEqual(await db.select().from(tokens), []);
+    assert.deepEqual(await db.select().from(tokenKinds), []);
+  }
   assert.equal(before.kinds[0].uid, uid);
   assert.ok(before.kinds[0].writtenAt);
   assert.deepEqual(before.kinds[1], { ...backup.tokens[0], writtenAt: null });

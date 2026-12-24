@@ -14,8 +14,7 @@ import {
 import { groupId, isoNow, isoTimestamp, stationId, userId } from "../db/columns.ts";
 
 /**
- * The Event side's tables. The claims stand-in's `tokens` is in
- * src/claims-stand-in/schema.ts, and no foreign key crosses between the two.
+ * Event tables have no foreign keys to shared token records.
  * Timestamps are ISO strings, not DATETIME: src/db/columns.ts says why.
  */
 

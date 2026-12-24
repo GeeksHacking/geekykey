@@ -133,7 +133,6 @@ export function testApp(
   const config = loadConfig({
     DATABASE_URL: localDatabaseUrl("geekykey_test"),
     DEV_AUTH_ENABLED: "true",
-    CLAIMS_STAND_IN_KEY: TEST_CLAIMS_STAND_IN_KEY,
     EVENT_SERVICE_KEY: TEST_EVENT_SERVICE_KEY,
     ...settings,
   });

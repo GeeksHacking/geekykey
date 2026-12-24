@@ -3,7 +3,6 @@ import { configureEvent, type EventDefinition, type EventModule } from "./event-
 import { isHintHuntGame } from "./event/hint-hunt.ts";
 import { createBaseApp } from "./base-app.ts";
 import { resetParticipants } from "./participant-reset.ts";
-import { claimsStandInRoutes } from "./claims-stand-in/routes.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db/pool.ts";
 import type { AnswersGame } from "./event/answers.ts";
@@ -55,12 +54,6 @@ export interface AppDeps {
 /**
  * The Event Service, with every route mounted, started with its settings and
  * its database. src/server.ts serves it.
- *
- * Its routes come from two areas: the Event side (src/event/) and the claims
- * stand-in (src/claims-stand-in/). Until the stand-in goes at the switch to
- * the Portal, they share this one server, its settings and its database pool.
- * Stations call the GeekyKey Service, apps/geekykey-service, which reaches
- * both through their routes.
  *
  * The Event side's base takes the games this event runs from here, as its
  * settings name them (src/showcase/), since it imports no game itself, and
@@ -171,9 +164,6 @@ export function createApp(config: Config, db: Db, deps: AppDeps = configureEvent
         now,
       }),
     );
-
-    // The claims stand-in: who owns each token, for the GeekyKey Service only.
-    app.route("/claims-stand-in/v1", claimsStandInRoutes({ key: config.claimsStandInKey }));
 
     return app;
   }

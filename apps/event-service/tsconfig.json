@@ -16,5 +16,12 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "scripts/*.ts", "test-support/*.ts", "drizzle.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "scripts/*.ts",
+    "test-support/*.ts",
+    "drizzle.config.ts",
+    "drizzle.starter.config.ts",
+    "vitest.config.ts"
+  ]
 }
