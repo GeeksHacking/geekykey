@@ -2,7 +2,9 @@ import asyncio
 import json
 import runpy
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pulumi
@@ -11,7 +13,6 @@ from pulumi.runtime import test as pulumi_test
 from pulumi.runtime.mocks import MockMonitor
 
 from catalog import Catalog, Retirement
-from test_evidence import signed_config
 
 
 class GoogleMocks(Mocks):
@@ -53,12 +54,9 @@ class Monitor(MockMonitor):
 
 
 def plan(data, stack, retirement=None, evidence=None):
-    if evidence is None:
-        evidence = (
-            signed_config(data, stack)
-            if Catalog.model_validate(data).select(stack).release
-            else {}
-        )
+    mock_gate = evidence is None
+    if mock_gate:
+        evidence = {"migrationTrust": {"repository": "example/alpha"}}
     monitor = Monitor()
     set_mocks(
         monitor.mocks,
@@ -82,6 +80,7 @@ def plan(data, stack, retirement=None, evidence=None):
     @pulumi_test
     def run():
         with (
+            patch("event.verify") if mock_gate else nullcontext(),
             patch("catalog.read_catalog", return_value=json.dumps(data)),
             patch.object(pulumi, "export") as export,
         ):
@@ -205,13 +204,45 @@ class EventTests(unittest.TestCase):
         self.assertEqual(outputs["proposed_registration"]["token_kinds"], "event")
 
     def test_missing_or_wrong_evidence_prevents_registration(self):
-        for config in [{}, signed_config(self.data, "ev-alpha-prod", phase="screens")]:
+        for config in [
+            {},
+            {"migrationTrust": {"repository": "GeeksHacking/event-template"}},
+        ]:
             with (
                 patch.object(Monitor, "RegisterResource") as register,
                 self.assertRaises((ValueError, pulumi.ConfigMissingError)),
             ):
                 plan(self.data, "ev-alpha-prod", evidence=config)
             register.assert_not_called()
+
+    def test_github_rejection_prevents_registration(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        (directory / "migration-receipt.json").write_bytes(
+            Path("fixtures/migration-v1.json").read_bytes()
+        )
+        (directory / "approval.json").write_text(
+            json.dumps(
+                {
+                    "nonce": "a" * 64,
+                    "run_id": 123,
+                    "run_attempt": 1,
+                    "purpose": "release",
+                }
+            )
+        )
+        with (
+            patch("evidence.operator_directory", return_value=directory),
+            patch("evidence.github", return_value=[]) as github,
+            patch.object(Monitor, "RegisterResource") as register,
+            self.assertRaises(ValueError),
+        ):
+            plan(
+                self.data,
+                "ev-alpha-prod",
+                evidence={"migrationTrust": {"repository": "external/alpha"}},
+            )
+        github.assert_called_once()
+        register.assert_not_called()
 
     def test_legacy_pins_do_not_block_another_stack(self):
         del self.alpha["release"]["commit"]
@@ -220,11 +251,11 @@ class EventTests(unittest.TestCase):
             plan(
                 self.data,
                 "ev-alpha-prod",
-                evidence=signed_config(self.data, "ev-alpha-prod"),
+                evidence={"migrationTrust": {"repository": "example/alpha"}},
             )
 
     def test_bootstrap(self):
-        resources, outputs, _ = plan(self.data, "ev-beta-prod")
+        resources, outputs, _ = plan(self.data, "ev-beta-prod", evidence={})
         self.assertFalse({"api", "invoke", "deploy"} & resources.keys())
         self.assertNotIn("proposed_registration", outputs)
         self.assertNotIn("IMAGE_DIGEST", outputs)

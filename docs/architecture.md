@@ -216,7 +216,7 @@ Automated backporting is **only a prototype**. The draft workflow (`backport-tem
 
 Today, showcase production and staging still run from the manual runbook ([infra/README.md](../infra/README.md)) on Google Cloud project `geekykey-b035a` (`asia-southeast1`), with TiDB Cloud on GeeksHacking's cluster and three Workers on GeeksHacking's Cloudflare account.
 
-`infra/event/` ([BAC-224](https://linear.app/geekykey/issue/BAC-224), [PR #400](https://github.com/GeeksHacking/geekykey/pull/400)) proposes one isolated Pulumi stack per new event and environment (`ev-<id>-stg` or `ev-<id>-prod`). No GeekyKey Pulumi stack is applied in the cloud yet. Portal owns its separate Pulumi project (`hackomania-infra`, Google project `hackomania-event-portal`).
+`infra/event/` ([BAC-224](https://linear.app/geekykey/issue/BAC-224), [PR #400](https://github.com/GeeksHacking/geekykey/pull/400)) proposes one isolated Pulumi stack per new event and environment (`ev-<id>-stg` or `ev-<id>-prod`). Bootstrap needs no migration evidence. A selected release requires [operator verification of a GitHub migration attestation](../infra/event/README.md#verify-a-migration-before-pulumi-runs) from an approved public downstream repository. Rollback, maintenance and retirement of released stacks still need a separate authorization path. No GeekyKey Pulumi stack is applied in the cloud yet. Portal owns its separate Pulumi project (`hackomania-infra`, Google project `hackomania-event-portal`).
 
 Resource ownership boundaries (full inventory in [`.scratch/repo-split/boundaries.md`](../.scratch/repo-split/boundaries.md) and [`inventory.md`](../.scratch/repo-split/inventory.md)):
 

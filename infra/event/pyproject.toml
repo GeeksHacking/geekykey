@@ -3,7 +3,6 @@ name = "geekykey-event"
 version = "0.1.0"
 requires-python = ">=3.12,<3.15"
 dependencies = [
-    "cryptography>=46,<50",
     "pulumi>=3.200,<4",
     "pulumi-gcp>=9,<11",
     "pydantic>=2.11,<3",

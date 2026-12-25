@@ -4,7 +4,7 @@ import pulumi
 from pulumi_gcp import artifactregistry, cloudrun, secretmanager, serviceaccount
 
 from catalog import Catalog, Event, Retirement
-from evidence import Approval, Receipt, verify
+from evidence import Trust, verify
 
 
 def provision(config: Catalog, event: Event, retirement: Retirement | None = None):
@@ -16,9 +16,8 @@ def provision(config: Catalog, event: Event, retirement: Retirement | None = Non
         verify(
             config,
             event,
-            stack.require("migrationPublicKey"),
-            Approval.model_validate(stack.require_object("migrationApproval")),
-            Receipt.model_validate(stack.require_object("migrationReceipt")),
+            Trust.model_validate(stack.require_object("migrationTrust")),
+            preview=pulumi.runtime.is_dry_run(),
         )
     project, region = config.project, config.region
     protected = retirement is None

@@ -1,4 +1,4 @@
-"""Reviewed public inputs. Physical names follow the stack, never a free-form override."""
+"""Reviewed operator inputs. Physical names follow the stack, never a free-form override."""
 
 from pathlib import Path
 from typing import Annotated, Literal

@@ -42,7 +42,10 @@ bash deploy/build-image.sh event-api:review
 The script compiles the starter locally. Docker receives only its bundle.
 Use a Linux amd64 builder for Cloud Run. The release operator supplies
 `handoff.IMAGE` as the destination for the approved image and records its
-registry digest and both secret versions in the stack's release entry.
+full commit SHA, registry digest and both secret versions in the stack's
+release entry. A local build cannot authorize rollout. The operator must
+verify the protected migration workflow's GitHub attestation under the
+stack lock before Pulumi can register release resources.
 Pulumi owns the service revision, settings and traffic.
 
 Cloud Run supplies `PORT`. The runtime reads `APP_SECRETS` as JSON with
@@ -53,7 +56,7 @@ Keep credentials out of build inputs and the web handoff.
 
 ## Prepare the screens
 
-Use the released stack's public `handoff` object as JSON on standard input.
+Use the released stack's private `handoff` object as JSON on standard input.
 The bootstrap output lacks the web settings. The example contains the
 minimum fields for a local review.
 
