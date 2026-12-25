@@ -4,12 +4,23 @@ import pulumi
 from pulumi_gcp import artifactregistry, cloudrun, secretmanager, serviceaccount
 
 from catalog import Catalog, Event, Retirement
+from evidence import Trust, verify
 
 
 def provision(config: Catalog, event: Event, retirement: Retirement | None = None):
     name = event.stack
     if retirement and retirement.stack != name:
         raise ValueError("Retirement review belongs to another stack")
+    if event.release is not None:
+        if retirement is not None:
+            raise ValueError("Release approval cannot authorize retirement")
+        stack = pulumi.Config()
+        verify(
+            config,
+            event,
+            Trust.model_validate(stack.require_object("migrationTrust")),
+            preview=pulumi.runtime.is_dry_run(),
+        )
     project, region = config.project, config.region
     protected = retirement is None
     opts = pulumi.ResourceOptions(protect=protected)
@@ -151,7 +162,7 @@ def provision(config: Catalog, event: Event, retirement: Retirement | None = Non
     )
     for label, member, role in [
         ("invoke", "allUsers", "roles/run.invoker"),
-        ("deploy", deployer.member, "roles/run.developer"),
+        ("deploy", deployer.member, "roles/run.viewer"),
     ]:
         cloudrun.IamMember(
             label,
@@ -164,6 +175,8 @@ def provision(config: Catalog, event: Event, retirement: Retirement | None = Non
         )
     return {
         **handoff,
+        "IMAGE_DIGEST": release.digest,
+        "RELEASE_COMMIT": release.commit,
         "SECRETS": f"APP_SECRETS={app}:{release.app_version}",
         "MIGRATION_SECRET": f"{migration}:{release.migration_version}",
         "web": {

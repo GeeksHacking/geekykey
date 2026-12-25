@@ -1,4 +1,4 @@
-"""Reviewed public inputs. Physical names follow the stack, never a free-form override."""
+"""Reviewed operator inputs. Physical names follow the stack, never a free-form override."""
 
 from pathlib import Path
 from typing import Annotated, Literal
@@ -28,6 +28,7 @@ class Inputs(BaseModel):
 
 
 class Release(Inputs):
+    commit: str | None = Field(default=None, pattern=r"^[a-f0-9]{40}$")
     digest: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
     app_version: PositiveInt
     migration_version: PositiveInt

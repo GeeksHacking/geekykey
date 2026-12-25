@@ -16,6 +16,7 @@
       "geekykey_service": "https://key-api.example.invalid",
       "geekykey_public": "https://key.example.invalid",
       "release": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "app_version": 2,
         "migration_version": 3

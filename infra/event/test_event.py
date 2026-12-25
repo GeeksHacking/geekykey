@@ -2,7 +2,9 @@ import asyncio
 import json
 import runpy
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pulumi
@@ -51,7 +53,10 @@ class Monitor(MockMonitor):
         return super().RegisterResource(request)
 
 
-def plan(data, stack, retirement=None):
+def plan(data, stack, retirement=None, evidence=None):
+    mock_gate = evidence is None
+    if mock_gate:
+        evidence = {"migrationTrust": {"repository": "example/alpha"}}
     monitor = Monitor()
     set_mocks(
         monitor.mocks,
@@ -60,13 +65,23 @@ def plan(data, stack, retirement=None):
         preview=True,
         monitor=monitor,
     )
+    if retirement is not None:
+        evidence = {**evidence, "retirement": retirement}
+    pulumi.runtime.set_all_config(
+        {
+            "geekykey-event:" + key: value
+            if isinstance(value, str)
+            else json.dumps(value)
+            for key, value in evidence.items()
+        }
+    )
     outputs = {}
 
     @pulumi_test
     def run():
         with (
+            patch("event.verify") if mock_gate else nullcontext(),
             patch("catalog.read_catalog", return_value=json.dumps(data)),
-            patch.object(pulumi.Config, "get_object", return_value=retirement),
             patch.object(pulumi, "export") as export,
         ):
             runpy.run_path("__main__.py")
@@ -102,7 +117,7 @@ class EventTests(unittest.TestCase):
         )
         grants = {
             "push": ("repository", name, "roles/artifactregistry.writer", deployer),
-            "deploy": ("service", name, "roles/run.developer", deployer),
+            "deploy": ("service", name, "roles/run.viewer", deployer),
             "invoke": ("service", name, "roles/run.invoker", "allUsers"),
             "read-app-secrets": (
                 "secretId",
@@ -156,6 +171,9 @@ class EventTests(unittest.TestCase):
         self.assertEqual(
             container["image"], outputs["IMAGE"] + "@" + self.alpha["release"]["digest"]
         )
+        self.assertEqual(outputs["IMAGE_DIGEST"], self.alpha["release"]["digest"])
+        self.assertEqual(outputs["RELEASE_COMMIT"], self.alpha["release"]["commit"])
+        self.assertNotIn("signature", str(outputs))
         env = {v["name"]: v for v in container["envs"]}
         self.assertEqual(
             env["APP_SECRETS"]["valueFrom"]["secretKeyRef"],
@@ -185,10 +203,62 @@ class EventTests(unittest.TestCase):
         self.assertEqual(env["GEEKYKEY_PUBLIC_URL"], self.alpha["geekykey_public"])
         self.assertEqual(outputs["proposed_registration"]["token_kinds"], "event")
 
+    def test_missing_or_wrong_evidence_prevents_registration(self):
+        for config in [
+            {},
+            {"migrationTrust": {"repository": "GeeksHacking/event-template"}},
+        ]:
+            with (
+                patch.object(Monitor, "RegisterResource") as register,
+                self.assertRaises((ValueError, pulumi.ConfigMissingError)),
+            ):
+                plan(self.data, "ev-alpha-prod", evidence=config)
+            register.assert_not_called()
+
+    def test_github_rejection_prevents_registration(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        (directory / "migration-receipt.json").write_bytes(
+            Path("fixtures/migration-v1.json").read_bytes()
+        )
+        (directory / "approval.json").write_text(
+            json.dumps(
+                {
+                    "nonce": "a" * 64,
+                    "run_id": 123,
+                    "run_attempt": 1,
+                    "purpose": "release",
+                }
+            )
+        )
+        with (
+            patch("evidence.operator_directory", return_value=directory),
+            patch("evidence.github", return_value=[]) as github,
+            patch.object(Monitor, "RegisterResource") as register,
+            self.assertRaises(ValueError),
+        ):
+            plan(
+                self.data,
+                "ev-alpha-prod",
+                evidence={"migrationTrust": {"repository": "external/alpha"}},
+            )
+        github.assert_called_once()
+        register.assert_not_called()
+
+    def test_legacy_pins_do_not_block_another_stack(self):
+        del self.alpha["release"]["commit"]
+        plan(self.data, "ev-beta-prod")
+        with self.assertRaisesRegex(ValueError, "reviewed commit"):
+            plan(
+                self.data,
+                "ev-alpha-prod",
+                evidence={"migrationTrust": {"repository": "example/alpha"}},
+            )
+
     def test_bootstrap(self):
-        resources, outputs, _ = plan(self.data, "ev-beta-prod")
+        resources, outputs, _ = plan(self.data, "ev-beta-prod", evidence={})
         self.assertFalse({"api", "invoke", "deploy"} & resources.keys())
         self.assertNotIn("proposed_registration", outputs)
+        self.assertNotIn("IMAGE_DIGEST", outputs)
         self.assertEqual(outputs["APP_SECRET_ID"], "ev-beta-prod-app-secrets")
 
     def test_add_and_retire(self):
@@ -241,11 +311,15 @@ class EventTests(unittest.TestCase):
             "kinds_detached": True,
             "survivors_verified": True,
         }
-        retired, _, protected = plan(self.data, review["stack"], review)
+        with self.assertRaisesRegex(ValueError, "cannot authorize retirement"):
+            plan(self.data, review["stack"], review, evidence={})
+        bootstrap = dict(self.data, events=[dict(self.alpha, release=None)])
+        original, _, _ = plan(bootstrap, review["stack"])
+        retired, _, protected = plan(bootstrap, review["stack"], review)
         self.assertFalse(any(protected.values()))
         self.assertEqual(
             retired,
-            {k: v for k, v in first[review["stack"]][0].items() if k != "release"},
+            {k: v for k, v in original.items() if k != "release"},
         )
         for key in review.keys() - {"stack"}:
             with self.assertRaises(ValueError):

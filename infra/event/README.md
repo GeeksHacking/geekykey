@@ -29,7 +29,7 @@ effective permissions, data isolation or live routing.
 
 ## Prepare a stack
 
-Keep one reviewed copy of the public catalog for all new events. Supply it as
+Keep one private, reviewed copy of the catalog for all new events. Supply it as
 `catalog.json` beside the program. [The example](catalog.example.json) uses
 fictional hosts and pins. It shows beta before its first release and alpha
 afterwards. Never put credentials in this file or in Pulumi config.
@@ -46,7 +46,7 @@ For example, `ev-alpha-prod` owns the following resources.
 | Resource | Access |
 | --- | --- |
 | Runtime account `ev-alpha-prod` | Reads `ev-alpha-prod-app-secrets` |
-| Release account `ev-alpha-prod-deployer` | Reads `ev-alpha-prod-migration-database-url`, acts as that runtime, writes to the event image repository and has Run Developer on the event service |
+| Release account `ev-alpha-prod-deployer` | Reads `ev-alpha-prod-migration-database-url`, acts as that runtime, writes to the event image repository and has Run Viewer on the event service |
 | Docker repository `ev-alpha-prod` | Holds that stack's images |
 | Cloud Run service `ev-alpha-prod` | Accepts public requests once released. Runs the pinned digest and reads the pinned app bundle |
 
@@ -64,7 +64,9 @@ named secret's enabled versions. Disable superseded versions after rollout.
    Keep the existing `github` pool and its provider unchanged. Restrict tokens
    to approved owner and repository pairs, the protected `refs/heads/main`
    branch and the matching protected GitHub environment. Require the named
-   reviewer there. Both staging and production use main in this slice.
+   reviewer there. Restrict the provider to manual dispatch of
+   `.github/workflows/release.yml` on main. Exclude evidence environments
+   from cloud trust. Both staging and production use main in this slice.
    Map `attribute.release` from verified claims to
    `<repository_owner_id>_<repository_id>_<environment>_main`. For alpha
    production the value is `100_101_production_main`. Reject missing claims
@@ -74,7 +76,7 @@ named secret's enabled versions. Disable superseded versions after rollout.
 3. Review a bootstrap preview with no `release` field. Expect two accounts,
    one repository, two empty secrets and five individual grants. No Cloud Run
    service exists yet. After separate approval, the operator can provision
-   these resources and use the public `handoff` output for the next steps.
+   these resources and use the private `handoff` output for the next steps.
 
 ## Release inputs
 
@@ -84,12 +86,12 @@ named secret's enabled versions. Disable superseded versions after rollout.
   Keep backups outside the stack. Run the event's journal in order before
   moving traffic. Never copy showcase claims, writer data or token kinds.
 * The event credential contact versions the app bundle with `DATABASE_URL`,
-  `SESSION_SECRET` and a fresh `EVENT_SERVICE_KEY`. Use a starter image that
-  boots with those three fields. The current showcase build requires
-  `CLAIMS_STAND_IN_KEY`. Wait for the starter change before testing a real
-  release. Never give the starter the shared key. Version the separate
+  `SESSION_SECRET` and a fresh `EVENT_SERVICE_KEY`. The starter accepts those three
+  fields. Only the showcase needs `CLAIMS_STAND_IN_KEY`. Never give the
+  starter the shared key. Version the separate
   migration URL for the migration job as `TIDB_MIGRATION_URL`.
-* Push the build to `handoff.IMAGE`. Review its SHA-256 digest and both
+* Push the build to `handoff.IMAGE`. Review the full lowercase Git commit
+  SHA (`release.commit`), SHA-256 digest and both
   positive version numbers together in `release`. Serialize migrations and
   releases per stack. Pulumi owns the revision and sends all traffic to the
   latest ready revision. Keep migrations compatible with rollback. Set
@@ -109,9 +111,106 @@ Before adoption, review provider previews for adding beta and removing alpha,
 test the release in a disposable environment and agree on backup retention.
 New release jobs and any imports of existing deployments need separate review.
 
-## Retire one stack
+## Verify a migration before Pulumi runs
 
-Keep the catalog entry and its release pins in place. Stop sign-ins and
+Leave releases disabled pending a disposable trial, approval of the state
+and lock store, and a recovery procedure. Bootstrap has no evidence check.
+Every preview and update that selects a release runs [the verifier](evidence.py)
+before registering resources. A failed check leaves existing services running.
+The showcase deployment process does not change.
+
+### Prepare the operator account
+
+Use one trusted operator account on one host with persistent private storage.
+Only infrastructure owners may change its tools, program, catalog, stack
+configuration and state. Use a reviewed GitHub CLI (tested locally with
+2.97.0) with read access to attestations, Actions and contents on github.com.
+Pulumi marks the handoff as secret. Read it only in the private operator
+session. Keep previews, state and logs private too. Verification needs network
+access. Do not run this program in the event repository or on its runners.
+
+Pin the exact case-sensitive downstream repository in each stack. Confirm
+the catalog's numeric owner and repository IDs independently. Set `approver`
+to the GitHub login required in both the target and `<target>-evidence`
+environments. Require protected main only, no bypass and no self-review.
+Use a public non-fork repository. An external organisation can supply its
+own repository, IDs and reviewer after the infrastructure owner approves
+its trust grant. The template itself cannot release.
+
+```yaml
+config:
+  geekykey-event:migrationTrust:
+    repository: example/alpha
+```
+
+### Release under one lock
+
+1. Acquire the exclusive stack lock before publish. Hold it through migration,
+   Pulumi preview and update, screens and final checks. Freeze main, catalog,
+   dispatches and environment settings. Save the previous revision, pins,
+   Worker version, routes and database backup. GitHub concurrency and Pulumi's
+   state lock each cover only part of this operation.
+2. Check the [producer contract](producer.md) at the approved commit. Review
+   the image digest, migration journal and both secret versions. Generate a
+   fresh random 32-byte nonce for the private plan. Follow the downstream
+   activation guide to dispatch `migrate`. Before approving, independently
+   record the plan nonce, selected run ID, attempt and purpose under the lock.
+   Check the plan hash and target before each environment approval.
+3. Use `umask 077` and a persistent operator-only directory
+   `~/.local/state/geekykey/<stack>/` (mode 0700). Write the independent
+   record as `approval.json` there. Never derive it from the receipt. The
+   following values are fictional.
+
+```json
+{"nonce":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","run_id":123,"run_attempt":1,"purpose":"release"}
+```
+
+4. Wait for the entire run to succeed. Place the private
+   `migration-receipt.json` in that directory. The program reconstructs every
+   field except the two timestamps. It checks the [verified CLI result](https://cli.github.com/manual/gh_attestation_verify),
+   [job records](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt),
+   [approvals and latest attempt](https://docs.github.com/en/rest/actions/workflow-runs)
+   and [protected main](https://docs.github.com/en/rest/branches/branches#get-a-branch).
+   Migration completion must be less than 30 minutes old.
+5. Review the preview. Recheck the lock, latest dispatch, registry digest,
+   pins and stack state before applying. The update reserves the run and
+   nonce before resource registration, even if a later provider call fails.
+   Preserve the `used-*` and `nonce-*` files permanently. Preview does not
+   consume evidence. Never restore a previous ledger or reuse a saved plan.
+6. Check the serving revision and traffic. Refresh the private screens
+   handoff including `IMAGE_DIGEST` and `RELEASE_COMMIT`. Verify the same pins
+   and health before publishing screens. Record the outcome, archive the
+   receipt and approval privately outside the active directory, remove the
+   temporary run and plan secrets and release the lock.
+
+The files prevent reuse on that host. They cannot coordinate multiple hosts,
+detect a lost lock or rule out another dispatch after the final GitHub read.
+Stop on lock loss, expiry, cancellation, partial DDL, failed verification or
+drift. Close the approval and reconcile with the database owner before any
+retry. An unsuccessful workflow can still have changed the database.
+
+### Recovery and maintenance
+
+Only a fresh release is supported. Maintenance, retirement of a released
+stack and rollback to earlier pins need a separate reviewed authorization
+path before adoption. Never replay evidence, remove `release`, delete a
+reservation or rerun migrations to authorize rollback. Under the lock,
+isolate traffic if necessary and review the prior digest, schema compatibility,
+enabled secret versions, Worker and routes with the database owner. Use an
+approved recovery procedure or plan a forward repair. Keep the operation
+blocked if neither is available.
+
+This proposal reduces the event account's Run grant to Viewer so the job can
+inspect rollout without writing traffic. Review inherited grants too. For any
+previously applied experimental stack, reconcile the protected Developer
+grant separately before enabling jobs. Reject service replacement or deletion.
+Leave the manual staging and production deployments unchanged.
+
+## Retire a bootstrap stack
+
+Use this procedure only for a stack that has never had a release. Check
+the stack history first. Never remove release pins to enable retirement.
+Keep the catalog entry in place. Stop sign-ins and
 station traffic, drain retries and retain a restricted backup. The shared
 owner removes that registration and revokes the Worker key. Check claims and
 kind lookups for remaining dependencies and verify the surviving event.
