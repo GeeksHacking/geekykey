@@ -206,9 +206,11 @@ previously applied experimental stack, reconcile the protected Developer
 grant separately before enabling jobs. Reject service replacement or deletion.
 Leave the manual staging and production deployments unchanged.
 
-## Retire one stack
+## Retire a bootstrap stack
 
-Keep the catalog entry and its release pins in place. Stop sign-ins and
+Use this procedure only for a stack that has never had a release. Check
+the stack history first. Never remove release pins to enable retirement.
+Keep the catalog entry in place. Stop sign-ins and
 station traffic, drain retries and retain a restricted backup. The shared
 owner removes that registration and revokes the Worker key. Check claims and
 kind lookups for remaining dependencies and verify the surviving event.

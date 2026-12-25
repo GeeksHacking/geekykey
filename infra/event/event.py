@@ -12,6 +12,8 @@ def provision(config: Catalog, event: Event, retirement: Retirement | None = Non
     if retirement and retirement.stack != name:
         raise ValueError("Retirement review belongs to another stack")
     if event.release is not None:
+        if retirement is not None:
+            raise ValueError("Release approval cannot authorize retirement")
         stack = pulumi.Config()
         verify(
             config,

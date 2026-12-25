@@ -311,11 +311,15 @@ class EventTests(unittest.TestCase):
             "kinds_detached": True,
             "survivors_verified": True,
         }
-        retired, _, protected = plan(self.data, review["stack"], review)
+        with self.assertRaisesRegex(ValueError, "cannot authorize retirement"):
+            plan(self.data, review["stack"], review, evidence={})
+        bootstrap = dict(self.data, events=[dict(self.alpha, release=None)])
+        original, _, _ = plan(bootstrap, review["stack"])
+        retired, _, protected = plan(bootstrap, review["stack"], review)
         self.assertFalse(any(protected.values()))
         self.assertEqual(
             retired,
-            {k: v for k, v in first[review["stack"]][0].items() if k != "release"},
+            {k: v for k, v in original.items() if k != "release"},
         )
         for key in review.keys() - {"stack"}:
             with self.assertRaises(ValueError):
