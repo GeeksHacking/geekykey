@@ -1,0 +1,74 @@
+name: Propose an event template fix
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  backport:
+    if: >-
+      github.repository_owner == 'GeeksHacking' &&
+      github.repository != 'GeeksHacking/event-template' &&
+      github.event.repository.private == false &&
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'backport-template')
+    environment: template-backport
+    runs-on: ubuntu-latest
+    concurrency: template-backport-${{ github.event.pull_request.number }}
+    steps:
+      - name: Download the reviewed diff without checking out event code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" -H 'Accept: application/vnd.github.diff' > "$RUNNER_TEMP/change.diff"
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        id: app
+        with:
+          client-id: ${{ vars.BACKPORT_CLIENT_ID }}
+          private-key: ${{ secrets.BACKPORT_PRIVATE_KEY }}
+          owner: GeeksHacking
+          repositories: event-template
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GeeksHacking/event-template
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+      - name: Reject conflicts, mixed changes and non-source files
+        env:
+          FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          git apply --cached "$RUNNER_TEMP/change.diff"
+          python3 - <<'PY'
+          import os, re, subprocess
+          rows = subprocess.check_output(['git','diff','--cached','--raw','--no-renames','-z']).split(b'\0')[:-1]
+          if not rows or len(rows) != 2 * int(os.environ['FILES']):
+              raise SystemExit('Incomplete diff or rename. Port manually.')
+          for meta, path in zip(rows[::2], rows[1::2]):
+              if not re.fullmatch(rb'apps/event-(web|service)/src/(?:[\w-]+/)*[\w.-]+\.(?:ts|tsx|css)', path):
+                  raise SystemExit('Outside shared source paths. Split the PR.')
+              if not re.match(rb':(?:100644|000000) (?:100644|000000) ', meta):
+                  raise SystemExit('Only regular source files are allowed.')
+          PY
+      - name: Open one draft per event PR
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          target=GeeksHacking/event-template
+          branch="backport/${GITHUB_REPOSITORY#*/}-$PR"
+          existing=$(gh pr list -R "$target" --state all --head "$branch" --json number --jq 'length')
+          if [ "$existing" != 0 ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          title="chore(infra): backport $GITHUB_REPOSITORY#$PR"
+          git commit -m "$title"
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create -R "$target" --draft --base main --head "$branch" --title "$title" \
+            --body "Source https://github.com/$GITHUB_REPOSITORY/pull/$PR. Review for event-specific content, check regression tests and update the title before merging."
