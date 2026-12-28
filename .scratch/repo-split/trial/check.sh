@@ -4,18 +4,14 @@ export WRANGLER_SEND_METRICS=false ASTRO_TELEMETRY_DISABLED=1
 unset NODE_PATH
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$1"
-[[ -d vendor && ! -e packages ]]
+[[ ! -e vendor && -d packages ]]
+if [[ -f .gitmodules ]]; then
+  [[ $(git rev-parse :packages) == "$(git -C packages rev-parse HEAD)" ]]
+fi
 pnpm install --frozen-lockfile
 for package in handoff login-link; do
   path=$(realpath apps/*-service/node_modules/@*/"$package")
-  [[ $path == "$PWD"/node_modules/.pnpm/* && -f $path/dist/index.js ]]
-  node -e '
-    const p = require(process.argv[1]);
-    const dep = process.argv[2];
-    const deps = require(process.argv[3]).dependencies;
-    const pin = deps["@geekshacking/" + dep] ?? deps["@geekykey/" + dep];
-    if (p.name !== "@geekshacking/" + dep || pin !== "file:../../vendor/geekshacking-" + dep + "-" + p.version + ".tgz") process.exit(1);
-  ' "$path/package.json" "$package" "$PWD"/apps/*-service/package.json
+  [[ $path == "$PWD/packages/$package" && -f $path/src/index.ts ]]
 done
 
 check_starter() {
