@@ -112,6 +112,8 @@ await run(async (call) => {
 })
 
 await run(async (call, empty) => {
+  const sampleSize = 500
+  const batchSize = 25
   const groups = {}
   async function record(name, action, params, expected = 'ok') {
     const r = await call(action, params)
@@ -119,8 +121,9 @@ await run(async (call, empty) => {
     ;(groups[name] ??= []).push(r)
     return r
   }
-  for (let offset = 0; offset < 500; offset += 25) {
-    await many(25, async (i) => {
+  for (let offset = 0; offset < sampleSize; offset += batchSize) {
+    const batchCount = Math.min(batchSize, sampleSize - offset)
+    await many(batchCount, async (i) => {
       const subject = 'user-' + String(offset + i).padStart(4, '0')
       for (const event of ['alpha', 'beta']) {
         const owner = { subject, event }
@@ -134,16 +137,16 @@ await run(async (call, empty) => {
       }
       assert.equal((await record('picker', 'picker', { subject })).data[0].length, 2)
     })
-    if ([100, 250, 500].includes(offset + 25))
-      console.log(offset + 25, empty, (await call('counts')).size)
+    if ([100, 250, sampleSize].includes(offset + batchCount))
+      console.log(offset + batchCount, empty, (await call('counts')).size)
   }
-  assert.deepEqual(await counts(call), [5000, 1000, 5000])
+  assert.deepEqual(await counts(call), [sampleSize * 10, sampleSize * 2, sampleSize * 10])
   for (const [name, rows] of Object.entries(groups)) console.log(name, stats(rows))
   const total = stats(Object.values(groups).flat())
   console.log('total', total)
   const growth = (await call('counts')).size - empty
   for (const n of [500, 1000, 2000, 2500, 5000]) {
-    const scale = n / 500
+    const scale = n / sampleSize
     const requests = total.requests * scale + 20 * n
     console.log({
       participants: n,
