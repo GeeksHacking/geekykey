@@ -1,19 +1,19 @@
-"""Export pinned Git trees and give each consumer its own package archives."""
+"""Export pinned Git trees and initialise each candidate at its shared gitlink."""
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import yaml
 import starter
 
 MAIN = "4524ac77f741221ecbbe8471537709594e408137"
-PRODUCER = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+HEAD = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 root = Path(sys.argv[1]).resolve()
 candidate = sys.argv[2] if len(sys.argv) > 2 else "event"
 if candidate not in ("event", "geekykey", "both"):
     raise ValueError("unknown consumer")
-print("main", MAIN, "producer", PRODUCER, flush=True)
+pin = subprocess.check_output(["git", "rev-parse", "HEAD:packages"], text=True).strip()
+print("main", MAIN, "shared", pin, flush=True)
 
 
 def run(directory, *args):
@@ -32,6 +32,15 @@ def export(name, *paths, revision=MAIN):
         subprocess.run(["tar", "-xC", dest], stdin=archive.stdout, check=True)
         if archive.wait():
             raise RuntimeError("archive failed")
+    if revision == HEAD:
+        # git archive omits submodule contents. Use the local object store so
+        # an unpublished pin can be rehearsed without changing the public URL.
+        run(dest, "git", "init", "-q")
+        run(dest, "git", "add", ".gitmodules")
+        run(dest, "git", "update-index", "--add", "--cacheinfo", f"160000,{pin},packages")
+        run(dest, "git", "config", "submodule.packages.url", str(Path("packages").resolve()))
+        run(dest, "git", "-c", "protocol.file.allow=always", "submodule", "update", "--init", "packages")
+        run(dest, "git", "submodule", "sync", "--", "packages")
     manifest = dest / "package.json"
     package = json.loads(manifest.read_text())
     scripts = {}
@@ -47,46 +56,32 @@ def export(name, *paths, revision=MAIN):
     return dest
 
 
-producer = export("producer", "packages", revision=PRODUCER)
-run(producer, "pnpm", "install", "--frozen-lockfile")
-run(producer, "pnpm", "-r", "test")
-run(producer, "pnpm", "-r", "pack", "--pack-destination", str(producer))
-
 for name, side, extras in [
     ("event-template", "event", []),
     ("geekykey", "geekykey", ["apps/updates", "firmware"]),
 ]:
-    revision = PRODUCER if candidate in (side, "both") else MAIN
+    revision = HEAD if candidate in (side, "both") else MAIN
     print(name, revision, flush=True)
     clean = side == "event" and candidate != "geekykey"
     paths = starter.starter_paths(revision) if clean else [f"apps/{side}-service", f"apps/{side}-web", *extras]
     # The old peer is only a compatibility fixture. Never label it a template.
     directory = "event-peer" if side == "event" and not clean else name
-    dest = export(directory, *paths, revision=revision)
+    # The historical peer keeps its original package sources and scope.
+    shared = ".gitmodules" if revision == HEAD else "packages"
+    dest = export(directory, shared, *paths, revision=revision)
     if clean:
         starter.prepare(dest)
-    (dest / "vendor").mkdir()
     for suffix in ("service", "web"):
         manifest = dest / f"apps/{side}-{suffix}/package.json"
         package = json.loads(manifest.read_text())
-        if suffix == "service":
-            for dep in ("handoff", "login-link"):
-                version = json.loads((producer / "packages" / dep / "package.json").read_text())["version"]
-                archive = f"geekshacking-{dep}-{version}.tgz"
-                shutil.copyfile(producer / archive, dest / "vendor" / archive)
-                scope = "@geekshacking" if revision == PRODUCER else "@geekykey"
-                package["dependencies"][scope + "/" + dep] = "file:../../vendor/" + archive
         if clean:
             package["scripts"] = starter.scripts_for(suffix, package["scripts"])
         elif side == "event":
             package["scripts"]["build"] = package["scripts"]["build:starter"]
         write(manifest, package)
-        if clean:
-            # Format the transformed sources before a consumer commits the export.
-            run(manifest.parent, producer / "packages/handoff/node_modules/.bin/oxfmt")
     run(dest, "pnpm", "install", "--lockfile-only", "--no-frozen-lockfile")
-    lock = (dest / "pnpm-lock.yaml").read_text()
-    if "workspace:" in lock or "version: link:" in lock or lock.count("tarball: file:") != 2:
-        raise RuntimeError("expected two local archive pins and no workspace links")
     if clean:
+        run(dest, "pnpm", "install", "--frozen-lockfile")
+        for suffix in ("service", "web"):
+            run(dest / f"apps/event-{suffix}", "pnpm", "exec", "oxfmt")
         run(dest, "python3", str(starter.HERE / "check-source.py"))

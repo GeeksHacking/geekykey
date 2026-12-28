@@ -16,8 +16,6 @@ ci.yml | audit | Shared GeekyKey
 deploy.yml | event-service | Event
 deploy.yml | deploy | Event
 event-service.yml | event-service | Event
-release-package.yml | verify | Shared GeekyKey
-release-package.yml | publish | Shared GeekyKey
 
 ## Drizzle history
 

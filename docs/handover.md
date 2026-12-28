@@ -124,8 +124,7 @@ the showcase. See [architecture.md](architecture.md) for details and commands.
 - **Claims stand-in isolated to the showcase (BAC-220, PR #401).** Only `src/server.ts` mounts
   `/claims-stand-in/v1` and accepts `CLAIMS_STAND_IN_KEY`. Do not remove the showcase service while
   both shared Workers still point `CLAIMS_STAND_IN_URL` at it.
-- **Shared packages run outside the workspace (BAC-222, PR #389, #398).** `@geekshacking/handoff`
-  `0.1.1` and `@geekshacking/login-link` `0.1.0` pack as private tarballs.
+- Both services import handoff and login-link from the `packages/` submodule. See the [upgrade steps](../packages/README.md).
 - **Standalone event starter export and cross-revision CI (BAC-220, PR #402; BAC-226, PR #399).**
   Local export produces a blank event with `drizzle-starter/0000_event_baseline.sql` (24 tables, no
   shared tables) and deployment files.
@@ -141,8 +140,7 @@ The handover listed four changes; here is where each stands after PR #402:
 - **Removing the claims stand-in once Portal has tag APIs:** optional Portal ownership is merged
   behind a flag (BAC-219), but legacy token kinds and staging/reconciliation gates still depend on
   the stand-in.
-- **Moving the Event Service and screens to their own repo:** local export works (PR #402), but
-  Julian approved Apache 2.0 for the starter and shared packages. Asset review and npm setup remain open.
+- New events start from [event-template](https://github.com/GeeksHacking/event-template). Confirm the shared repository licence with Julian before distributing the packages.
 - **Infrastructure as code for Google Cloud:** `infra/event/` exists with mock tests (BAC-224),
   while showcase production and staging still run from the manual runbook (`infra/README.md`).
 

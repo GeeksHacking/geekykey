@@ -5,7 +5,7 @@ It pins the GeekyKey consumer to main at
 `4524ac77f741221ecbbe8471537709594e408137`, the merge of
 [PR #397](https://github.com/GeeksHacking/geekykey/pull/397).
 Commit changes before running. The hashes
-in `pins.sha256` detect changes to either archive or consumer lockfile.
+in `pins.sha256` detect changes to the consumer lockfiles.
 
 The [earlier trial results](evidence.txt) cover the full source export before filtering.
 
@@ -27,19 +27,12 @@ Run the whole command again for a clean retry.
 
 [extract.py](extract.py) uses Git archives so local environment files and
 installed modules stay behind. Each root retains pnpm's supply chain settings.
-The script drops unrelated lockfile importers, resolves the two local archives
-and checks the resulting locks and archive bytes against [pins.sha256](pins.sha256).
-[check.sh](check.sh) installs each side with its own frozen lockfile and verifies
-the installed package names, versions and compiled entry points inside that root.
-The two apps on each side share a local pnpm root. Neither service can use
-`workspace:*`, a link to the other checkout or the producer's source.
-
-| Directory | Contents and dependencies |
-| --- | --- |
-| producer | GeekyKey owns `@geekshacking/handoff` 0.1.1 for wire schemas and `@geekshacking/login-link` 0.1.0 for login links and token references. pnpm packs JavaScript and declarations after the package tests. |
-| event-template | The filtered Event Service and Event Web use the starter entry points. Each service dependency points to a versioned tarball under this root's `vendor`. |
-| geekykey | GeekyKey Service, GeekyKey Web, updates and firmware. The Worker consumes its own copies of both archives. Its tests fake external services. The build uses Wrangler's dry run. |
-| event and recipient | Independent local copies of the original template with different card headings. Each installs from its own lockfile and archives. |
+The script drops unrelated lockfile importers. Each candidate gets a separate
+Git checkout of the shared commit from `HEAD:packages`. Initialise the submodule
+before running. The script uses its local objects and restores the public URL.
+The old GeekyKey peer retains the workspace packages from its own revision.
+[check.sh](check.sh) verifies both imports resolve inside each consumer.
+The propagation trial clones the template recursively for both event copies.
 
 ## Check the starter on its own
 
@@ -73,8 +66,7 @@ runs a Worker dry run. See the [deployment guide](../deploy/README.md).
 ## Before release
 
 * Julian approved Apache 2.0 for the reusable starter and shared packages. Review
-  the export for third-party assets and notices. Keep npm publishing disabled
-  until the release owner configures approvals and trusted publishing.
+  the export for third-party assets and notices.
 * [BAC-226](integration.md) covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.
@@ -98,9 +90,5 @@ heading survives in the built site. The tags exist only in the trial.
    Existing copies need an explicit upgrade PR each. Apply the reviewed diff
    since that event's last template tag, check local customisations, run
    frozen installs, builds and tests, then record the new tag.
-4. For a shared package fix, change its source in GeekyKey. Bump just that
-   package, test its archive and check the previous reader and writer. Once
-   publication is approved, release through the agreed registry. Upgrade
-   exact pins and lockfiles separately in the template and each consumer.
-   Restore the previous image, pins and lockfile to roll back. Follow the
-   [wire compatibility sequence](../../../packages/README.md) for breaking changes.
+4. Fix shared packages in `GeeksHacking/geekykey-shared`. Follow the
+   [upgrade and rollback steps](../../../packages/README.md) in each consumer.

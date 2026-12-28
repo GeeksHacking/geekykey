@@ -25,8 +25,6 @@ for path in Path(".").rglob("*"):
                  r"|/(seed|load-token-kinds|isolation-|event-isolation|art-data|voxel-data|what-stays)"
                  r"|^infra/|/drizzle-starter/|^apps/.*/Dockerfile|/wrangler\.jsonc", str(path)):
         raise SystemExit(f"Unexpected starter file: {path}")
-    if path.parent == Path("vendor") and path.suffix == ".tgz":
-        continue
     source = path.read_text()
     if path == Path("deploy/check.sh"):
         source = source.replace("/claims-stand-in/v1/", "")

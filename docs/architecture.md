@@ -11,9 +11,9 @@ For the local quick start, see [getting started](getting-started.md). For deploy
 | Sign-in | Portal OIDC sign-in through GeekyKey is implemented on `main` and configured for production ([ADR 0010](adr/0010-geekykey-signs-portal-users-in-to-events.md), [portal-sign-in.md](portal-sign-in.md)). The deployed showcase rollback revision keeps its original Firebase sign-in ([ADR 0004](adr/0004-the-showcase-logs-in-through-firebase.md)). | Retire the Firebase rollback revision and reverse login-link flow ([ADR 0007](adr/0007-an-event-service-logs-a-user-in-on-the-geekykey-screens.md)) only after Portal cutover and approval. |
 | Token ownership | Both shared Workers still default to the claims stand-in on the showcase Event Service. Optional Portal ownership ([BAC-219](https://linear.app/geekykey/issue/BAC-219)) is merged behind `PORTAL_CLAIMS_ENABLED`, which stays off by default. | Enable `PORTAL_CLAIMS_ENABLED` only after staging tests, Portal #249 and #237 checks, write freeze and reconciliation, and legacy token-kind migration. |
 | Organiser and admin roles | Event Services read static Portal UUID lists from `ORGANIZERS` and `MAP_SCREENS`. GeekyKey reads `GEEKYKEY_ADMINS` and `TOKEN_KIND_VIEWERS`. | Portal event permissions are drafted in open [PR #387](https://github.com/GeeksHacking/geekykey/pull/387) (BAC-217). Admin and viewer UUIDs need verification under BAC-228. |
-| Event codebase | This monorepo holds the showcase (`src/server.ts`), modular event code (`configureEvent`), optional modules (BAC-223), event-local token kinds (ADR 0011), and a local starter exporter (PR #402). | Publish the starter to the existing `GeeksHacking/event-template` repository after the export review (BAC-225). |
-| Database schema | Production and staging run historical `drizzle/` migrations `0000` to `0035`, which include `tokens` and `token_kinds`. Fresh exported events get `drizzle-starter/0000_event_baseline.sql` as their own `drizzle/` journal (24 event tables, no shared tables). | Adopt the single-baseline journal in the extracted template repository once BAC-225 clears publication. Keep historical migrations intact for the showcase. |
-| Shared packages | `@geekshacking/handoff` `0.1.1` and `@geekshacking/login-link` `0.1.0` are `"private": true`. The monorepo uses `workspace:*`. Local exports copy versioned `.tgz` tarballs into `vendor/`. | Confirm the release owner before publishing packages. |
+| Event codebase | This monorepo holds the showcase (`src/server.ts`), modular event code (`configureEvent`), optional modules (BAC-223), event-local token kinds (ADR 0011), and a local starter exporter (PR #402). | Keep [event-template](https://github.com/GeeksHacking/event-template) and each event on reviewed pins. |
+| Database schema | Production and staging run historical `drizzle/` migrations `0000` to `0035`, which include `tokens` and `token_kinds`. Fresh exported events get `drizzle-starter/0000_event_baseline.sql` as their own `drizzle/` journal (24 event tables, no shared tables). | Use the single-baseline journal in new events. Keep historical migrations intact for the showcase. |
+| Shared packages | GeekyKey pins both private workspaces at one `packages/` gitlink. | Review each consumer upgrade independently. |
 | Template backports | Manual PR workflow: isolate reusable fixes, copy them by hand, and track upgrade PRs per event. | A prototype GitHub Actions workflow lives on open [PR #391](https://github.com/GeeksHacking/geekykey/pull/391) (`docs/bac-220-template-notes`), outside `.github/workflows/`. |
 | Infrastructure | Showcase production and staging run from the manual runbook ([infra/README.md](../infra/README.md)) and `.github/workflows/deploy.yml`. Production Workers deploy through Workers Builds; `geekykey-service-staging` deploys by hand on Adam's Cloudflare account. | `infra/event/` holds an unapplied Pulumi program (BAC-224, [PR #400](https://github.com/GeeksHacking/geekykey/pull/400)) tested with mocks only. Live state backend, `event-releases` WIF pool, and provider trials remain pending. |
 | Token writer uploads | Production keeps `TOKEN_WRITER_KEY_HASH` unset, so uploads return `401`. Admins paste the writer log on the Token kinds screen. | Finish HAR-31 board verification on Zi Tao's hardware and set `TOKEN_WRITER_KEY_HASH` on the Worker. |
@@ -78,7 +78,7 @@ Before rollout, align the draft agreement and GeekyKey client with the approved 
 | Event data and branding | `src/showcase/` games and questions, `apps/event-web/src/showcase/profile.ts`, floor plan, exhibit route, demo fixtures, and dev seeds. | Blank venue plan and generic card text in `apps/event-web/src/starter/profile.ts`, placeholder avatar shapes, live HTTP client only. |
 | Optional modules | All showcase games wired explicitly in `src/server.ts`. | Developer picks `available` modules in `configureEvent`; organiser enables them in Stations (see [EVENT-MODULES.md](../apps/event-service/EVENT-MODULES.md)). |
 | Token kinds | Shared `token_kinds` table in the claims stand-in, populated by writer uploads or admin paste (ADR 0006). | `token_kinds: "off"` (plain tokens) or `token_kinds: "event"` (per-event catalogue keyed by HMAC reference, ADR 0011). |
-| Shared packages | `workspace:*` inside this monorepo. | Pinned local tarballs under `vendor/` (`geekshacking-handoff-0.1.1.tgz`, `geekshacking-login-link-0.1.0.tgz`). |
+| Shared packages | Both services import `workspace:*` from `packages/`. | The exported event pins the same shared commit in its own Git index. |
 | Build and deploy files | Root `apps/event-service/Dockerfile`, `infra/production/`, `infra/staging/`, `.github/workflows/deploy.yml`. | `deploy/build-image.sh`, `deploy/Dockerfile`, `deploy/web.mjs`, and `deploy/check.sh` from `.scratch/repo-split/deploy/`. |
 
 Key isolation rules:
@@ -94,6 +94,7 @@ Every command runs from the repo root unless noted. Use `mise run` or `mise exec
 ### Everyday local development
 
 ```bash
+git submodule update --init --recursive
 mise install
 mise run install
 mise run dev:event-web    # http://localhost:5173, mock data, no Docker needed
@@ -117,7 +118,7 @@ mise run test:smoke
 ### Shared packages, starter checks, and isolation
 
 ```bash
-# Pack @geekshacking/handoff and @geekshacking/login-link and test both outside the workspace
+# Check workspace resolution, JSON Schema and Node imports
 mise exec -- pnpm test:packages
 
 # Build the blank Event Service and Event Web starters (from each app folder)
@@ -180,35 +181,33 @@ uv run --locked --offline python ../../.scratch/repo-split/check-boundaries.py |
 
 Keep real secrets, TiDB migration logins, and `db:backup` copies out of Git, CI, chats, and Pulumi config. Never run `db:clear-test-data --production`, `db:restore --production`, or `drizzle-starter/` migrations against a shared or live database without following [operations.md](operations.md).
 
-## Package pins and proposed publishing/upgrade policy
+## Shared package pins
 
-Both shared packages stay `"private": true` in this repo while BAC-225 is open:
+The 27 December decision replaces npm releases and vendored archives with one
+[shared repository](https://github.com/GeeksHacking/geekykey-shared).
+Git records the exact commit at `packages/`. pnpm links both packages from that
+checkout. The existing Event Dockerfile copies their manifests and sources.
+Initialise submodules before installation on every build host, including Workers
+Builds. Verify the hosted checkout and build logs before enabling rollout.
 
-- `@geekshacking/handoff` `0.1.1` (wire schemas in Zod plus generated `json-schema/` files; packed exports support both ESM `import` and Node 24 `require()` so Drizzle Kit can load the Event schema).
-- `@geekshacking/login-link` `0.1.0` (signed event login links, path validation, and event-scoped HMAC token references).
+Follow the [upgrade and rollback steps](../packages/README.md). Check the shared
+commit is reachable over public HTTPS before merging a consumer update. Run
+the event template's bootstrap check in generated repositories. Test the
+frozen install and builds against the previous peer before deployment.
 
-Exact archive and lockfile hashes for the local trial are recorded in [`.scratch/repo-split/trial/pins.sha256`](../.scratch/repo-split/trial/pins.sha256). The cross-revision integration baseline pins the peer consumer to commit `4524ac77f741221ecbbe8471537709594e408137` ([PR #397](https://github.com/GeeksHacking/geekykey/pull/397)).
-
-**Publication scope (BAC-225).** Julian approved Apache 2.0 for the reusable Event code and both shared packages. This does not cover the whole repository or establish rights to third-party assets. Review the export, include the licence and required notices, and confirm release permissions before publishing.
-
-Once publication is approved, the proposed release and upgrade flow is:
-
-1. Change shared package source in GeekyKey, bump only the changed package using semantic versioning (patch for compatible fixes, minor for additive changes, major for breaking changes; independent of the API protocol version), and run `pnpm test:packages`.
-2. Publish the package to the approved registry.
-3. Update exact version pins and lockfiles separately in the Event template and in each event repository through its own dependency PR (frozen install, typechecks, build, service tests, and compatibility check against the previous peer version).
-4. For breaking wire changes, deploy dual-format readers first, switch writers one event at a time while keeping old images, pins, and lockfiles, and roll back writers first if needed. Keep dual-format readers until every writer reverts and retries drain.
-
-See [packages/README.md](../packages/README.md) for the packing command and JSON Schema regeneration.
+Julian approved Apache 2.0 for the reusable Event code and shared packages.
+The shared repository and both package directories carry that licence.
+Review third-party notices separately.
 
 ## Template backport policy
 
 Keep event branding, venue data, questions, and sponsor assets in each event repository. For reusable fixes:
 
 1. Start in the template when possible. If a live event needs an urgent fix, ship it there first in an isolated commit with its regression test.
-2. Until automation is approved and live, open a separate PR against the template repository (once published) for each reusable fix. Link the original PR and Linear ticket.
+2. Until automation is approved and live, open a separate PR against the template repository for each reusable fix. Link the original PR and Linear ticket.
 3. Test the fix against a blank event (`check.sh` or template CI) and review every changed line for event-specific content.
 4. Tag a template release listing migrations and compatible package versions. Existing event copies only receive fixes through an explicit upgrade PR per event.
-5. Fix shared packages at their source in GeekyKey and upgrade their pins separately.
+5. Fix shared packages at their source in `geekykey-shared` and upgrade their pins separately.
 
 Automated backporting is **only a prototype**. The draft workflow (`backport-template.yml`), local patch tests (`test-backport.py`), and `docs/agents/event-template.md` live on open [PR #391](https://github.com/GeeksHacking/geekykey/pull/391) (`docs/bac-220-template-notes`), outside `.github/workflows/`. Before enabling it, complete BAC-225, adjust paths for the extracted layout, install a dedicated GitHub App on the template repository, protect the `template-backport` environment, configure `BACKPORT_CLIENT_ID` and `BACKPORT_PRIVATE_KEY`, and test it in a disposable repository.
 
@@ -231,8 +230,8 @@ Resource ownership boundaries (full inventory in [`.scratch/repo-split/boundarie
 Follow these steps to bring up a new event safely:
 
 1. **Reserve names and owners.** Record an immutable event ID (lowercase letter plus up to 11 lowercase letters, digits, or underscores for the Pulumi naming rule), display name, environment, repository owner, release approver, credential contacts, unique HTTPS API and screen hostnames, TiDB database and login names, and Worker key name (`EVENT_SERVICE_KEY_<ID>`). Confirm no collisions with the shared owner.
-2. **Confirm publishing rights (BAC-225).** Until BAC-225 closes, do not publish the template repository or shared package tarballs publicly; work from a local export only.
-3. **Prepare the event repository.** Start from the exported blank starter (`extract.py` today, or the published template after BAC-225). Keep `vendor/` tarball pins and lockfile committed (or exact registry pins once approved). Update `apps/event-web/src/starter/profile.ts` with card text, branding, and venue plan, and add any optional modules in `apps/event-service/src/starter.ts` via `configureEvent` ([EVENT-MODULES.md](../apps/event-service/EVENT-MODULES.md)).
+2. Confirm package licensing and review third-party notices before distribution.
+3. **Prepare the event repository.** Generate from the reviewed `GeeksHacking/event-template` revision. Clone recursively and run `bash scripts/shared.sh bootstrap`. Verify the gitlink and lockfile before customising. Update `apps/event-web/src/starter/profile.ts` with card text, branding, and venue plan, and add any optional modules in `apps/event-service/src/starter.ts` via `configureEvent` ([EVENT-MODULES.md](../apps/event-service/EVENT-MODULES.md)).
 4. **Choose token-kind mode.** Use `"token_kinds": "off"` with plain tokens (no writer upload or catalogue needed), or `"token_kinds": "event"` with an event-scoped catalogue generated offline via `eventTokenReferences(eventServiceKey, eventId)` from `@geekshacking/login-link` ([ADR 0011](adr/0011-event-token-kinds.md)).
 5. **Provision database and logins.** Create an empty TiDB database for this event alone, with a DML-only app login and a DDL/DML migration login. Do not reuse `apps/event-service/scripts/logins.ts` unchanged, because it hardcodes showcase targets (`geekykey` and `geekykey_staging`). Apply the starter's `drizzle/` migration journal before shifting traffic. Never seed showcase claims or writer records.
 6. **Provision secrets and deploy Event Service and Event screens.**
@@ -247,7 +246,7 @@ Follow these steps to bring up a new event safely:
 
 External teams and event organisers outside GeeksHacking's core infrastructure operators cannot yet operate independently. Today:
 
-- **No public template or package registry (BAC-225).** The repository has no licence yet, and both `@geekshacking/*` packages stay private. External teams cannot pull official releases from a registry or clone an approved public template.
+- The template and shared repository are public. A local shared commit becomes available to other users only after it reaches the remote.
 - **No self-service registration or Worker changes.** Only GeeksHacking's Cloudflare owner (Julian) can update production Worker secrets (`EVENT_SERVICE_KEY_<ID>`), Workers Builds, routes, or logs. Adding an event to `EVENT_SERVICES` requires a reviewed PR in this repo.
 - **No Portal-managed event roles yet.** Static Portal UUID lists (`ORGANIZERS`, `MAP_SCREENS`) require a deploy or restart to update. Portal event permissions ([PR #387](https://github.com/GeeksHacking/geekykey/pull/387), BAC-217) remain open and unmerged.
 - **No delegated platform admin or kind lists.** `GEEKYKEY_ADMINS` and `TOKEN_KIND_VIEWERS` live on the shared Worker and require BAC-228 verification before changes. Legacy token kinds remain tied to the showcase claims stand-in.

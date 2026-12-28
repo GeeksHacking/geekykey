@@ -48,7 +48,7 @@ git diff trial-0.1.0 trial-0.1.1 > "$root/release.patch"
 
 # A second existing event starts at the previous tag with its own branding.
 cd "$root"
-git clone -q --no-local --branch trial-0.1.0 -c advice.detachedHead=false event-template recipient
+git clone -q --no-local --recurse-submodules --branch trial-0.1.0 -c advice.detachedHead=false event-template recipient
 cd recipient
 git remote remove origin
 sed -i 's/Your event card/Hilltop ticket/' "$profile"

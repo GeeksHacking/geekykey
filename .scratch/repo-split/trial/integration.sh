@@ -9,7 +9,7 @@ root=$(realpath "$root")
 trap 'rm -rf "$root"' EXIT
 unset NODE_PATH
 export GIT_CONFIG_GLOBAL=/dev/null
-python3 -B "$here/extract.py" "$root" "$candidate" | tee "$root/pack.log"
+python3 -B "$here/extract.py" "$root" "$candidate" | tee "$root/extract.log"
 
 event=event-template
 if [[ $candidate == geekykey ]]; then event=event-peer; fi
@@ -26,29 +26,23 @@ ln -s "$root/$event/apps/event-service/node_modules" "$fixture/node_modules"
 ln -s ../peer/scripts/isolation-event.mjs "$fixture/scripts/isolation-event.mjs"
 git show HEAD:apps/geekykey-service/test-support/isolation-key.mjs > "$root/$key/test-support/isolation-key.mjs"
 cd "$root"
-# A PR can change its own dependencies. Only the baseline peer's lock is
-# fixed across PRs. Both installs use the exact archives and frozen locks.
-grep '  producer/' "$here/pins.sha256" > expected.sha256
+# The baseline peer retains its original workspace. Candidates use HEAD's gitlink.
 case "$candidate" in
-  geekykey) cat "$here/peer.sha256" >> expected.sha256 ;;
-  event) grep '  geekykey/' "$here/pins.sha256" >> expected.sha256 ;;
+  geekykey) sha256sum -c "$here/peer.sha256" ;;
+  event) grep '  geekykey/' "$here/pins.sha256" | sha256sum -c ;;
 esac
-sha256sum -c expected.sha256
-sha256sum producer/*.tgz "$event/pnpm-lock.yaml" geekykey/pnpm-lock.yaml | tee tested.sha256
+sha256sum "$event/pnpm-lock.yaml" geekykey/pnpm-lock.yaml | tee tested.sha256
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     echo "### BAC-226 ($candidate)"
     echo '~~~'
-    grep -E '^(main |event-template |event-peer |geekykey )[0-9a-f]{40}' pack.log
+    grep -E '^(main |event-template |event-peer |geekykey )[0-9a-f]{40}' extract.log
     cat tested.sha256
     echo '~~~'
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
 for side in geekykey "$event"; do
-  for archive in producer/*.tgz; do
-    cmp "$archive" "$side/vendor/${archive##*/}"
-  done
   bash "$here/check.sh" "$side" integration "$candidate"
 done
 
