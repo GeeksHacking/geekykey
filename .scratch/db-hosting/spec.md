@@ -98,8 +98,11 @@ before removing the stand-in. Block activation on ambiguous ownership.
 ### Provisional decisions for Adam and Julian
 
 - Which accepted actions qualify? What evidence ties a reader, key use and
-  owner together? Decide whether delayed taps qualify and how to prove ownership
-  at use despite reassignment. Until then keep activation disabled.
+  owner together? Until the proof is defined keep activation disabled.
+- Credit offline rewards to the verified owner at use. Hold uncertain cases
+  for reconciliation before delivery. Test a release and reclaim between tap
+  and sync, a missing claim interval and a clock range spanning a transfer.
+  Resolve outstanding holds before retirement.
 - Adam proposes keeping each personal collection until its owner deletes the
   collection or their Portal account. Julian's approval and a fixed backup
   expiry period are pending. Card release and event retirement leave it intact.

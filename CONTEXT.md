@@ -51,7 +51,8 @@ environment. Changing cards does not transfer a collection.
 
 **Activation** opens a user's collection for one event after a verified key
 use and a qualifying accepted action. Adam and Julian still need to agree
-which actions and reader evidence count, including offline use.
+which actions and reader evidence count. Offline awards belong to the
+verified owner at tap time. Hold uncertain awards for reconciliation.
 
 **Grant** is an Event Service instruction to activate a collection or award
 items to the verified user. A **receipt** records the grant GeekyKey committed.

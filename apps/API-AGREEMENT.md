@@ -3422,12 +3422,18 @@ A rejected action, `unknown_token`, `cooldown` or `no_game` opens nothing. A
 `duplicate` creates no new grant. A retry of an already committed outcome uses
 its original owner even after reassignment. Section 6.1 still governs station
 buffering and failures. A buffered tap's timestamp and a current owner lookup
-cannot establish who held the key then. Without that evidence, make no grant.
+cannot establish who held the key then.
 
-Adam and Julian still need to name the qualifying actions, specify how each
-reader proves use and freshness, and decide whether to admit offline taps and
-with what proof. Section 11.2 alone supplies no such proof. An `accepted` status
-by itself does not authorise activation.
+For an otherwise eligible offline tap, credit only the verified owner at tap
+time. If ownership or timing is uncertain, hold the candidate for reconciliation
+before issuing any grant. Keep the original tap identity across retries. Never
+credit whoever holds the card at sync time solely because they hold it then.
+Resolve the hold once with verified evidence or record a rejection. This rule
+does not change station acknowledgements or the ordinary tap retry policy.
+
+Adam and Julian still need to name the qualifying actions and specify how each
+reader proves use and timing, including offline. Section 11.2 alone supplies no
+such proof. An `accepted` status by itself does not authorise activation.
 
 #### Proposed delivery to GeekyKey
 
