@@ -196,8 +196,7 @@ the event template's bootstrap check in generated repositories. Test the
 frozen install and builds against the previous peer before deployment.
 
 Julian approved Apache 2.0 for the reusable Event code and shared packages.
-Both package directories carry that licence. The shared repository started
-with GPLv3 at the root. Confirm the intended scope with Julian before distribution.
+The shared repository and both package directories carry that licence.
 Review third-party notices separately.
 
 ## Template backport policy

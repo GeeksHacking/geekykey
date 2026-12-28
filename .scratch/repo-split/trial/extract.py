@@ -83,5 +83,5 @@ for name, side, extras in [
     if clean:
         run(dest, "pnpm", "install", "--frozen-lockfile")
         for suffix in ("service", "web"):
-            run(dest / f"apps/event-{suffix}", dest / "packages/handoff/node_modules/.bin/oxfmt")
+            run(dest / f"apps/event-{suffix}", "pnpm", "exec", "oxfmt")
         run(dest, "python3", str(starter.HERE / "check-source.py"))

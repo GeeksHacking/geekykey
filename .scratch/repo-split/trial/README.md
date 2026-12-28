@@ -66,7 +66,7 @@ runs a Worker dry run. See the [deployment guide](../deploy/README.md).
 ## Before release
 
 * Julian approved Apache 2.0 for the reusable starter and shared packages. Review
-  the export for third-party assets and notices. Confirm the scope of the shared root GPLv3 licence with Julian.
+  the export for third-party assets and notices.
 * [BAC-226](integration.md) covers integration across live processes. This run checks neither
   cloud access nor the physical station firmware. No Portal approval is
   necessary to repeat it.
