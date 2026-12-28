@@ -683,15 +683,21 @@ paths aren't on the Connect form. They appear under Settings, then Builds, once 
 | Branch | `main` | Only reviewed code deploys |
 | Enable Preview builds | Unticked | The Worker has no preview URLs (`preview_urls` is `false`) |
 | Root directory | `apps/geekykey-service` | Where its `wrangler.jsonc` is, and where both commands run |
-| Build command | `cd ../.. && pnpm install --frozen-lockfile --filter @geekykey/geekykey-service...` | Installs from the repo's root, where the lockfile is, only what this Worker needs (the trailing `...` takes in the packages it bundles), and fails rather than change the lockfile, as CI does |
+| Build command | `cd ../.. && git submodule update --init --recursive && pnpm install --frozen-lockfile --filter @geekykey/geekykey-service...` | Installs from the repo's root, where the lockfile is, only what this Worker needs (the trailing `...` takes in the packages it bundles), and fails rather than change the lockfile, as CI does |
 | Deploy command | `pnpm exec wrangler deploy` | The Wrangler version in its `package.json` |
-| Build watch paths, include | `apps/geekykey-service/*`, `packages/handoff/*`, `packages/login-link/*`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Its own code, the packages it bundles, and its dependencies. A merge touching none of them doesn't rebuild it |
+| Build watch paths, include | `apps/geekykey-service/*`, `packages`, `.gitmodules`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | Its own code, the packages it bundles, and its dependencies. A merge touching none of them doesn't rebuild it |
 | Build watch paths, exclude | None | |
 | Build variable `NODE_VERSION` | `24.22.1` | The Node the rest of the repo pins, in `.mise.toml` |
 | Build variable `PNPM_VERSION` | `12.10.0` | The pnpm in the root `package.json`, so the build installs as CI and our laptops do. The build image's own is 10.11.1 |
 | Build variable `SKIP_DEPENDENCY_INSTALL` | `1` | So the one install is the build command's, from the repo's root. Otherwise Workers Builds installs on its own first, in the root directory |
 | Build variable `WRANGLER_SEND_METRICS` | `false` | Wrangler sends anonymous usage data unless told not to |
 | API token | The one Workers Builds makes | |
+
+Git records a shared upgrade as one change to `packages`. Update the watch paths
+and build commands on existing Workers before merging the first pin. Check a
+build with only a gitlink change. Confirm the build log shows the reviewed
+commit and the frozen install succeeds. The October rehearsal below predates
+submodules.
 
 **Then the first build.** Connecting starts no build. The first one runs on the next merge
 to `main` that touches a watch path, so once Julian has connected the Worker, Adam merges a
@@ -746,7 +752,7 @@ Do steps 13.1 to 13.3 for `event-web`, then again for `geekykey-web`, then step 
 | Project name | `event-web` | `geekykey-web` | The build fails if this isn't the `name` in the Worker's `wrangler.jsonc` |
 | Branch | `main` | `main` | Only reviewed code deploys |
 | Root directory | `apps/event-web` | `apps/geekykey-web` | Where the Worker's `wrangler.jsonc` is, and where both commands run |
-| Build command | `cd ../.. && pnpm install --frozen-lockfile --filter @geekykey/event-web && pnpm --filter @geekykey/event-web build` | `cd ../.. && pnpm install --frozen-lockfile --filter @geekykey/geekykey-web && pnpm --filter @geekykey/geekykey-web build` | Installs only what these screens need, from the repo's root where the lockfile is, then checks the screens and builds them into `dist/` |
+| Build command | `cd ../.. && git submodule update --init --recursive && pnpm install --frozen-lockfile --filter @geekykey/event-web && pnpm --filter @geekykey/event-web build` | `cd ../.. && git submodule update --init --recursive && pnpm install --frozen-lockfile --filter @geekykey/geekykey-web && pnpm --filter @geekykey/geekykey-web build` | Installs only what these screens need, from the repo's root where the lockfile is, then checks the screens and builds them into `dist/` |
 | Deploy command | `pnpm exec wrangler deploy` | `pnpm exec wrangler deploy` | Uses the Wrangler version in the app's `package.json` |
 | API token | The one Workers Builds makes | The same | |
 
