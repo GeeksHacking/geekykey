@@ -14,7 +14,7 @@ bash .scratch/repo-split/trial/integration.sh both
 ## Versions on each PR
 
 The [CI jobs](../../../.github/workflows/ci.yml) record both source commits,
-the package producer commit and the archive and lockfile hashes in the job summary.
+the shared commit and both lockfile hashes in the job summary.
 The candidate is the checked-out commit, normally GitHub's PR merge commit.
 The baseline is `4524ac77f741221ecbbe8471537709594e408137` from
 [PR #397](https://github.com/GeeksHacking/geekykey/pull/397). Fetch its history
@@ -26,17 +26,15 @@ before running in a shallow clone.
 | event | Baseline | Candidate |
 | both | Candidate | Candidate |
 
-No separate service releases exist yet. All rows use private archives of
-`@geekshacking/handoff` 0.1.1 and `@geekshacking/login-link` 0.1.0 from the candidate,
-pinned by [SHA-256](pins.sha256) to the renamed archives. The [legacy Event lock](peer.sha256) retains the old import scope.
-Each consumer has its own archive copies and frozen install. The baseline lock
-must match its pin. The candidate lock comes from its own revision with the
-workspace dependencies replaced by those archives. CI builds both web apps,
+Candidates use the exact shared commit recorded at `HEAD:packages`. The
+historical peer keeps its original package sources and import scope. Its
+[Event lock](peer.sha256) or [GeekyKey lock](pins.sha256) must match the
+recorded hash. Each side installs its own frozen workspace. CI builds both web apps,
 the Event starter and the GeekyKey Worker (Wrangler dry run).
 
 Once the teams release the services independently, select an immutable peer
 release for each PR and record it with the package pins. Agree on the supported
-release window and who updates the pins. Publication still needs BAC-225.
+release window and who updates the pins.
 Follow the [package upgrade sequence](../../../packages/README.md) for wire changes.
 
 ## What crosses the process boundary

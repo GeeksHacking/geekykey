@@ -80,7 +80,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install
-        run: pnpm install --frozen-lockfile --filter @geekykey/event-service
+        run: pnpm install --frozen-lockfile --filter "@geekykey/event-service..."
 
       # Before the deploy, so the new code never meets an old schema. The
       # version still running meets the new schema for a moment, which is why

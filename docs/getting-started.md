@@ -28,7 +28,12 @@ which is a native binary that Corepack can't launch.
 
 ## 2. Install dependencies
 
+Clone with `git clone --recurse-submodules https://github.com/GeeksHacking/geekykey.git`
+or initialise an existing clone below. Repeat the submodule update after changing
+revisions. The Docker build needs both package directories in its build context.
+
 ```bash
+git submodule update --init --recursive
 mise run install
 ```
 
@@ -199,7 +204,7 @@ isolation, export, and Pulumi offline checks. The ones that catch most problems:
 ```bash
 mise exec -- pnpm install --frozen-lockfile   # fails if pnpm-lock.yaml is out of date
 mise exec -- pnpm check:dashes                 # no em or en dash in tracked Markdown
-mise exec -- pnpm test:packages                # pack and check shared package tarballs outside the workspace
+mise exec -- pnpm test:packages                # check both services import the pinned workspace sources
 mise run test:<part>                           # the tests of each part you changed
 ```
 
