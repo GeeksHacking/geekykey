@@ -39,6 +39,77 @@ The hand-off spec for the map [Move GeekyKey to TiDB and Cloudflare](map.md), wr
 - **The spec's call** marks a gap that no ticket settled, which this spec had to fill to put the steps in order. Section 2 lists every one of them for review.
 - Words such as token, claim, owner, registered stations and hand-off mean what [CONTEXT.md](../../CONTEXT.md) says. Field names and status codes live in [apps/API-AGREEMENT.md](../../apps/API-AGREEMENT.md), whose version 0.3 carries this rewrite and version 0.4 the Firebase login (section 7).
 
+## Future events with live collections (BAC-231)
+
+ADR 0012 narrows ADR 0003 for future events. The no-database rule in the
+showcase plan, including sections 1, 3 and 6, still applies to the showcase.
+For events that opt in, [agreement section 11.15](../../apps/API-AGREEMENT.md#1115-live-collections-and-event-memories-bac-231-draft)
+describes the proposed contract. Adam reviews this amendment before implementation.
+
+### Storage and retirement
+
+- Each Event Service on Cloud Run owns its games and temporary state in its
+  own TiDB database. Commit the outcome and pending delivery in one transaction.
+  Retry independently of station traffic. StationSockets Durable Objects keep
+  their existing connections and wakes. Station registration stays in memory.
+- The GeekyKey Worker owns live collections, catalogue metadata, receipts and
+  recovery records in D1. Separate staging and production. Scope every owner
+  query to issuer, subject and event within that environment. Keep grants
+  separate from revisioned avatar and room edits. The event picker reads
+  saved titles and release IDs independently of the live registry.
+- Events can upload only to their own staging area. GeekyKey checks file types,
+  sizes, checksums and references before publishing an immutable catalogue,
+  artwork and viewer format version in private R2. Publish the D1 catalogue
+  entry only once all objects verify. A partial upload stays invisible.
+  Collections reference asset IDs. GeekyKey renders archived formats without
+  executing event code.
+- Before rollout, review BAC-238 for concurrent writes, retries, indexed reads,
+  burst latency, storage growth and cost. Local results cannot establish hosted
+  capacity. Revisit the storage choice if the workload exceeds the budget.
+- Before retirement, stop awards, drain deliveries and match every closing
+  export operation to its receipt. Check each referenced release. Before the
+  first retirement, restore a private backup kept apart from artwork, reapply
+  deletions and verify two events with both Event Services, databases and the
+  stand-in offline. Check owner access after reassignment, isolation of identical
+  item IDs and absence of deleted data. Keep the event recoverable on any failure.
+  Event credentials cannot delete GeekyKey data or releases.
+
+### Portal evidence and cutover checks
+
+Portal [sign-in at 21726dc](https://github.com/GeeksHacking/portal/blob/21726dca910010b659a0f2443d45b9baf0e53b82/GeeksHackingPortal.Api/Program.cs#L587)
+sets the subject to the user UUID. GeekyKey checks that UUID in
+[the callback](../../apps/geekykey-service/src/portal-routes.ts).
+[The session](../../apps/geekykey-service/src/session.ts) stores the subject
+without the issuer. Before enabling owner access, bind sessions to the verified
+issuer and environment. Confirm UUID stability and non-reuse with Portal,
+including deletion and recreation. An issuer change needs explicit mapping.
+Never join accounts by display name, email or card.
+
+Portal sign-in leaves the stand-in as the default owner source. Portal
+[#249 at 441a8ea](https://github.com/GeeksHacking/portal/blob/441a8eac80eccce3b28a1bec26f2f5abc1960add/GeeksHackingPortal.Api/Endpoints/Nfc/NfcOwnership.cs#L46-L59)
+returns the current owner's user ID for a UID. That route was absent from
+Portal main at 21726dc. Neither deployment nor historical ownership follows
+from this code. Verify that a staging login and owner lookup return the same
+UUID. Complete the [BAC-219 checks](../../apps/geekykey-service/README.md#portal-ownership-bac-219)
+before switching ownership. Freeze writes, exclude Firebase claims, reconcile
+both stores and test reassignment and rollback. Resolve legacy kind lookups
+before removing the stand-in. Block activation on ambiguous ownership.
+
+### Provisional decisions for Adam and Julian
+
+- Which accepted actions qualify? What evidence ties a reader, key use and
+  owner together? Decide whether delayed taps qualify and how to prove ownership
+  at use despite reassignment. Until then keep activation disabled.
+- Adam proposes keeping each personal collection until its owner deletes the
+  collection or their Portal account. Julian's approval and a fixed backup
+  expiry period are pending. Card release and event retirement leave it intact.
+  Verify deletion requests and record deletions outside the backup being
+  restored. Reject stale deliveries and apply deletions before reopening reads.
+  Test both paths with a backup taken before deletion.
+- Agree how Portal reports account deletion, how long to keep evidence,
+  receipts and deletion records, and when unreferenced releases may expire.
+  Set maximum data loss and restore time before retirement.
+
 ## Contents
 
 1. [In short](#1-in-short)
@@ -61,7 +132,7 @@ The hand-off spec for the map [Move GeekyKey to TiDB and Cloudflare](map.md), wr
 
 - **Three kinds of service.** The Portal, Qing Guan's, knows who every GeeksHacking user is. At the showcase, people log in through Firebase instead, with Google or with GeeksHacking's login (ADR 0004). The GeekyKey Service is what stations and tokens talk to: it checks each station's key against the stations the Event Services have registered, finds each token's owner, and hands taps on. An Event Service runs one event's games and registers that event's stations. We build the GeekyKey Service, and one Event Service for the capstone showcase, whose first game is the passport. The grad tea, which the same Event Service was to run first as a pilot of the showcase's games (27 Oct, later), was scrapped on 3 Nov. Adam copies the Event Service's data and then clears it before the showcase (27 Oct).
 - **Two platforms.** The GeekyKey Service and both sets of screens are Cloudflare Workers in GeeksHacking's account, which Julian sets up, and the team has no access to it (1 Oct 2026). The Event Service is a Node server on Google Cloud Run, which GitHub Actions deploys on every merge to `main`, in a Google Cloud project of our own on GeeksHacking's billing account (8 Oct), which turned out to be our existing Firebase project, `geekykey-b035a` (9 Oct). Its resources are set up by hand for now, from written commands.
-- **One TiDB database,** reached only from Cloud Run through an ordinary `mysql2` connection pool. The GeekyKey Service keeps no database: it keeps a copy in memory of the registered stations, and asks for everything else.
+- **One TiDB database,** reached only from Cloud Run through an ordinary `mysql2` connection pool. At the showcase the GeekyKey Service keeps registered stations in memory and has no database. The future collections exception appears above.
 - **Claims stay on our side through the showcase,** in a claims stand-in on our Cloud Run server, behind one module, `Claims`, and the GeekyKey Service moves to the Portal's tag APIs after it (Julian agreed on 8 Oct). The showcase's claims are deleted with its data rather than copied, since its users are Firebase users (ADR 0004). The stand-in isn't part of the Event Service, so token IDs never reach one.
 - **Four addresses,** chosen by Julian on 1 Oct 2026. Stations call `https://key-api.geekshacking.com`. People open `https://key.geekshacking.com` for the token page and My tokens, and `https://event.geekshacking.com` for the passport and the organizers' screens. `https://event-api.geekshacking.com` is the Event Service's own, called by the GeekyKey Service and by the Event screens' Worker.
 - **Staging** is one copy of the Event Service, `event-service-staging`, beside it on Cloud Run, against its own database.
@@ -286,7 +357,7 @@ No ticket settled these. The rewrite needed them to put the steps in order.
 
 The rules that hold the split together:
 
-- The GeekyKey Service never knows about games, and keeps no database. The Event Service never sees a token's ID, only users.
+- The GeekyKey Service leaves game rules to each event. It keeps no database for the showcase. The Event Service never sees a token's ID, only users.
 - Each Event Service registers its own stations and issues their station keys. A station feeds the Event Service that registered it, so there are no links. A reader moved to another event becomes a new station there, given the new event's key through the firmware's setup mode, which clears its saved taps (8 Oct).
 - A tap by an unclaimed token stops at the GeekyKey Service. It gets `unknown_token` and a log line, and is stored nowhere.
 - The user ID is the one the login gives: a Firebase UID at the showcase (ADR 0004), and the Portal's user ID once events log in through the Portal. Every "user ID" below means this. The GeekyKey Service keeps no users.

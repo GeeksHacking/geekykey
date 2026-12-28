@@ -25,7 +25,7 @@ owner, registered stations and hand-off mean what [`CONTEXT.md`](../CONTEXT.md) 
 
 | Part | What it does | Code |
 |---|---|---|
-| GeekyKey Service | What stations and tokens talk to. It checks each station's key against the stations the Event Services have registered, finds each token's owner, and hands taps on. A Cloudflare Worker with no database | `apps/geekykey-service` |
+| GeekyKey Service | What stations and tokens talk to. It checks each station's key against the stations the Event Services have registered, finds each token's owner, and hands taps on. A Cloudflare Worker. Only future event memories may use a database (11.15) | `apps/geekykey-service` |
 | Event Service | Runs one event's games, and registers that event's stations. Ours runs the capstone showcase on 17 November 2026, whose games are the passport, connections, team duels and the relay, with participant groups. A server on Google Cloud Run | `apps/event-service` |
 | GeekyKey screens | The token page and My tokens | `apps/geekykey-web` |
 | Event screens | The dashboard, passport, activity and organizer screens, including the station board, and the map on the big screen at our booth | `apps/event-web` |
@@ -1808,7 +1808,7 @@ shows only the sentence that the token belongs to someone else.
   screen that gets no `owner_bio` reads it as `null` (BAC-151).
 - For the next version, after 0.14 (BAC-191), `owner_avatar` is the owner's current saved look
   from the same answer (11.10), for every status, or `null` when they have saved none. The
-  GeekyKey Service passes it on and stores no looks. A screen that gets no `owner_avatar` reads
+  GeekyKey Service passes it on without storing the meeting look. A screen that gets no `owner_avatar` reads
   it as `null`, and draws its default for any part whose value it doesn't know. A look the
   GeekyKey Service can't read becomes `null` under 11.10's rules, without making the meeting
   `unavailable`.
@@ -3233,7 +3233,7 @@ under their name, and the answer never gives a contact line (BAC-151).
 
 For the next version, after 0.14 (BAC-191), `owner_avatar` is the owner's current saved look
 (8.7), for every `status`. It is `null` when they have saved none or this Event Service has
-never seen them. The GeekyKey Service passes it on and stores no looks.
+never seen them. The GeekyKey Service passes it on without storing the meeting look.
 
 | `status` | Meaning |
 |---|---|
@@ -3395,6 +3395,98 @@ each round's stored announcement count and ending ensure a message is attempted 
 still follows 11.12; a dropped message is not retried. The timer and poll paths stay available.
 
 **Errors:** `validation_failed` (400); `invalid_event_service_key` (401).
+
+### 11.15 Live collections and event memories (BAC-231, draft)
+
+ADR 0012 narrows ADR 0003's database restriction for future events. The GeekyKey
+Worker may keep live and archived collections, catalogue metadata, delivery and
+recovery records in D1. It publishes a release only after verifying all immutable
+assets in private R2. Each Event Service still decides game outcomes and stores
+game state in TiDB. StationSockets Durable Objects still handle messages and wakes.
+The showcase's Event avatar and meeting response keep their existing meaning.
+
+The following contract is proposed for review. No endpoint here is live. Keep
+memories disabled until Adam and Julian settle the policy below and both peers
+support the versioned messages in BAC-232. With either peer on the previous version,
+use sections 6 and 11.2 unchanged. A station never waits for collection delivery.
+
+#### Who qualifies
+
+GeekyKey must verify a key use and its Portal owner. The Event Service must then
+accept a qualifying action for that use. Bind the evidence to the environment,
+event, station, `client_tap_id`, exact Portal issuer and subject. Keep token UIDs
+out of the hand-off. The event cannot choose a beneficiary by supplying a user ID.
+Registration, attendance, a static NFC URL and a station key alone prove too little.
+
+A rejected action, `unknown_token`, `cooldown` or `no_game` opens nothing. A
+`duplicate` creates no new grant. A retry of an already committed outcome uses
+its original owner even after reassignment. Section 6.1 still governs station
+buffering and failures. A buffered tap's timestamp and a current owner lookup
+cannot establish who held the key then. Without that evidence, make no grant.
+
+Adam and Julian still need to name the qualifying actions, specify how each
+reader proves use and freshness, and decide whether to admit offline taps and
+with what proof. Section 11.2 alone supplies no such proof. An `accepted` status
+by itself does not authorise activation.
+
+#### Proposed delivery to GeekyKey
+
+`POST /api/v1/memory-grants` uses the Event Service bearer key. GeekyKey derives
+the environment and allowed event from the credential and checks that delivery
+is enabled. Each request carries a version, `event_id`, `release_id`, stable
+`operation_id`, an evidence reference and a grant. The proposed first grant
+activates the collection and may include the first award. Later awards require
+an active collection. Each award names items in that event's published release.
+BAC-232 defines the shared schemas and fixtures, including the evidence reference.
+
+1. The Event Service commits the accepted outcome and pending grant together in
+   TiDB. Preserve the verified account binding and request across retries.
+2. GeekyKey authenticates and checks scope before looking up a receipt by
+   environment, event and operation ID. An identical retry returns the original
+   receipt, even if the first response was lost. Changing the account, evidence,
+   release or grant under that ID conflicts. Concurrent requests follow the same rule.
+3. For a new operation check the binding, eligibility and release. Commit the
+   change and receipt together in D1. Return `200` with `event_id`, `operation_id`,
+   `release_id` and a stable `receipt_id`. A rejection leaves both unchanged.
+   On timeout, `429` or a server error, retry the same operation with backoff.
+   Hold permanent failures for reconciliation. Never mint another ID on timeout.
+
+#### Proposed owner access on GeekyKey
+
+Use the GeekyKey session to select the exact issuer and subject within this
+environment. No caller supplies an owner. Require the same access check for
+private assets. A replacement key leaves access intact. A new holder starts
+independently. Neither event credentials nor organizer roles grant owner access.
+
+| Request | Success |
+|---|---|
+| `GET /api/v1/me/memories` | `200` with `memories`, an array of the owner's `event_id`, `title` and `release_id` records, possibly empty |
+| `GET /api/v1/me/memories/{event_id}` | `200` with that record plus `items`, `avatar`, `layout` and integer `revision` |
+| `PUT /api/v1/me/memories/{event_id}/layout` | Send `revision`, `avatar` and `layout`. Atomically check the current revision and owned items against the release, save both edits and return `200` with the incremented `revision`. |
+
+A save never replaces the inventory. A concurrent award survives. On a stale
+revision, fetch the current state before editing again. Reads use the saved
+collection and release even after event routing and the claims stand-in disappear.
+
+Adam proposes keeping each collection until the owner deletes it or their
+Portal account. Julian has yet to approve this policy. Backup expiry remains
+open. A restore or late grant retry must never recreate a deleted collection.
+
+#### Proposed errors
+
+Use section 2's error body. These meanings apply only to the proposed requests.
+
+| HTTP | Code | When |
+|---|---|---|
+| 400 | `validation_failed` | Malformed request, unknown version or invalid item reference |
+| 401 | `invalid_event_service_key` or `unauthenticated` | Missing or invalid delivery credential or owner session, respectively |
+| 403 | `forbidden` | Wrong event scope, unverified grant or use of an unowned item |
+| 404 | `not_found` | Owner resource absent or outside the session's collections |
+| 409 | `operation_conflict` | Operation ID reused with different contents |
+| 409 | `collection_inactive` | Award arrived before activation. Retry after the activation receipt. |
+| 409 | `release_unavailable` | Release unpublished or incompatible with the collection |
+| 409 | `stale_revision` | Another edit already advanced the revision |
+| 503 | `memories_unavailable` | Collection storage or a required verification service failed |
 
 ---
 
@@ -3934,3 +4026,4 @@ Closed on 2026-10-10:
 | 2026-11-16 | For the next version, after 0.14: durable wakes for hint hunt steps (BAC-206). New: `POST /api/v1/station-wakes` on the GeekyKey Service (11.13), with `{ station_id, at }` and `202 { scheduled: true }`, and `POST /geekykey/v1/wake` on the Event Service (11.14), with `{ station_id }` and `204`. Both reuse the Event Service key. Section 6.1 adds alarms beside the timer and map poll, with one message attempt per step. Wake times persist in the station's existing object, failed callbacks use bounded alarm retries, and no firmware or socket frame changes. |
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
 | 2026-12-23 | Draft for BAC-223. Sections 9.2 and 9.23 cover organizer settings. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |
+| 2026-12-28 | BAC-231, proposed for future events. Section 11.15 scopes GeekyKey storage, grants, receipts, owner access and errors. Activation policy remains open. |

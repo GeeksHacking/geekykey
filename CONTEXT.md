@@ -41,6 +41,27 @@ The secret one Event Service shares with the GeekyKey Service, which the GeekyKe
 everything it asks of that Event Service. The Event Service sends it with each station message.
 _Avoid_: API key
 
+### Live collections for future events (ADR 0012, BAC-231)
+
+**Collection** is what a user has earned and arranged in one event. GeekyKey
+keeps the items, avatar and room layout while the event runs. The same
+collection remains available as an **event memory** after retirement.
+Its owner is the user identified by the Portal issuer and subject in that
+environment. Changing cards does not transfer a collection.
+
+**Activation** opens a user's collection for one event after a verified key
+use and a qualifying accepted action. Adam and Julian still need to agree
+which actions and reader evidence count, including offline use.
+
+**Grant** is an Event Service instruction to activate a collection or award
+items to the verified user. A **receipt** records the grant GeekyKey committed.
+A retry of the same operation returns the same receipt.
+
+**Release** in a collection is an event's immutable catalogue, artwork and
+viewer format version. Two events can use the same item ID independently.
+A **revision** tracks the owner's avatar and layout edits. Saving an older
+revision fails. Earning an item does not replace the layout.
+
 ### Users, tokens and stations
 
 **User**:
