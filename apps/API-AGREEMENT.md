@@ -331,6 +331,9 @@ it as `Authorization: Bearer <key>` on every request under `/geekykey/v1`: the r
 stations, the hand-off, the heartbeat hand-off and the meeting hand-off. An Event Service sends the same key with
 a station message (11.12) or wake (11.13).
 
+Section 11.15 proposes using this bearer key for opt-in grants to GeekyKey.
+The matching key limits a grant to one event and grants no owner access.
+
 - It is 32 random bytes, written as 64 lower-case hex characters, as `openssl rand -hex 32`
   makes them. Nobody picks one.
 - The Event Service compares it in constant time, on every request, since its address is
@@ -641,6 +644,10 @@ them.
 
 | Method | Path | Caller | Status | Purpose |
 |---|---|---|---|---|
+| POST | `/api/v1/memory-grants` | Event Service | Proposed | Deliver a collection grant (11.15) |
+| GET | `/api/v1/me/memories` | Owner | Proposed | List collections (11.15) |
+| GET | `/api/v1/me/memories/{event_id}` | Owner | Proposed | Open a collection (11.15) |
+| PUT | `/api/v1/me/memories/{event_id}/layout` | Owner | Proposed | Save avatar and layout (11.15) |
 | GET | `/api/health` | anyone | `Implemented` | Liveness check |
 | POST | `/api/v1/taps` | Station | `Implemented` | Taps, one or a batch |
 | POST | `/api/v1/stations/heartbeat` | Station | `Implemented` | Online light, clock, `reader_ok` |
@@ -3518,7 +3525,8 @@ an active collection. Each award names items in that event's published release.
 BAC-232 defines the shared schemas and fixtures, including the evidence reference.
 
 1. The Event Service commits the accepted outcome and pending grant together in
-   TiDB. Preserve the verified account binding and request across retries.
+   TiDB. Preserve the verified account binding and request across retries. Generate
+   the operation UUID once. A station-local tap ID alone cannot identify a grant.
 2. GeekyKey authenticates and checks scope before looking up a receipt by
    environment, event and operation ID. An identical retry returns the original
    receipt, even if the first response was lost. Changing the account, evidence,
@@ -3564,6 +3572,7 @@ Use section 2's error body. These meanings apply only to the proposed requests.
 | 409 | `collection_inactive` | Award arrived before activation. Retry after the activation receipt. |
 | 409 | `release_unavailable` | Release unpublished or incompatible with the collection |
 | 409 | `stale_revision` | Another edit already advanced the revision |
+| 429 | `rate_limited` | Honour `Retry-After: 60` as specified in section 2 |
 | 503 | `memories_unavailable` | Collection storage or a required verification service failed |
 
 ---
