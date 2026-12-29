@@ -16,11 +16,11 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        d1Databases: ["TEST_RELEASE_CATALOGUE"],
+        d1Databases: ["TEST_MEMORIES_DB"],
         r2Buckets: ["TEST_RELEASE_STAGING", "TEST_RELEASE_ARCHIVE"],
         bindings: {
           ...vars,
-          TEST_RELEASE_MIGRATIONS: await readD1Migrations("./migrations/memories"),
+          TEST_MEMORY_MIGRATIONS: await readD1Migrations("./migrations/memories"),
           // The secrets the Worker can't start without, as stand-ins, since CI
           // has no .dev.vars. They're the ones the fakes check. Wrangler still
           // warns that they're missing, which is harmless.
