@@ -1,3 +1,5 @@
+import { inspectPng } from "./png.ts";
+import { stagingWriter, publishRelease, verifyPublishedRelease } from "./releases.ts";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import {
@@ -9,31 +11,31 @@ import { beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import { memoryRoutes, type MemoryPolicy } from "./routes.ts";
 
-const { ACCOUNT_TEST_DB: db, ACCOUNT_MIGRATIONS: migrations } = env as typeof env & {
-  ACCOUNT_TEST_DB: D1Database;
-  ACCOUNT_MIGRATIONS: D1Migration[];
+const { TEST_MEMORIES_DB: db, TEST_MEMORY_MIGRATIONS: migrations } = env as typeof env & {
+  TEST_MEMORIES_DB: D1Database;
+  TEST_MEMORY_MIGRATIONS: D1Migration[];
 };
 beforeAll(async () => {
-  expect(migrations.map((m) => m.name)).toEqual(["0002_accounts.sql"]);
+  expect(migrations.map((m) => m.name)).toEqual([
+    "0001_release_catalogue.sql",
+    "0002_accounts.sql",
+  ]);
   await applyD1Migrations(db, migrations);
 });
 
 const alice = { issuer: "https://portal.test", subject: "alice" };
 const bob = { ...alice, subject: "bob" };
 const catalogue = ["arm", "wheel", "hat", "fault"];
-const reader = {
-  async getPublishedRelease(event_id: string, release_id: string): Promise<ReleaseManifest | null> {
-    if (release_id === "missing") return null;
-    return {
-      version: 1,
-      viewer_version: 1,
-      event_id,
-      release_id,
-      assets: [{ asset_id: "model", sha256: "a".repeat(64), bytes: 10 }],
-      items: catalogue.map((item_id) => ({ item_id, asset_id: "model" })),
-    };
-  },
-};
+function example(event_id: string, release_id: string): ReleaseManifest {
+  return {
+    version: 1,
+    viewer_version: 1,
+    event_id,
+    release_id,
+    assets: [{ asset_id: "model", sha256: "a".repeat(64), bytes: 10 }],
+    items: catalogue.map((item_id) => ({ item_id, asset_id: "model" })),
+  };
+}
 function grant(
   type: "activate" | "award" = "activate",
   item_ids: string[] = [],
@@ -49,14 +51,23 @@ function grant(
   };
 }
 
-function fixture(environment: string = crypto.randomUUID()) {
+async function fixture(environment: string = crypto.randomUUID(), seed = true) {
+  if (seed) {
+    for (const event of ["one", "two"]) {
+      for (const release of ["v1", "v2"]) {
+        await db
+          .prepare("INSERT INTO memory_releases VALUES (?, ?, ?, ?)")
+          .bind(environment, event, release, JSON.stringify(example(event, release)))
+          .run();
+      }
+    }
+  }
   const state = {
     owner: alice,
     session: alice,
     enabled: true,
     approved: true,
     verified: true,
-    published: true,
   };
   const policy: MemoryPolicy = {
     async authenticate(key) {
@@ -92,17 +103,10 @@ function fixture(environment: string = crypto.randomUUID()) {
       return avatar === null ? layout : [avatar, ...layout];
     },
   };
-  const app = memoryRoutes(
-    db,
-    environment,
-    {
-      async getPublishedRelease(event, id) {
-        if (!state.published) throw Error("offline");
-        return reader.getPublishedRelease(event, id);
-      },
-    },
-    policy,
-  );
+  const app = memoryRoutes(db, environment, policy);
+  async function removeCatalogue() {
+    await db.prepare("DELETE FROM memory_releases WHERE environment=?").bind(environment).run();
+  }
   const send = (request: MemoryGrantRequest, key = request.event_id) =>
     app.request("/memory-grants", {
       method: "POST",
@@ -117,7 +121,7 @@ function fixture(environment: string = crypto.randomUUID()) {
       headers: { cookie: "session", "Content-Type": "application/json" },
       body: JSON.stringify({ revision, layout, avatar }),
     });
-  return { app, state, policy, send, read, save, environment };
+  return { removeCatalogue, app, state, policy, send, read, save, environment };
 }
 
 async function rejected(response: Response | Promise<Response>, status: number, error: string) {
@@ -132,22 +136,19 @@ test("the live Worker has no memory routes and the module requires approved poli
     404,
     "not_found",
   );
-  await rejected(
-    memoryRoutes(db, "test", reader).request("/me/memories"),
-    503,
-    "memories_unavailable",
-  );
+  await rejected(memoryRoutes(db, "test").request("/me/memories"), 503, "memories_unavailable");
 });
 
 test("concurrent deliveries share a receipt and retry without publication or fresh eligibility", async () => {
-  const { send, state, read } = fixture();
+  const { send, state, read, removeCatalogue } = await fixture();
   const request = grant("activate", ["arm", "wheel"]);
   const replies = await Promise.all(
     Array.from({ length: 8 }, async () => (await send(request)).json()),
   );
   const receipt = memoryGrantReceiptMatching(request).parse(replies[0]);
   expect(replies).toEqual(Array(8).fill(receipt));
-  state.published = state.approved = false;
+  await removeCatalogue();
+  state.approved = false;
   expect(
     await (
       await send({ ...request, grant: { item_ids: ["arm", "wheel"], type: "activate" } })
@@ -166,7 +167,7 @@ test("concurrent deliveries share a receipt and retry without publication or fre
 });
 
 test("one operation and one evidence reference each bind to one winner", async () => {
-  const { send, read } = fixture();
+  const { send, read } = await fixture();
   const a = grant("activate", ["arm"]);
   const b = { ...grant("activate", ["hat"]), operation_id: a.operation_id };
   const results = await Promise.all([send(a), send(b)]);
@@ -181,7 +182,7 @@ test("one operation and one evidence reference each bind to one winner", async (
 });
 
 test("a failed inventory insert leaves no collection, receipt or evidence reservation", async () => {
-  const { send, read } = fixture();
+  const { send, read } = await fixture();
   const request = grant("activate", ["arm", "fault"]);
   await db
     .prepare(`CREATE TRIGGER fail_item BEFORE INSERT ON memory_items
@@ -203,7 +204,7 @@ test("a failed inventory insert leaves no collection, receipt or evidence reserv
 });
 
 test("saves compare revisions and ownership atomically while awards accumulate", async () => {
-  const { send, read, save } = fixture();
+  const { send, read, save } = await fixture();
   const award = grant("award", ["wheel"]);
   await rejected(send(award), 409, "collection_inactive");
   expect((await send(grant("activate", ["arm"]))).status).toBe(200);
@@ -235,7 +236,7 @@ test("saves compare revisions and ownership atomically while awards accumulate",
 });
 
 test("scope, session, proof and eligibility are checked before granting access", async () => {
-  const { send, read, app, state, policy } = fixture();
+  const { send, read, app, state, policy } = await fixture();
   const request = grant();
   await rejected(send(request, "bad"), 401, "invalid_event_service_key");
   await rejected(send(request, "two"), 403, "forbidden");
@@ -250,9 +251,12 @@ test("scope, session, proof and eligibility are checked before granting access",
   state.approved = false;
   await rejected(send(request), 403, "forbidden");
   state.approved = true;
-  state.published = false;
+  const approve = policy.approve;
+  policy.approve = async () => {
+    throw Error("offline");
+  };
   await rejected(send(request), 503, "memories_unavailable");
-  state.published = true;
+  policy.approve = approve;
   await rejected(send({ ...request, release_id: "missing" }), 409, "release_unavailable");
   await rejected(
     send({ ...request, grant: grant("activate", ["unknown"]).grant }),
@@ -286,7 +290,7 @@ test("scope, session, proof and eligibility are checked before granting access",
 });
 
 test("reassignment preserves the original owner's receipt and gives the new holder an empty account", async () => {
-  const { send, read, save, state, policy, environment } = fixture();
+  const { send, read, save, state, policy, environment } = await fixture();
   const request = grant("activate", ["arm"]);
   const original = await (await send(request)).json();
   const evidence = policy.evidence;
@@ -302,7 +306,7 @@ test("reassignment preserves the original owner's receipt and gives the new hold
   await rejected(save(["arm"]), 403, "forbidden");
   expect(await (await read("one")).json()).toMatchObject({ items: ["hat"] });
   state.session = alice;
-  state.published = state.enabled = false;
+  state.enabled = false;
   expect(await (await read("one")).json()).toMatchObject({ items: ["arm"] });
   expect(await (await read()).json()).toEqual({
     memories: [{ title: "Event one", event_id: "one", release_id: "v1" }],
@@ -310,7 +314,7 @@ test("reassignment preserves the original owner's receipt and gives the new hold
 });
 
 test("event, issuer and environment isolate identical item IDs and operations", async () => {
-  const { send, read, save, state } = fixture();
+  const { send, read, save, state } = await fixture();
   const request = grant("activate", ["arm", "wheel"]);
   expect((await send(request)).status).toBe(200);
   const two = { ...grant("activate", ["arm"], "two"), operation_id: request.operation_id };
@@ -327,30 +331,31 @@ test("event, issuer and environment isolate identical item IDs and operations", 
   await rejected(send(request), 409, "operation_conflict");
   expect((await send(grant())).status).toBe(200);
   await rejected(save(["arm"]), 403, "forbidden");
-  const other = fixture();
+  const other = await fixture();
   await rejected(other.read("one"), 404, "not_found");
   expect((await other.send({ ...request, grant: grant().grant })).status).toBe(200);
   await rejected(other.save(["arm"]), 403, "forbidden");
 });
 
 test("check scope before retry equality and never trust a mismatched proof", async () => {
-  const { send, state, policy } = fixture();
+  const { send, state, policy } = await fixture();
   const request = grant();
   const evidence = policy.evidence;
   const proof = await evidence("foreign", "one", request.evidence_ref);
   policy.evidence = async () => proof;
   await rejected(send(request), 403, "forbidden");
   policy.evidence = evidence;
-  expect((await send(request)).status).toBe(200);
+  const receipt = memoryGrantReceiptMatching(request).parse(await (await send(request)).json());
   state.verified = false;
   const changed = { ...request, evidence_ref: crypto.randomUUID() };
   await rejected(send(changed, "two"), 403, "forbidden");
   await rejected(send(changed), 409, "operation_conflict");
-  await rejected(send(request), 403, "forbidden");
+  expect(await (await send(request)).json()).toEqual(receipt);
+  await rejected(send(grant()), 403, "forbidden");
 });
 
 test("concurrent activations cannot mix published releases", async () => {
-  const { send, read } = fixture();
+  const { send, read } = await fixture();
   const a = grant("activate", ["arm"]);
   const b = { ...grant("activate", ["wheel"]), release_id: "v2" };
   const [first, second] = await Promise.all([send(a), send(b)]);
@@ -360,5 +365,48 @@ test("concurrent activations cannot mix published releases", async () => {
   expect(await (await read("one")).json()).toMatchObject({
     release_id: winner.release_id,
     items: winner.grant.item_ids,
+  });
+});
+
+test("only a published release in this environment can supply a saved collection", async () => {
+  const { environment, send, read, save } = await fixture(crypto.randomUUID(), false);
+  const other = await fixture(crypto.randomUUID(), false);
+  const { TEST_RELEASE_STAGING: staging, TEST_RELEASE_ARCHIVE: archive } = env as typeof env & {
+    TEST_RELEASE_STAGING: R2Bucket;
+    TEST_RELEASE_ARCHIVE: R2Bucket;
+  };
+  const config = { environment, db, staging, archive, maxAssetBytes: 1024, inspect: inspectPng };
+  const scope = { eventId: "one", releaseId: "v1" };
+  const bytes = Uint8Array.from(
+    atob(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==",
+    ),
+    (c) => c.charCodeAt(0),
+  );
+  const manifest = example("one", "v1");
+  manifest.assets[0]!.bytes = bytes.length;
+  manifest.assets[0]!.sha256 = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+  const activation = grant();
+  await stagingWriter(config, scope, manifest)("model", bytes);
+  await rejected(send(activation), 409, "release_unavailable");
+  await publishRelease(config, scope, manifest);
+  await rejected(other.send(activation), 409, "release_unavailable");
+  expect((await send(activation)).status).toBe(200);
+  await rejected(save(["arm"]), 403, "forbidden");
+  const award = grant("award", ["arm"]);
+  const receipt = memoryGrantReceiptMatching(award).parse(await (await send(award)).json());
+  expect(await (await send(award)).json()).toEqual(receipt);
+  expect((await save(["arm"])).status).toBe(200);
+  await staging.delete(
+    (await staging.list({ prefix: "staging/" + environment + "/" })).objects.map((o) => o.key),
+  );
+  await verifyPublishedRelease(config, "one", "v1");
+  expect(await (await read("one")).json()).toMatchObject({
+    items: ["arm"],
+    layout: ["arm"],
+    revision: 1,
   });
 });

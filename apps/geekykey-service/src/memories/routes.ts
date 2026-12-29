@@ -1,7 +1,6 @@
 import {
   memoryGrantForRelease,
   memoryGrantRequest,
-  releaseManifest,
   type MemoryGrantRequest,
   type ReleaseManifest,
 } from "@geekshacking/handoff";
@@ -13,9 +12,7 @@ import { noStore } from "../lib/no-store.ts";
 import { jsonBody, pathParams } from "../lib/validate.ts";
 import { accounts, type Account } from "./accounts.ts";
 
-interface PublishedReleases {
-  getPublishedRelease(eventId: string, releaseId: string): Promise<ReleaseManifest | null>;
-}
+import { releaseReader } from "./releases.ts";
 
 const eventPath = z.strictObject({ event_id: memoryGrantRequest.shape.event_id });
 const edit = z.strictObject({
@@ -50,13 +47,6 @@ export interface MemoryPolicy {
   referencedItems(input: z.infer<typeof edit>, release: ReleaseManifest): string[] | null;
 }
 
-async function published(reader: PublishedReleases, eventId: string, releaseId: string) {
-  const result = releaseManifest.safeParse(await reader.getPublishedRelease(eventId, releaseId));
-  return result.success && result.data.event_id === eventId && result.data.release_id === releaseId
-    ? result.data
-    : null;
-}
-
 function validAccount(account: Account | null, environment: string): account is Account {
   return (
     !!environment && account?.environment === environment && !!account.issuer && !!account.subject
@@ -64,12 +54,7 @@ function validAccount(account: Account | null, environment: string): account is 
 }
 
 // Deliberately unmounted. The current cookie cannot prove issuer and environment.
-export function memoryRoutes(
-  db: D1Database,
-  environment: string,
-  reader: PublishedReleases,
-  policy?: MemoryPolicy,
-) {
+export function memoryRoutes(db: D1Database, environment: string, policy?: MemoryPolicy) {
   const app = new Hono<{ Variables: { account: Account; delivery: Delivery } }>();
   app.use(noStore);
   app.onError((error, c) => {
@@ -82,6 +67,7 @@ export function memoryRoutes(
   });
   if (!policy) return app.use(async (c) => c.json({ error: "memories_unavailable" }, 503));
   const store = accounts(db);
+  const reader = releaseReader(db, environment);
 
   app.post(
     "/memory-grants",
@@ -103,6 +89,9 @@ export function memoryRoutes(
       const retry = await store.retry(environment, request);
       if (retry === "operation_conflict") return c.json({ error: retry }, 409);
       const proof = await policy.evidence(environment, event_id, evidence_ref);
+      // The scoped receipt already binds this exact payload and account.
+      // Expired evidence permits replaying that receipt, never a new write.
+      if (retry && proof === null) return c.json(retry.receipt);
       if (
         !validAccount(proof, environment) ||
         proof.eventId !== event_id ||
@@ -119,7 +108,7 @@ export function memoryRoutes(
       }
       if ((await policy.approve(proof, request)) !== true)
         return c.json({ error: "forbidden" }, 403);
-      const release = await published(reader, event_id, release_id);
+      const release = await reader.getPublishedRelease(event_id, release_id);
       if (!release) return c.json({ error: "release_unavailable" }, 409);
       const checked = memoryGrantForRelease(release).safeParse(request);
       if (!checked.success)
@@ -147,7 +136,7 @@ export function memoryRoutes(
     const input = c.req.valid("json");
     const id = await store.release(c.var.account, event_id);
     if (!id) return c.json({ error: "not_found" }, 404);
-    const release = await published(reader, event_id, id);
+    const release = await reader.getPublishedRelease(event_id, id);
     if (!release) return c.json({ error: "release_unavailable" }, 409);
     const items = policy.referencedItems(input, release);
     const catalogue = new Set(release.items.map((item) => item.item_id));

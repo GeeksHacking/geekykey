@@ -12,15 +12,15 @@ import {
 } from "./releases.ts";
 
 const {
-  TEST_RELEASE_CATALOGUE: db,
+  TEST_MEMORIES_DB: db,
   TEST_RELEASE_STAGING: staging,
   TEST_RELEASE_ARCHIVE: archive,
-  TEST_RELEASE_MIGRATIONS: migrations,
+  TEST_MEMORY_MIGRATIONS: migrations,
 } = env as typeof env & {
-  TEST_RELEASE_CATALOGUE: D1Database;
+  TEST_MEMORIES_DB: D1Database;
   TEST_RELEASE_STAGING: R2Bucket;
   TEST_RELEASE_ARCHIVE: R2Bucket;
-  TEST_RELEASE_MIGRATIONS: D1Migration[];
+  TEST_MEMORY_MIGRATIONS: D1Migration[];
 };
 
 beforeAll(async () => {
@@ -177,4 +177,21 @@ test("a conflicting archive manifest blocks the catalogue insert", async () => {
   await assert.rejects(f.publish(), /size/);
   assert.equal(await f.read(), null);
   assert.equal(await (await archive.get(manifestKey))?.text(), "{}");
+});
+
+test("archive verification uses the exact manifest bytes published by an earlier writer", async () => {
+  const f = await fixture("legacy");
+  const json = JSON.stringify(Object.fromEntries(Object.entries(f.manifest).reverse()));
+  const hash = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json)),
+  );
+  const prefix = f.prefix + Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  await archive.put(prefix + "/manifest.json", json);
+  await archive.put(prefix + "/art", black);
+  await db
+    .prepare("INSERT INTO memory_releases VALUES (?, ?, ?, ?)")
+    .bind("test", "legacy", "first", json)
+    .run();
+  await f.verify();
+  await f.publish();
 });

@@ -27,8 +27,12 @@ async function digest(bytes: Uint8Array) {
 
 // Competing manifests cannot mix objects or reserve each other's keys. The
 // shared parser fixes property order before we derive the snapshot directory.
-async function snapshot(environment: string, manifest: ReleaseManifest) {
-  const bytes = encoder.encode(JSON.stringify(manifest));
+async function snapshot(
+  environment: string,
+  manifest: ReleaseManifest,
+  json = JSON.stringify(manifest),
+) {
+  const bytes = encoder.encode(json);
   const sha256 = await digest(bytes);
   const prefix = [
     encodeURIComponent(environment),
@@ -78,33 +82,41 @@ async function createVerified(
   await readVerified(bucket, key, { bytes: bytes.length, sha256 }, contentType);
 }
 
+async function catalogueEntry(
+  db: D1Database,
+  environment: string,
+  eventId: string,
+  releaseId: string,
+) {
+  const row = await db
+    .prepare(
+      "SELECT manifest_json FROM memory_releases WHERE environment = ? AND event_id = ? AND release_id = ?",
+    )
+    .bind(environment, eventId, releaseId)
+    .first<{ manifest_json: string }>();
+  if (!row) return null;
+  const manifest = releaseManifest.parse(JSON.parse(row.manifest_json));
+  if (manifest.event_id !== eventId || manifest.release_id !== releaseId) {
+    throw new Error("Catalogue scope mismatch");
+  }
+  return { manifest, json: row.manifest_json };
+}
+
 export function releaseReader(db: D1Database, environment: string) {
   return {
     async getPublishedRelease(eventId: string, releaseId: string): Promise<ReleaseManifest | null> {
-      const row = await db
-        .prepare(
-          "SELECT manifest_json FROM memory_releases WHERE environment = ? AND event_id = ? AND release_id = ?",
-        )
-        .bind(environment, eventId, releaseId)
-        .first<{ manifest_json: string }>();
-      if (!row) return null;
-      const manifest = releaseManifest.parse(JSON.parse(row.manifest_json));
-      if (manifest.event_id !== eventId || manifest.release_id !== releaseId) {
-        throw new Error("Catalogue scope mismatch");
-      }
-      return manifest;
+      return (await catalogueEntry(db, environment, eventId, releaseId))?.manifest ?? null;
     },
   };
 }
 
 // For GeekyKey's retirement checks. Requires neither staging nor live event configuration.
 export async function verifyPublishedRelease(storage: Storage, eventId: string, releaseId: string) {
-  const manifest = await releaseReader(storage.db, storage.environment).getPublishedRelease(
-    eventId,
-    releaseId,
-  );
-  if (!manifest) throw new Error("Unpublished release");
-  const { prefix, bytes, sha256 } = await snapshot(storage.environment, manifest);
+  const entry = await catalogueEntry(storage.db, storage.environment, eventId, releaseId);
+  if (!entry) throw new Error("Unpublished release");
+  // Preserve the original R2 address even if a later schema reorders fields.
+  const { manifest, json } = entry;
+  const { prefix, bytes, sha256 } = await snapshot(storage.environment, manifest, json);
   await readVerified(storage.archive, prefix + "/manifest.json", { bytes: bytes.length, sha256 });
   for (const asset of manifest.assets) {
     await readVerified(storage.archive, prefix + "/" + asset.asset_id, asset);
@@ -164,7 +176,8 @@ export async function publishRelease(config: Publication, scope: Scope, input: u
       throw new Error("Release already published with different contents");
     return verifyPublishedRelease(config, manifest.event_id, manifest.release_id);
   }
-  const { prefix, bytes, sha256 } = await snapshot(environment, manifest);
+  const json = JSON.stringify(manifest);
+  const { prefix, bytes, sha256 } = await snapshot(environment, manifest, json);
   for (const asset of manifest.assets) {
     const key = prefix + "/" + asset.asset_id;
     const data = await readVerified(staging, "staging/" + key, asset);
@@ -176,7 +189,7 @@ export async function publishRelease(config: Publication, scope: Scope, input: u
     .prepare(
       "INSERT INTO memory_releases (environment, event_id, release_id, manifest_json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
     )
-    .bind(environment, manifest.event_id, manifest.release_id, JSON.stringify(manifest))
+    .bind(environment, manifest.event_id, manifest.release_id, json)
     .run();
   const winner = await reader.getPublishedRelease(manifest.event_id, manifest.release_id);
   if (JSON.stringify(winner) !== JSON.stringify(manifest))
