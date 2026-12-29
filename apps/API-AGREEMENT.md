@@ -3033,6 +3033,7 @@ it that passed the GeekyKey Service's own checks.
 | `taps[].user_id` | string | The token owner's user ID, 1 to 128 characters |
 | `taps[].tapped_at` | string or `null` | The station's time for the tap, in UTC with milliseconds. `null` when the station sent none, or it was more than 5 minutes ahead or 7 days behind |
 | `taps[].kind` | string or `null`, optional | The tapped token's kind, 1 to 32 characters, from GeekyKey's list of token kinds (ADR 0006). `null` for a token with none. Ours sends it on every tap, and a GeekyKey Service from before kinds leaves it out |
+| `taps[].evidence_ref` | string, optional | Proposed in 11.15 for verified taps when both peers opt in. Omit for all existing peers. |
 
 **Response `200`**
 
@@ -3435,6 +3436,77 @@ Adam and Julian still need to name the qualifying actions and specify how each
 reader proves use and timing, including offline. Section 11.2 alone supplies no
 such proof. An `accepted` status by itself does not authorise activation.
 
+#### Version 1 messages for BAC-232
+
+All fields shown are required. Reject unknown fields, duplicate array IDs,
+unknown versions and malformed IDs. The version is the integer `1`.
+Event, release, item and asset IDs match `^[a-z0-9][a-z0-9_-]{0,63}$`.
+Operation and receipt IDs are lowercase canonical UUIDv4 strings. The evidence
+reference is an opaque string matching `^[A-Za-z0-9_-]{32,128}$`.
+
+An activation request looks like this.
+
+```json
+{
+  "version": 1,
+  "event_id": "hom2027",
+  "release_id": "workshop-v1",
+  "operation_id": "789cf87f-a32f-43a8-bb60-cb471f37a925",
+  "evidence_ref": "C3l8RBj5kH2nmfKsPh4T8NV9YqJ6UZte",
+  "grant": { "type": "activate", "item_ids": [] }
+}
+```
+
+Activation accepts zero to 100 distinct items. For a later award use a new
+operation and evidence reference with `"grant": {"type":"award","item_ids":["arm"]}`.
+An award requires one to 100 distinct items. Retry equality compares validated
+values including array order, ignoring JSON whitespace and object key order.
+A grant cannot reset an existing layout or duplicate an owned item.
+
+GeekyKey issues the reference after verifying the tap. Only an opted-in Event
+Service receives it, as an optional `evidence_ref` on the corresponding section
+11.2 tap request. Omit it for previous peers and unverified taps. Bind it to
+one operation on successful delivery. Reuse under a different operation is
+forbidden. Reconciliation must establish the original binding before issuing
+evidence for a held tap. No raw UID or owner field belongs in a grant.
+
+The success receipt echoes the request identifiers.
+
+```json
+{
+  "version": 1,
+  "event_id": "hom2027",
+  "release_id": "workshop-v1",
+  "operation_id": "789cf87f-a32f-43a8-bb60-cb471f37a925",
+  "receipt_id": "c0438b83-22b9-46bd-8127-df372ecaa5dd"
+}
+```
+
+The release manifest describes immutable assets. GeekyKey resolves storage
+locations internally from the event, release and asset IDs.
+
+```json
+{
+  "version": 1,
+  "event_id": "hom2027",
+  "release_id": "workshop-v1",
+  "viewer_version": 1,
+  "assets": [{
+    "asset_id": "arm-model",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "bytes": 1024
+  }],
+  "items": [{"item_id": "arm", "asset_id": "arm-model"}]
+}
+```
+
+Require viewer version 1, at least one asset and zero or more items. Each
+asset ID is unique within assets and each item ID within items. Items may
+share an asset, but all references must resolve in this release. Require 64
+lowercase hexadecimal characters for SHA-256 and a positive safe integer byte
+count. BAC-233 checks actual bytes and permitted file types before publication.
+A grant names only items in its published event and release.
+
 #### Proposed delivery to GeekyKey
 
 `POST /api/v1/memory-grants` uses the Event Service bearer key. GeekyKey derives
@@ -3452,7 +3524,7 @@ BAC-232 defines the shared schemas and fixtures, including the evidence referenc
    receipt, even if the first response was lost. Changing the account, evidence,
    release or grant under that ID conflicts. Concurrent requests follow the same rule.
 3. For a new operation check the binding, eligibility and release. Commit the
-   change and receipt together in D1. Return `200` with `event_id`, `operation_id`,
+   change and receipt together in D1. Return `200` with `version`, `event_id`, `operation_id`,
    `release_id` and a stable `receipt_id`. A rejection leaves both unchanged.
    On timeout, `429` or a server error, retry the same operation with backoff.
    Hold permanent failures for reconciliation. Never mint another ID on timeout.
@@ -4032,4 +4104,4 @@ Closed on 2026-10-10:
 | 2026-11-16 | For the next version, after 0.14: durable wakes for hint hunt steps (BAC-206). New: `POST /api/v1/station-wakes` on the GeekyKey Service (11.13), with `{ station_id, at }` and `202 { scheduled: true }`, and `POST /geekykey/v1/wake` on the Event Service (11.14), with `{ station_id }` and `204`. Both reuse the Event Service key. Section 6.1 adds alarms beside the timer and map poll, with one message attempt per step. Wake times persist in the station's existing object, failed callbacks use bounded alarm retries, and no firmware or socket frame changes. |
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
 | 2026-12-23 | Draft for BAC-223. Sections 9.2 and 9.23 cover organizer settings. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |
-| 2026-12-28 | BAC-231, proposed for future events. Section 11.15 scopes GeekyKey storage, grants, receipts, owner access and errors. Activation policy remains open. |
+| 2026-12-28 | BAC-231, proposed for future events. Section 11.15 scopes GeekyKey storage, grants, receipts, owner access and errors. Includes the proposed optional 11.2 evidence reference. Activation policy remains open. |

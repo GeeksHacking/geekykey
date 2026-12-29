@@ -86,10 +86,25 @@ including deletion and recreation. An issuer change needs explicit mapping.
 Never join accounts by display name, email or card.
 
 Portal sign-in leaves the stand-in as the default owner source. Portal
-[#249 at 441a8ea](https://github.com/GeeksHacking/portal/blob/441a8eac80eccce3b28a1bec26f2f5abc1960add/GeeksHackingPortal.Api/Endpoints/Nfc/NfcOwnership.cs#L46-L59)
-returns the current owner's user ID for a UID. That route was absent from
-Portal main at 21726dc. Neither deployment nor historical ownership follows
-from this code. Verify that a staging login and owner lookup return the same
+[#249](https://github.com/GeeksHacking/portal/pull/249)
+proposes current ownership and machine-only `POST /nfc/v1/owners-at`.
+A historical point lookup cannot establish ownership across a reader's
+uncertainty window. Hold missing, expired or conflicting evidence and
+unavailable lookups, including a 503 when `Nfc__RetentionDays` is unset.
+Never substitute the current owner. Keep held candidates separate from
+committed deliveries. Set history retention to cover offline reconciliation
+independently of the backup expiry policy.
+
+Portal [#250](https://github.com/GeeksHacking/portal/pull/250) proposes
+`attended_events` in UserInfo for approved clients with `openid attendance`.
+Match the signed-in subject and map Portal event UUIDs to local IDs explicitly.
+Refresh after check-in. An empty array means no recorded visits. Treat a
+missing field or failed check as unavailable. A visit survives checkout.
+Attendance can help discovery. A visit plus a linked card does not establish
+key use. Manual activation would need a separate decision under ADR 0012.
+Neither Portal proposal is assumed deployed.
+
+Verify that a staging login and owner lookup return the same
 UUID. Complete the [BAC-219 checks](../../apps/geekykey-service/README.md#portal-ownership-bac-219)
 before switching ownership. Freeze writes, exclude Firebase claims, reconcile
 both stores and test reassignment and rollback. Resolve legacy kind lookups
