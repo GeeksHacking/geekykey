@@ -14,6 +14,13 @@ forbidden = re.compile(
     r"17 November 2026|2026-11-17|Booth [12]|Alex Tan|Priya Raman|mockRound|"
     r"dev-(user|organizer)-1|geekshacking\.com|showcase/|@/api/mock/"
 )
+# BAC-232 ships these wire examples with the shared handoff package.
+# They still pass through the content and symlink checks.
+contract_fixtures = {
+    Path("packages/handoff/fixtures") / f"{name}.json"
+    for name in ("activate", "award", "receipt", "release")
+}
+
 for path in Path(".").rglob("*"):
     if any(part in {".git", "node_modules", "dist", "dist-starter"} for part in path.parts):
         continue
@@ -21,7 +28,7 @@ for path in Path(".").rglob("*"):
         raise SystemExit(f"Unexpected link in starter: {path}")
     if not path.is_file():
         continue
-    if re.search(r"/(claims-stand-in|showcase|test-support|mock|fixtures|art|lab|booth|e2e|brand)/"
+    if path not in contract_fixtures and re.search(r"/(claims-stand-in|showcase|test-support|mock|fixtures|art|lab|booth|e2e|brand)/"
                  r"|/(seed|load-token-kinds|isolation-|event-isolation|art-data|voxel-data|what-stays)"
                  r"|^infra/|/drizzle-starter/|^apps/.*/Dockerfile|/wrangler\.jsonc", str(path)):
         raise SystemExit(f"Unexpected starter file: {path}")
