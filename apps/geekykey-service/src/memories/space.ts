@@ -10,7 +10,17 @@ export const spaceEdit = z.strictObject({
   space: z.strictObject({
     theme_event_id: id,
     avatar: slot,
-    layout: z.strictObject({ left: slot, right: slot }),
+    layout: z
+      .strictObject({ left: slot, right: slot })
+      .refine(
+        ({ left, right }) =>
+          !left ||
+          !right ||
+          left.event_id !== right.event_id ||
+          left.release_id !== right.release_id ||
+          left.item_id !== right.item_id,
+        "Each decoration can occupy only one slot",
+      ),
   }),
 });
 

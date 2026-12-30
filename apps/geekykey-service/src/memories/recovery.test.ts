@@ -24,15 +24,6 @@ const {
 beforeAll(async () => {
   await applyD1Migrations(db, migrations);
   await applyD1Migrations(target, migrations);
-  // Standalone BAC-236 also runs before the Our Space migration lands.
-  if (!migrations.some((m) => m.name === "0003_spaces.sql")) {
-    for (const database of [db, target])
-      await database
-        .prepare(
-          "CREATE TABLE memory_spaces (environment TEXT, issuer TEXT, subject TEXT, revision INTEGER, space TEXT, PRIMARY KEY(environment, issuer, subject))",
-        )
-        .run();
-  }
 });
 afterEach(async () => {
   await target.batch(
@@ -262,4 +253,16 @@ test("reject a mismatched inventory even when the receipt matches", async () => 
   await expect(restore(environment, await backup(environment), [], deliveries)).rejects.toThrow(
     "Inventory mismatch",
   );
+});
+
+test("replay a pending activation before an award delivered first", async () => {
+  const { environment, owner, deliveries } = await fixture();
+  const late = { ...owner, subject: "late" };
+  const { store } = await restore(
+    environment,
+    await backup(environment),
+    [],
+    [...deliveries, pending(late, "one", "award"), pending(late, "one")],
+  );
+  expect(await store.read(late, "one")).toMatchObject({ items: ["arm", "hat"] });
 });

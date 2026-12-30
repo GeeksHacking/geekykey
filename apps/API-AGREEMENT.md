@@ -3559,7 +3559,7 @@ Our Space has one personal layout per account. Its shape is
 owned collection. Each slot is null or an owned `{event_id, release_id, item_id}`
 from any of the owner's collections. Check the source collection's pinned
 release and viewer compatibility for each slot. Only the avatar slot accepts
-avatars. Both decoration slots accept decorations. Fail closed without trusted
+avatars. Each decoration can occupy only one slot. Fail closed without trusted
 compatibility data. Saving this layout leaves the event memories unchanged.
 Deleting a referenced collection clears the personal layout and advances its
 revision. Account deletion removes the personal layout.

@@ -1,3 +1,4 @@
+import { spaceEdit } from "../src/memories/space.ts";
 // Local rehearsal only. Neither database nor the private bucket is caller selectable.
 import { z } from "zod";
 import { env } from "cloudflare:workers";
@@ -89,14 +90,7 @@ function sameOwner(a: Owner, b: Owner) {
 }
 
 const id = z.string().min(1);
-const slot = z.strictObject({ event_id: id, release_id: id, item_id: id }).nullable();
-const savedSpace = z
-  .strictObject({
-    theme_event_id: id,
-    avatar: slot,
-    layout: z.strictObject({ left: slot, right: slot }),
-  })
-  .nullable();
+const savedSpace = spaceEdit.shape.space.nullable();
 
 export async function restore(
   environment: string,
@@ -293,8 +287,12 @@ export async function restore(
   }
   const store = accounts(target);
   const replayed: MemoryGrantReceipt[] = [];
-  for (const { account, request, title, receipt } of active) {
-    if (receipt) continue;
+  const pending = active.filter((d) => !d.receipt);
+  const ordered = [
+    ...pending.filter((d) => d.request.grant.type === "activate"),
+    ...pending.filter((d) => d.request.grant.type !== "activate"),
+  ];
+  for (const { account, request, title } of ordered) {
     await validate(request);
     const result = await store.commit(account, request, title);
     if (typeof result === "string") throw new Error("Replay failed: " + result);

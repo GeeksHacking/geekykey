@@ -451,6 +451,11 @@ test("one personal layout can mix owned items without changing either memory", a
   expect(await get()).toEqual({ revision: 0, space: null });
   await rejected(put(), 404, "not_found");
   state.session = alice;
+  await rejected(
+    put(1, { ...space, layout: { left: space.layout.left, right: space.layout.left } }),
+    400,
+    "validation_failed",
+  );
   expect((await put(1)).status).toBe(200);
   await db.batch(
     ["memory_items", "memory_collections"].map((table) =>

@@ -21,7 +21,7 @@ Expect ten passing tests. Vitest supplies dummy secrets even if Wrangler
 warns about missing local values. Record the Git revision, elapsed time and
 pass count. Leave identifiers, request bodies and backup contents out of logs.
 Run the command again for a fresh target. The test discards the restored
-tables between cases. It uses a fixture table if migration 0003 is absent.
+tables between cases.
 
 ## What to check
 
@@ -41,7 +41,7 @@ tables between cases. It uses a fixture table if migration 0003 is absent.
    contents against the independent delivery list. Rebuild inventory from
    receipts and compare it with the copy. Check saved space ownership against
    the restored releases and items.
-4. Replay pending grants in delivery order with the original account and IDs.
+4. Replay pending activations before awards. Keep the original account and IDs.
    A lost response must return the original receipt. A duplicate award must
    leave one item. The target rejects late activations for deleted owners or
    collections and reserves retired operation and evidence keys.
