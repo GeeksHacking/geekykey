@@ -5,6 +5,7 @@
 */
 export const queryKeys = {
   me: ["me"] as const,
+  memories: (user: string) => ["memories", user] as const,
   token: (uid: string) => ["token", uid] as const,
   kindTokens: ["token-kinds", "tokens"] as const,
   tokenKinds: ["token-kinds"] as const,
