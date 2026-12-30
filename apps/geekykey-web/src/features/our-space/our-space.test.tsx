@@ -70,9 +70,7 @@ it("preserves a concurrent award when saving an event avatar and layout", async 
   await choose("Saved layout", "garden");
   await choose("Avatar", "garden:first:sun");
   await choose("Right", "garden:first:oak");
-  data.accounts
-    .get(owner)![0]!
-    .items.push({ event_id: "garden", release_id: "first", item_id: "bloom" });
+  data.accounts.get(owner)![0]!.items.push("bloom");
   await save();
   await screen.findByText("Changes saved.");
   expect(screen.getByLabelText("Left")).toHaveValue("");
@@ -181,8 +179,72 @@ it("keeps the editor closed until the latest revision can be read", async () => 
   });
   vi.spyOn(api, "space").mockRejectedValueOnce(new Error());
   await save();
-  await screen.findByText(/couldn't load your themes/);
+  await screen.findByText(/couldn't load your personal layout/);
   expect(screen.queryByLabelText("Avatar")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByLabelText("Event theme")).toHaveValue("sky");
+});
+
+it("edits a new Worker memory with local IDs and null initial slots", async () => {
+  const { api, data, mount, choose, save } = setup();
+  const record = data.accounts.get(owner)![0]!;
+  Object.assign(record, { revision: 0, avatar: null, layout: null });
+  mount();
+  await choose("Saved layout", "garden");
+  for (const slot of ["Avatar", "Left", "Right"])
+    expect(await screen.findByLabelText(slot)).toHaveValue("");
+  await choose("Avatar", "garden:first:badge");
+  await choose("Right", "garden:first:oak");
+  await save();
+  await screen.findByText("Changes saved.");
+  expect(record).toMatchObject({
+    revision: 1,
+    items: ["badge", "oak", "sun"],
+    avatar: "badge",
+    layout: { left: null, right: "oak" },
+  });
+  expect((await api.open("garden")).layout.right).toEqual({
+    event_id: "garden",
+    release_id: "first",
+    item_id: "oak",
+  });
+});
+
+it.each(["open", "release"] as const)(
+  "isolates an event %s failure and restores a mixed layout on retry",
+  async (method) => {
+    const { api, mount, choose, save, user } = setup();
+    const garden = await api.open("garden");
+    const sky = await api.open("sky");
+    const space = { theme_event_id: "sky", avatar: garden.avatar, layout: sky.layout };
+    await api.saveSpace({ revision: 0, space });
+    vi.spyOn(api, method).mockRejectedValueOnce(new Error());
+    mount();
+    await screen.findByText(/couldn't open Garden/);
+    await screen.findByText(/saved layout is unchanged/);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    await choose("Saved layout", "garden");
+    expect(screen.queryByLabelText("Avatar")).toBeNull();
+    await choose("Saved layout", "sky");
+    await choose("Avatar", "sky:first:star");
+    await save();
+    await screen.findByText("Changes saved.");
+    expect((await api.open("sky")).avatar?.item_id).toBe("star");
+    expect(await api.space()).toEqual({ revision: 1, space });
+    await choose("Saved layout", "");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Avatar")).toHaveDisplayValue("Leaf (Garden)");
+    expect(screen.getByLabelText("Right")).toHaveDisplayValue("Cloud (Night sky)");
+  },
+);
+
+it("allows unaffected personal saves while a release is unavailable", async () => {
+  const { api, data, mount, choose, save } = setup();
+  data.releases.delete("garden");
+  mount();
+  await screen.findByText(/couldn't open Garden/);
+  await choose("Avatar", "sky:first:badge");
+  await save();
+  await screen.findByText("Changes saved.");
+  expect((await api.space()).space?.theme_event_id).toBe("sky");
 });

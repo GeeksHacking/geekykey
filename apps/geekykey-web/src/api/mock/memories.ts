@@ -1,3 +1,4 @@
+import { eventEdit, toMemory, type WorkerMemory } from "@/api/memory-adapter";
 import { ApiError } from "@/api/errors";
 import {
   compatible,
@@ -7,28 +8,32 @@ import {
   StaleRevision,
   type Item,
   type Memories,
-  type Memory,
   type Release,
 } from "@/api/memories";
 import { SEEDED_PARTICIPANT_ID } from "@/api/mock/fixtures";
 
-function seed(event_id: string, title: string, decoration: string, alternate: string): Memory {
+function seed(
+  event_id: string,
+  title: string,
+  decoration: string,
+  alternate: string,
+): WorkerMemory {
   const scope = { event_id, release_id: "first" };
-  const item = (item_id: string) => ({ ...scope, item_id });
+
   return {
     ...scope,
     title,
     revision: 1,
-    items: [item("badge"), item(decoration), item(alternate)],
-    avatar: item("badge"),
-    layout: { left: item(decoration), right: null },
+    items: ["badge", decoration, alternate],
+    avatar: "badge",
+    layout: { left: decoration, right: null },
   };
 }
 
 export function createMemoryFixtures() {
   const garden = seed("garden", "Garden", "oak", "sun");
   const sky = seed("sky", "Night sky", "cloud", "star");
-  sky.layout = { left: null, right: sky.layout.left };
+  sky.layout = { left: null, right: "cloud" };
   const releases = new Map<string, Release>([
     [
       "garden",
@@ -91,7 +96,7 @@ export function createMemories(
       return (
         viewer_version === 1 &&
         catalogue[item.item_id]?.kind === kind &&
-        source.items.some((owned) => itemKey(owned) === itemKey(item))
+        source.items.includes(item.item_id)
       );
     }
     if (
@@ -125,7 +130,7 @@ export function createMemories(
       };
     },
     async open(id) {
-      return structuredClone(open(id));
+      return toMemory(open(id));
     },
     async release(theme) {
       return structuredClone(release(theme.event_id, theme.release_id));
@@ -134,7 +139,7 @@ export function createMemories(
       const memory = open(id);
       if (memory.revision !== revision) throw new StaleRevision("stale_revision");
       validate({ theme_event_id: id, avatar, layout }, false);
-      Object.assign(memory, structuredClone({ avatar, layout }), { revision: revision + 1 });
+      Object.assign(memory, eventEdit({ revision, avatar, layout }), { revision: revision + 1 });
       return { revision: memory.revision };
     },
   };

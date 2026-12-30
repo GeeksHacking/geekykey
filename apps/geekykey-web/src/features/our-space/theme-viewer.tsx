@@ -1,7 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { NativeSelect } from "@/components/ui/native-select";
-import { StaleRevision, type SpaceEdit, type Memories, type Collection } from "@/api/memories";
+import {
+  itemKey,
+  StaleRevision,
+  type SpaceEdit,
+  type Memories,
+  type Collection,
+} from "@/api/memories";
 import { Button } from "@/components/ui/button";
 import { Room } from "@/features/our-space/room";
 
@@ -30,6 +36,25 @@ export function ThemeViewer({ api, sources, eventId, initial, refresh }: Props) 
       }
     },
   });
+  // A partial archive must never turn a saved slot into an empty one.
+  const unresolved = [avatar, layout.left, layout.right].some(
+    (item) =>
+      item &&
+      !sources.some(
+        ({ memory, release }) =>
+          release.viewer_version === 1 &&
+          memory.event_id === item.event_id &&
+          memory.release_id === item.release_id &&
+          release.catalogue[item.item_id] &&
+          memory.items.some((owned) => itemKey(owned) === itemKey(item)),
+      ),
+  );
+  if (!theme || (unresolved && theme.release.viewer_version === 1))
+    return (
+      <p role="status">
+        This layout needs a theme or item that isn't available. Your saved layout is unchanged.
+      </p>
+    );
   return (
     <>
       {!eventId && (

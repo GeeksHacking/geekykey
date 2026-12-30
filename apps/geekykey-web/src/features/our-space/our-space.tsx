@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { queryKeys } from "@/api/keys";
 import type { Memories } from "@/api/memories";
@@ -14,38 +14,63 @@ interface Props {
 
 export function OurSpace({ user, api }: Props) {
   const [selected, select] = useState("");
-  const view = useQuery({
-    queryKey: queryKeys.memories(user),
-    queryFn: async () => {
-      const [{ memories }, personal] = await Promise.all([api.list(), api.space()]);
-      const collections = await Promise.all(
-        memories.map(async (theme) => {
-          const [memory, release] = await Promise.all([
-            api.open(theme.event_id),
-            api.release(theme),
-          ]);
-          return { memory, release };
-        }),
-      );
-      return { collections, personal };
-    },
+  const list = useQuery({ queryKey: queryKeys.memories(user), queryFn: () => api.list() });
+  const personal = useQuery({
+    queryKey: queryKeys.space(user),
+    queryFn: () => api.space(),
     staleTime: 0,
   });
-  const first = view.data?.collections[0];
-  const event = view.data?.collections.find((c) => c.memory.event_id === selected);
+  const themes = list.data?.memories ?? [];
+  const reads = useQueries({
+    queries: themes.map((theme) => ({
+      queryKey: queryKeys.memory(user, theme.event_id, theme.release_id),
+      staleTime: 0,
+      queryFn: async () => {
+        const [memory, release] = await Promise.all([api.open(theme.event_id), api.release(theme)]);
+        if (memory.event_id !== theme.event_id || memory.release_id !== theme.release_id)
+          throw new Error("Unexpected memory release");
+        return { memory, release };
+      },
+    })),
+  });
+  const collections = reads.flatMap((read) => (read.isSuccess ? [read.data] : []));
+  const failed = themes.filter((_, index) => reads[index]?.isError);
+  const selectedRead = reads[themes.findIndex((theme) => theme.event_id === selected)];
+  const event = selectedRead?.isSuccess ? selectedRead.data : undefined;
+  const first = collections.find((c) => c.release.viewer_version === 1) ?? collections[0];
+  const initial = event
+    ? {
+        revision: event.memory.revision,
+        space: {
+          theme_event_id: event.memory.event_id,
+          avatar: event.memory.avatar,
+          layout: event.memory.layout,
+        },
+      }
+    : !selected && personal.isSuccess && first
+      ? {
+          revision: personal.data.revision,
+          space: personal.data.space ?? {
+            theme_event_id: first.memory.event_id,
+            avatar: null,
+            layout: { left: null, right: null },
+          },
+        }
+      : null;
+
   return (
     <section className="mt-10 grid gap-4 border-t pt-6" aria-labelledby="space-heading">
       <SectionTitle id="space-heading">Our Space</SectionTitle>
-      {view.isPending ? (
+      {list.isPending ? (
         <p role="status">Loading themes...</p>
-      ) : view.isError ? (
+      ) : list.isError ? (
         <div role="alert">
           We couldn't load your themes.{" "}
-          <Button variant="outline" onClick={() => void view.refetch()}>
+          <Button variant="outline" onClick={() => void list.refetch()}>
             Try again
           </Button>
         </div>
-      ) : !first ? (
+      ) : !themes.length ? (
         <p>Earn a theme at a participating event to start decorating.</p>
       ) : (
         <>
@@ -53,39 +78,55 @@ export function OurSpace({ user, api }: Props) {
             Saved layout
             <NativeSelect value={selected} onChange={(e) => select(e.target.value)}>
               <option value="">My space</option>
-              {view.data.collections.map(({ memory }) => (
-                <option key={memory.event_id} value={memory.event_id}>
-                  {memory.title} memory
+              {themes.map((theme) => (
+                <option key={theme.event_id} value={theme.event_id}>
+                  {theme.title} memory
                 </option>
               ))}
             </NativeSelect>
           </label>
-          <ThemeViewer
-            key={selected}
-            api={api}
-            sources={event ? [event] : view.data.collections}
-            initial={
-              event
-                ? {
-                    revision: event.memory.revision,
-                    space: {
-                      theme_event_id: event.memory.event_id,
-                      avatar: event.memory.avatar,
-                      layout: event.memory.layout,
-                    },
-                  }
-                : {
-                    revision: view.data.personal.revision,
-                    space: view.data.personal.space ?? {
-                      theme_event_id: first.memory.event_id,
-                      avatar: null,
-                      layout: { left: null, right: null },
-                    },
-                  }
-            }
-            eventId={event?.memory.event_id}
-            refresh={view.refetch}
-          />
+          {failed.length > 0 && (
+            <div role="alert">
+              We couldn't open {failed.map((t) => t.title).join(", ")}.{" "}
+              <Button
+                variant="outline"
+                onClick={() =>
+                  reads.forEach((read) => {
+                    if (read.isError) void read.refetch();
+                  })
+                }
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {!selected && personal.isError && (
+            <div role="alert">
+              We couldn't load your personal layout.{" "}
+              <Button variant="outline" onClick={() => void personal.refetch()}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {initial ? (
+            <ThemeViewer
+              key={selected}
+              api={api}
+              sources={event ? [event] : collections}
+              initial={initial}
+              eventId={event?.memory.event_id}
+              refresh={async () => {
+                if (selectedRead) await selectedRead.refetch();
+                else await personal.refetch();
+              }}
+            />
+          ) : (
+            (selected
+              ? selectedRead?.isPending
+              : personal.isPending || reads.some((r) => r.isPending)) && (
+              <p role="status">Loading layout...</p>
+            )
+          )}
         </>
       )}
     </section>
