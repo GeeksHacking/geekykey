@@ -1,3 +1,4 @@
+import { createMemories, createMemoryFixtures } from "@/api/mock/memories";
 import type { ApiClient } from "@/api/client";
 import { ApiError, NetworkError, publishAuthError } from "@/api/errors";
 import { createFixtures, type MockData, type MockToken } from "@/api/mock/fixtures";
@@ -42,6 +43,7 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
 export type MockFailure = ErrorCode | "network";
 
 export interface MockClientOptions {
+  memoryFixtures?: ReturnType<typeof createMemoryFixtures>;
   data?: MockData;
   /** [min, max] simulated latency. Use [0, 0] in tests. */
   latencyMs?: readonly [number, number];
@@ -51,6 +53,7 @@ export interface MockClientOptions {
 }
 
 export interface MockControls {
+  memories?: ReturnType<typeof createMemories>;
   /** Make the next call reject with this error, then behave normally again. */
   failNext(failure: MockFailure): void;
   /** Sign in without going through devLogin. Tests only. */
@@ -68,6 +71,11 @@ export interface MockControls {
 }
 
 export type MockApiClient = ApiClient & { mock: MockControls };
+
+// No HTTP counterpart until the proposed owner endpoints are enabled.
+export function mockMemories(client: ApiClient) {
+  return "mock" in client ? (client as MockApiClient).mock.memories : undefined;
+}
 
 export function createMockClient(options: MockClientOptions = {}): MockApiClient {
   const now = options.now ?? (() => Date.now());
@@ -346,6 +354,14 @@ export function createMockClient(options: MockClientOptions = {}): MockApiClient
   return {
     ...client,
     mock: {
+      ...(import.meta.env.DEV
+        ? {
+            memories: createMemories(
+              options.memoryFixtures ?? createMemoryFixtures(),
+              currentUserId,
+            ),
+          }
+        : {}),
       failNext: (failure) => {
         pendingFailure = failure;
       },
