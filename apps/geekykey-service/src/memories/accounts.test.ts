@@ -19,6 +19,7 @@ beforeAll(async () => {
   expect(migrations.map((m) => m.name)).toEqual([
     "0001_release_catalogue.sql",
     "0002_accounts.sql",
+    "0003_spaces.sql",
   ]);
   await applyD1Migrations(db, migrations);
 });
@@ -409,4 +410,60 @@ test("only a published release in this environment can supply a saved collection
     layout: ["arm"],
     revision: 1,
   });
+});
+
+test("one personal layout can mix owned items without changing either memory", async () => {
+  const { app, send, read, state, policy, environment } = await fixture();
+  await send(grant("activate", ["hat", "arm"]));
+  await send(grant("activate", ["wheel"], "two"));
+  const before = await Promise.all([read("one"), read("two")].map(async (r) => (await r).json()));
+  const item = (event_id: string, item_id: string) => ({ event_id, release_id: "v1", item_id });
+  const space = {
+    theme_event_id: "two",
+    avatar: item("one", "hat"),
+    layout: { left: item("one", "arm"), right: item("two", "wheel") },
+  };
+  const get = async () =>
+    (await app.request("/me/space", { headers: { cookie: "session" } })).json();
+  const put = (revision = 0, value = space) =>
+    app.request("/me/space", {
+      method: "PUT",
+      headers: { cookie: "session", "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, space: value }),
+    });
+  await rejected(app.request("/me/space"), 401, "unauthenticated");
+  await rejected(put(), 403, "forbidden");
+  policy.compatible = (_theme, _source, id, kind) => (id === "hat") === (kind === "avatar");
+  await rejected(put(0, { ...space, avatar: item("one", "arm") }), 403, "forbidden");
+  await rejected(put(0, { ...space, avatar: item("two", "hat") }), 403, "forbidden");
+  await rejected(
+    put(0, { ...space, avatar: { ...space.avatar, release_id: "v2" } }),
+    403,
+    "forbidden",
+  );
+  expect(await get()).toEqual({ revision: 0, space: null });
+  expect((await Promise.all([put(), put()])).map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(await get()).toEqual({ revision: 1, space });
+  expect(await Promise.all([read("one"), read("two")].map(async (r) => (await r).json()))).toEqual(
+    before,
+  );
+  state.session = bob;
+  expect(await get()).toEqual({ revision: 0, space: null });
+  await rejected(put(), 404, "not_found");
+  state.session = alice;
+  await rejected(
+    put(1, { ...space, layout: { left: space.layout.left, right: space.layout.left } }),
+    400,
+    "validation_failed",
+  );
+  expect((await put(1)).status).toBe(200);
+  await db.batch(
+    ["memory_items", "memory_collections"].map((table) =>
+      db
+        .prepare("DELETE FROM " + table + " WHERE environment=? AND event_id='one'")
+        .bind(environment),
+    ),
+  );
+  expect(await get()).toEqual({ revision: 3, space: null });
+  await rejected(put(2), 409, "stale_revision");
 });

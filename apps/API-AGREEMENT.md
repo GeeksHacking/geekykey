@@ -645,6 +645,8 @@ them.
 | Method | Path | Caller | Status | Purpose |
 |---|---|---|---|---|
 | POST | `/api/v1/memory-grants` | Event Service | Proposed | Deliver a collection grant (11.15) |
+| GET | `/api/v1/me/space` | Owner | Proposed | Read personal layout (11.15) |
+| PUT | `/api/v1/me/space` | Owner | Proposed | Save personal layout (11.15) |
 | GET | `/api/v1/me/memories` | Owner | Proposed | List collections (11.15) |
 | GET | `/api/v1/me/memories/{event_id}` | Owner | Proposed | Open a collection (11.15) |
 | PUT | `/api/v1/me/memories/{event_id}/layout` | Owner | Proposed | Save avatar and layout (11.15) |
@@ -3549,6 +3551,18 @@ independently. Neither event credentials nor organizer roles grant owner access.
 | `GET /api/v1/me/memories` | `200` with `memories`, an array of the owner's `event_id`, `title` and `release_id` records, possibly empty |
 | `GET /api/v1/me/memories/{event_id}` | `200` with that record plus `items`, `avatar`, `layout` and integer `revision` |
 | `PUT /api/v1/me/memories/{event_id}/layout` | Send `revision`, `avatar` and `layout`. Atomically check the current revision and owned items against the release, save both edits and return `200` with the incremented `revision`. |
+| `GET /api/v1/me/space` | Return `200` with `{revision, space}`. A new account starts at revision 0 with a null space. |
+| `PUT /api/v1/me/space` | Send the current revision and a complete non-null space. Return `200` with the incremented `revision` or reject a stale edit with `409 stale_revision`. |
+
+Our Space has one personal layout per account. Its shape is
+`{theme_event_id, avatar, layout: {left, right}}`. The theme comes from an
+owned collection. Each slot is null or an owned `{event_id, release_id, item_id}`
+from any of the owner's collections. Check the source collection's pinned
+release and viewer compatibility for each slot. Only the avatar slot accepts
+avatars. Each decoration can occupy only one slot. Fail closed without trusted
+compatibility data. Saving this layout leaves the event memories unchanged.
+Deleting a referenced collection clears the personal layout and advances its
+revision. Account deletion removes the personal layout.
 
 A save never replaces the inventory. A concurrent award survives. On a stale
 revision, fetch the current state before editing again. Reads use the saved

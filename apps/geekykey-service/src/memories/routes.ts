@@ -1,3 +1,4 @@
+import { readSpace, saveSpace, spaceEdit, type Compatible } from "./space.ts";
 import {
   memoryGrantForRelease,
   memoryGrantRequest,
@@ -37,6 +38,7 @@ interface Evidence extends Account {
 
 /** Trusted adapters only. None of these checks can use current card ownership. */
 export interface MemoryPolicy {
+  compatible?: Compatible;
   authenticate(key: string): Promise<Delivery | null>;
   session(request: Request): Promise<Account | null>;
   /** Recover the immutable verified owner at use, including on retries. */
@@ -120,11 +122,21 @@ export function memoryRoutes(db: D1Database, environment: string, policy?: Memor
     },
   );
 
-  app.use("/me/memories/*", async (c, next) => {
+  app.use("/me/*", async (c, next) => {
     const account = await policy.session(c.req.raw);
     if (!validAccount(account, environment)) return c.json({ error: "unauthenticated" }, 401);
     c.set("account", account);
     return next();
+  });
+  app.get("/me/space", async (c) => c.json(await readSpace(db, c.var.account)));
+  app.put("/me/space", jsonBody(spaceEdit), async (c) => {
+    const result = await saveSpace(db, c.var.account, c.req.valid("json"), policy.compatible);
+    if (typeof result === "string")
+      return c.json(
+        { error: result },
+        result === "forbidden" ? 403 : result === "not_found" ? 404 : 409,
+      );
+    return c.json(result);
   });
   app.get("/me/memories", async (c) => c.json({ memories: await store.list(c.var.account) }));
   app.get("/me/memories/:event_id", pathParams(eventPath), async (c) => {

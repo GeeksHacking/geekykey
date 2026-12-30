@@ -16,8 +16,8 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        d1Databases: ["TEST_MEMORIES_DB"],
-        r2Buckets: ["TEST_RELEASE_STAGING", "TEST_RELEASE_ARCHIVE"],
+        d1Databases: ["TEST_MEMORIES_DB", "TEST_RESTORE_DB"],
+        r2Buckets: ["TEST_RELEASE_STAGING", "TEST_RELEASE_ARCHIVE", "TEST_PRIVATE_BACKUPS"],
         bindings: {
           ...vars,
           TEST_MEMORY_MIGRATIONS: await readD1Migrations("./migrations/memories"),
