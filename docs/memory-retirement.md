@@ -10,7 +10,7 @@ never starts the legacy claims service.
 Use Node 24, pnpm 12.10.0 and a local Docker daemon with
 `pingcap/tidb:v8.5.3` cached. Both repositories need their pinned shared
 submodules and dependencies installed. Point `EVENT_TEMPLATE` at a clean
-event-template checkout at `b03c959`. The test loads its code read-only.
+event-template checkout at `21cbc21`. The test loads its code read-only.
 From the GeekyKey root with the FRO-191 editor and memory adapter present, run
 
 ```sh
@@ -47,10 +47,9 @@ failure. A failed rehearsal blocks retirement. Keep the real event recoverable.
 
 ## Local evidence on 30 December 2026
 
-GeekyKey `2dc710f` with the two frontend commits through `c0601d4`,
-test `bddf73c` and event-template `b03c959` passed twice in 8.45 and 8.40
-seconds. The Worker memory suite passed 31 tests, the web suite passed 16
-and the template outbox suite passed both tests with TiDB enabled.
+The rehearsal based on GeekyKey `fe09924` and event-template `21cbc21`
+passed in 8.36 seconds. The Worker memory suite passed 31 tests and the web
+suite passed 16. Changing only the environment on a proof now blocks retirement.
 
 Both awards arrived before activation. Each succeeded after activation,
 lost its acknowledgement and returned the same receipt on retry. Four

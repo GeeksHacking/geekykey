@@ -136,7 +136,8 @@ async function reconcile(storage, rows, proofs) {
       const proof = proofs.get(row.evidenceRef);
       if (
         row.environment !== environment ||
-        proof?.eventId !== eventId ||
+        proof?.environment !== environment ||
+        proof.eventId !== eventId ||
         proof.stationId !== row.stationId ||
         proof.clientTapId !== row.clientTapId
       )
@@ -271,19 +272,16 @@ test("two events retire only after reconciliation and reopen from GeekyKey alone
   await checkArchive(worker, expected);
   const check = (data) => reconcile(storage, data, proofs);
   await expect(check(rows.slice(1))).rejects.toThrow("Missing grant");
+  const checkFirstRow = (changes) => check([{ ...rows[0], ...changes }, ...rows.slice(1)]);
   for (const state of ["pending", "inactive", "held", "unverified"])
-    await expect(check([{ ...rows[0], state }, ...rows.slice(1)])).rejects.toThrow(
-      "Unresolved delivery",
-    );
-  await expect(check([{ ...rows[0], receiptId: randomUUID() }, ...rows.slice(1)])).rejects.toThrow(
-    "Receipt mismatch",
-  );
-  await expect(
-    check([{ ...rows[0], operationId: randomUUID() }, ...rows.slice(1)]),
-  ).rejects.toThrow("Receipt mismatch");
-  await expect(check([{ ...rows[0], stationId: "other" }, ...rows.slice(1)])).rejects.toThrow(
-    "Evidence mismatch",
-  );
+    await expect(checkFirstRow({ state })).rejects.toThrow("Unresolved delivery");
+  await expect(checkFirstRow({ receiptId: randomUUID() })).rejects.toThrow("Receipt mismatch");
+  await expect(checkFirstRow({ operationId: randomUUID() })).rejects.toThrow("Receipt mismatch");
+  await expect(checkFirstRow({ stationId: "other" })).rejects.toThrow("Evidence mismatch");
+  const otherProofs = new Map(proofs);
+  const ref = rows[0].evidenceRef;
+  otherProofs.set(ref, { ...proofs.get(ref), environment: "other" });
+  await expect(reconcile(storage, rows, otherProofs)).rejects.toThrow("Evidence mismatch");
   const art = (await archive.list({ prefix: environment + "/garden/" })).objects.find((o) =>
     o.key.endsWith("/art"),
   );

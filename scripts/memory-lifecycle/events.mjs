@@ -9,7 +9,7 @@ const git = (...args) =>
   execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], {
     encoding: "utf8",
   }).trim();
-assert.equal(git("rev-parse", "HEAD"), "b03c959e6f3c5e293377e1a560ed2b2a180e8832");
+assert.equal(git("rev-parse", "HEAD"), "21cbc21688dc155b44522296a72be4b8e706444f");
 assert.equal(git("status", "--porcelain"), "");
 const load = createRequire(resolve(checkout, "apps/event-service/package.json"));
 const { createPool } = load("mysql2/promise");
