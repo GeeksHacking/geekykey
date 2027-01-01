@@ -3688,7 +3688,7 @@ supply that proof. Neither path creates a request on scan.
 In one transaction check expiry, both accounts and both block directions,
 consume the evidence and create one pending request per unordered pair. Reject
 an existing friendship or pending request with `409 pair_exists`. The code
-creator or NFC recipient must explicitly accept within 24 hours. Crossing
+creator or NFC offerer must accept the incoming request within 24 hours. Crossing
 requests never count as acceptance. Give each new friendship a fresh ID. A block
 prevents contact both ways. Each person sees only their own blocks. Unblocking
 restores nothing. Require a fresh introduction after removal.
