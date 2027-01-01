@@ -26,8 +26,7 @@ const ITEMS = [
 ] as const;
 
 /**
- * The mock's session key, which CLAUDE.md documents. The dev-login form would need a Radix
- * Select, and CLAUDE.md notes that it ignores a synthetic click.
+ * Seed the mock session because the Radix login select ignores synthetic clicks.
  */
 async function signInAsOrganiser(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("gk-mock-session", "dev-organizer-1"));

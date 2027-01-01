@@ -1,4 +1,4 @@
-/** Polling intervals from API-AGREEMENT.md. No websockets in the MVP. */
+/** Browser polling intervals in milliseconds. */
 export const POLL_STATIONS_MS = 12_000;
 export const POLL_TAPS_MS = 5_000;
 /** The map on the big screen (agreement 9.10): 30 of the user's 60 requests a minute. */

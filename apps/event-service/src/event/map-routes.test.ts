@@ -251,6 +251,7 @@ test("a map screen is no organizer: every organizer endpoint answers it forbidde
     ["GET", "/api/v1/admin/taps"],
     ["POST", "/api/v1/admin/taps", { station_id: "station-3", user_id: PARTICIPANT }],
     ["GET", "/api/v1/admin/stats"],
+    ["POST", "/api/v1/admin/participants/reset", { confirm: "reset" }],
     ["GET", "/api/v1/admin/export.csv"],
   ] as const) {
     const res = await app.request(path, {

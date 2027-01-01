@@ -713,6 +713,7 @@ them.
 | POST | `/api/v1/admin/groups/allocate` | Organizer | `Checkpoint 7` | Place everyone waiting |
 | POST | `/api/v1/admin/groups/split` | Organizer | `Checkpoint 7` | Make the groups and place everyone, in one step |
 | POST | `/api/v1/admin/groups/reset` | Organizer | `Checkpoint 7` | Empty the groups for another trial |
+| POST | `/api/v1/admin/participants/reset` | Organizer | `Implemented` | Remove participant accounts and clear play records (9.21) |
 | GET | `/api/v1/admin/groups/export.csv` | Organizer | `Checkpoint 7` | Each person's group and times, for the report |
 | PUT | `/api/v1/admin/connections/rule` | Organizer | `Checkpoint 7` | What two people need to connect |
 | PUT | `/api/v1/admin/connections/challenge` | Organizer | `Checkpoint 7` | What a new connection plays |
@@ -2778,6 +2779,22 @@ Added in 0.14 (BAC-169). Set the phrase, or turn it off ([Groups](#groups)).
 **Errors:** `unauthenticated`, `forbidden`, `validation_failed` for a phrase outside the limits,
 and `rate_limited` ([Rate limits](#rate-limits)).
 
+### 9.21 `POST /api/v1/admin/participants/reset` (draft for BAC-242)
+
+An organizer sends `{"confirm":"reset"}` to clear this event in one transaction.
+A successful request returns `200` with the number of participant accounts removed,
+for example `{"participants":12}`. The count can be zero.
+
+The reset removes participant accounts and their event token kinds. Their next
+authenticated request returns `401`. Organizers and map screens keep their accounts,
+event kinds and sessions. The reset clears taps, game records, group memberships,
+allocation state and assigned phrase words for everyone. It preserves token ownership,
+writer records, stations, group definitions and settings, including the phrase.
+The group reset in 9.17 keeps participant accounts and game records.
+
+**Errors:** `400 validation_failed` for missing or incorrect confirmation,
+`401 unauthenticated` without a session and `403 forbidden` for other roles.
+
 ### 9.22 `GET /api/v1/map/hint-hunt` (for the next version, after 0.14)
 
 Added for BAC-203. What the map shows of the hint hunt
@@ -3641,7 +3658,7 @@ Organisers can open it for totals only.
 | Passport / stamp book | `GET /api/v1/me` (the `stamps` array, and `connections` for the reveal); `PATCH /api/v1/me` for the name and the answers |
 | Organizer scan log | `GET /api/v1/admin/taps`, polled |
 | Organizer station board | `GET /api/v1/admin/stations`, polled; `PUT /api/v1/admin/stations/{id}/passport`; `PUT /api/v1/admin/stations/{id}/game`; `PUT /api/v1/admin/stations/{id}/booth`; `POST /api/v1/admin/stations`; `POST /api/v1/admin/stations/{id}/key`; `POST /api/v1/admin/stations/{id}/disable`, `/enable` |
-| Organizer Groups screen | `GET /api/v1/admin/groups`, polled every 5 seconds; `POST /api/v1/admin/groups`; `PUT` and `DELETE /api/v1/admin/groups/{id}`; `PUT` and `DELETE /api/v1/admin/groups/members/{user_id}`; `POST /api/v1/admin/groups/allocate`, `/split` and `/reset`; `PUT /api/v1/admin/connections/rule` and `/challenge`; `PUT /api/v1/admin/groups/phrase`; `GET /api/v1/admin/groups/export.csv` |
+| Organizer Groups screen | `GET /api/v1/admin/groups`, polled every 5 seconds; `POST /api/v1/admin/groups`; `PUT` and `DELETE /api/v1/admin/groups/{id}`; `PUT` and `DELETE /api/v1/admin/groups/members/{user_id}`; `POST /api/v1/admin/groups/allocate`, `/split` and `/reset`; `POST /api/v1/admin/participants/reset`; `PUT /api/v1/admin/connections/rule` and `/challenge`; `PUT /api/v1/admin/groups/phrase`; `GET /api/v1/admin/groups/export.csv` |
 | Organizer QR fallback | `POST /api/v1/admin/taps` |
 | Organizer summary | `GET /api/v1/admin/stats`, `GET /api/v1/admin/export.csv` |
 | Map, on the big screen at our booth | `GET /api/v1/map`, polled every 2 seconds, and `GET /api/v1/map/relay`, every second (BAC-184). For the next version, after 0.14: `GET /api/v1/map/hint-hunt`, every second while a station runs the hint hunt (BAC-203, FRO-190). Logged in as a map screen, or as an organizer |
@@ -3849,7 +3866,12 @@ when there is more than one page. The last column is "Actions".
 
 ### Groups screen
 
-Added in 0.14. The organizers' screen at `/admin/groups`, over 9.14 to 9.20.
+Added in 0.14. The organizers' screen at `/admin/groups`, over 9.14 to 9.21.
+
+**Reset all participants** opens **Reset all participants?** Explain what the reset
+removes and keeps, and that it cannot be undone. **Cancel** closes the dialog.
+**Reset** sends 9.21 once. Show **Resetting** while it runs. Close the dialog on
+success or show the error in the dialog on failure.
 
 - It is headed **Groups**, with: "Press Make groups to split everyone who has joined, by people
   per group or by number of groups, or to make each group by hand. Allocate places anyone

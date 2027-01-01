@@ -101,7 +101,7 @@ test("logout stays mounted in production, where dev-login is gone", async () => 
 const portalUser = "cb0d66f9-e88a-4726-92cd-d3f037e3627d";
 const eventKey = "7".repeat(64);
 
-function portalEvent(eventId: string, organizers = "") {
+function portalEvent(eventId: string, organizers = "", mapScreens = "") {
   const app = testApp({
     DEV_AUTH_ENABLED: "false",
     SESSION_SECRET: `test-session-secret-${eventId}`,
@@ -109,6 +109,7 @@ function portalEvent(eventId: string, organizers = "") {
     EVENT_ID: eventId,
     GEEKYKEY_PUBLIC_URL: "https://key.test",
     ORGANIZERS: organizers,
+    MAP_SCREENS: mapScreens,
   });
   return {
     app,
@@ -167,13 +168,14 @@ test("only the initiating browser can redeem the link, and the transaction is sp
   assert.equal((await redeem(reissued.link, cookie)).status, 401);
 });
 
-test("the same Portal user has separate sessions and organizer permissions in two events", async () => {
+test("Portal sessions, organizer access and map access are scoped to each event", async () => {
   const alpha = portalEvent("alpha", portalUser);
   const bravo = portalEvent("bravo");
   let alphaCookie: string | undefined;
-  for (const [id, event, role] of [
-    ["alpha", alpha, "organizer"],
-    ["bravo", bravo, "participant"],
+  for (const [id, event, role, mapStatus] of [
+    ["alpha", alpha, "organizer", 200],
+    ["bravo", bravo, "participant", 403],
+    ["charlie", portalEvent("charlie", "", portalUser), "participant", 200],
   ] as const) {
     const pending = await event.start();
     const { link } = await loginLinks(eventKey, id).make({
@@ -195,6 +197,8 @@ test("the same Portal user has separate sessions and organizer permissions in tw
     assert.equal(body.user.role, role);
     const admin = await event.app.request("/api/v1/admin/stats", { headers: { Cookie } });
     assert.equal(admin.status, role === "organizer" ? 200 : 403);
+    const map = await event.app.request("/api/v1/map", { headers: { Cookie } });
+    assert.equal(map.status, mapStatus, id);
   }
   assert.ok(alphaCookie);
   assert.equal(

@@ -118,6 +118,18 @@ and secret versions. Confirm the production Worker has the client secret. The ol
 IDs in the access lists grant no roles to Portal accounts. Use verified Portal UUIDs for
 organizers, map screens, GeekyKey admins and token kind viewers.
 
+Verify the Event lists independently of the GeekyKey lists. Confirm each account's
+Portal UUID privately with its owner. Keep map-only accounts out of `ORGANIZERS`.
+Use a separate signed-in session for each account and check the following reads.
+
+| Account | `GET /api/v1/map` with Map enabled | `GET /api/v1/admin/stats` |
+|---|---|---|
+| Organizer | 200 | 200 |
+| Map screen | 200 | 403 |
+| Participant | 403 | 403 |
+
+Record the role and result without copying IDs or cookies into the ticket.
+
 After the approved merge, check that Cloud Run and all three Workers deployed successfully.
 
 - Both GeekyKey Worker configs use `observability.redact_query_string` with Wrangler

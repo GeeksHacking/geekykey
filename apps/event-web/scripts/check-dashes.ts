@@ -1,5 +1,5 @@
 /**
- * Fails on an en or em dash anywhere in src/. CLAUDE.md's copy rule bans them in visible text, and
+ * Fails on an en or em dash anywhere in src/. The repo's writing rule bans them in visible text, and
  * telling a visible string from a comment takes a parser, so this reads every line. It is a script
  * rather than a test because Vitest's cache can keep an old list of files. Runs as part of `pnpm lint`.
  */
@@ -26,7 +26,7 @@ for (const entry of readdirSync(src, { recursive: true, withFileTypes: true })) 
 
 if (found.length > 0) {
   console.error(
-    `These lines have an en or em dash, which CLAUDE.md's copy rule bans. Use a comma, a colon, ` +
+    `These lines have an en or em dash, which the repo's writing rule bans. Use a comma, a colon, ` +
       `brackets or a full stop:\n\n${found.join("\n")}`,
   );
   process.exit(1);

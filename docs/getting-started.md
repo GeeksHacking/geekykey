@@ -56,11 +56,13 @@ account from the form on the login page:
 | Alex Tan | Participant | Dashboard, passport, activity |
 | Priya Raman | Organizer | Stations, groups, scan log, QR fallback, summary |
 
-"Continue with Google" opens Google's real sign-in, and the mock then signs you in as Alex Tan
-whoever you are. The mock session survives a reload but not a new tab. A station simulator keeps
-adding taps, so the scan log and the station board change while you watch.
+Choose "Use this account" in the development form. The mock stores the session in the
+current tab and keeps it across reloads. A station simulator adds taps to the scan log
+and station board.
 
-`mise run dev:geekykey-web` does the same for the GeekyKey screens, on port 5174.
+Run `mise run dev:geekykey-web` for the GeekyKey screens on port 5174. Both apps have a
+development form. The separate "Sign in with GeekyKey" and "Sign in with GeeksHacking Portal"
+links open `/auth/login` and need [the services and a Portal issuer](portal-sign-in.md).
 
 ## 4. Install Docker
 
@@ -182,8 +184,11 @@ Anything after `--` goes to the command at the end of the chain, such as
 `mise run test:event-web -- format` to run only test files with "format" in the name. A setting in
 front of a task applies to that run: `TAP_COOLDOWN_SECONDS=0 mise run dev:event-service`.
 
-Each task calls a script in the root `package.json`, which calls the app's own script, so every
-task also works without mise. To add one, put the command in the app's `package.json` first, then
+Some checks run directly through pnpm. Use `mise exec -- pnpm` followed by
+`test:setup-page`, `format:setup-page`, `test:packages`, `check:dashes` or
+`test:<part>:coverage` for either web app or service.
+
+The app tasks call scripts in the root `package.json`. To add one, put the command in the app's `package.json` first, then
 add a block to `.mise.toml`:
 
 ```toml

@@ -29,7 +29,7 @@ apps/event-service/
 │   ├── base-app.ts        what every response shares: no caching, errors as JSON, /api/health
 │   ├── config.ts          every setting, with its default and what it does
 │   ├── event/             the base every event gets (below)
-│   ├── games/             one folder per game: passport/ and connections/
+│   ├── games/             one folder per game
 │   ├── showcase/          this event's own settings: which games run, and the questions
 │   ├── claims-stand-in/   who owns each token, until the Portal can say
 │   ├── db/                the connection pool, the migrator, shared column types
@@ -59,7 +59,8 @@ never import each other.
   export, the map's data and the QR fallback.
 - `src/games/` holds one folder per game, each behind the interface in `src/event/games.ts`.
   `passport/` gives stamps and points. `connections/` handles connection requests, the answers
-  game's match, and the challenges (dice and the reaction test).
+  game's match, and the challenges (dice and the reaction test). The other games live in
+  `hint-hunt/`, `open-seat/`, `relay/` and `team-duels/`.
 - `src/showcase/` holds this event's settings: which games run on which stations, and the
   questions.
 
@@ -93,6 +94,10 @@ no foreign key crosses between them. Drizzle writes one set of migrations from a
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/event/schema.ts`             | `users`, `user_kinds`, `stations`, `passport_stations`, `taps`, `used_login_links`, `participant_groups`, `group_members`, `group_allocation`, `event_settings`, `phrase_words` |
 | `src/games/connections/schema.ts` | `answers`, `meeting_halves`, `connections`                                                                                                                                      |
+| `src/games/hint-hunt/schema.ts`   | `hint_hunt_rounds`, `hint_hunt_players`                                                                                                                                         |
+| `src/games/open-seat/schema.ts`   | `open_seat_lock`, `open_seats`                                                                                                                                                  |
+| `src/games/relay/schema.ts`       | `relay_lock`, `relay_games`, `relay_transfers`                                                                                                                                  |
+| `src/games/team-duels/schema.ts`  | `duel_rounds`, `duel_round_players`, `duels`                                                                                                                                    |
 | `src/claims-stand-in/schema.ts`   | `tokens`, `token_kinds`                                                                                                                                                         |
 
 Locally, TiDB runs in Docker from the root `compose.yaml`, at the version GeeksHacking's cluster
@@ -146,6 +151,7 @@ secrets ([docs/operations.md](../../docs/operations.md#secrets)).
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                               | The database's `mysql://` address. Required. It connects over TLS, checking the certificate and name, unless the host is on your laptop                                                                              |
 | `SESSION_SECRET`, `CLAIMS_STAND_IN_KEY`, `EVENT_SERVICE_KEY` | Only the showcase needs `CLAIMS_STAND_IN_KEY`. Both servers require the session secret and event key. Keys use 64 lowercase hex characters. Dev sign-in supplies local defaults.                                     |
+| `EVENT_ID`, `GEEKYKEY_PUBLIC_URL`                            | Set both for [Portal sign-in](#portal-sign-in). Use the registered event ID and the GeekyKey screens origin.                                                                                                         |
 | `GEEKYKEY_SERVICE_URL`                                       | The GeekyKey Service's address for station messages. Optional: unset or empty turns messages off. Use `https://`, or `http://` to this machine. Trailing slashes are removed. Local runs use `http://localhost:8000` |
 | `DEV_AUTH_ENABLED`                                           | `true` adds `POST /auth/dev-login`, which signs in a seeded user without a real login. Never on in production                                                                                                        |
 | `ORGANIZERS`                                                 | User IDs who are organizers, separated by commas. Everyone else is a participant. With dev sign-in on, unset means `dev-organizer-1`                                                                                 |
@@ -167,7 +173,7 @@ A message for a station with no socket is dropped. Games must work when messages
 fail or are off.
 
 `createApp` builds one sender. Its optional `games` factory receives it as `stationMessages`,
-so a game can take it when constructed. No game sends messages yet; the relay uses it in BAC-184.
+so a game can take it when constructed. Relay, Open Seat and Hint Hunt send messages.
 `send(stationId, message)` resolves to `"delivered"`, `"dropped"`, `"failed"` or `"off"` and never
 throws. A request times out after two seconds and never follows a redirect. The caller decides
 whether to await it.
@@ -241,7 +247,7 @@ table holds exactly the copy's rows and the others stay as they are
 of each script in `scripts/` says what it does and which options it takes.
 
 CI's Event Service job (`.github/workflows/event-service.yml`) runs the lint, format, type and
-test checks here and in the three `packages/`, builds and starts the image, and runs
+test checks here and in `packages/handoff` and `packages/login-link`, builds and starts the image, and runs
 `check:migrations`. The deploy workflow runs the same job first.
 
 ## Two-event isolation check (BAC-221)

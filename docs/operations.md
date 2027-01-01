@@ -17,9 +17,9 @@ builds are in the runbook, [infra/README.md](../infra/README.md).
 
 The Workers live in GeeksHacking's Cloudflare account, which Julian runs. The team can't deploy
 there, set a Worker's secrets or read its logs. The Event Service lives in a Google Cloud project of
-our own, `geekykey-b035a`, on GeeksHacking's billing account. It is also our Firebase project. There is no live infrastructure as code for the showcase yet: Julian asked on 8 Oct 2026 for the
-setup to stay by hand, written down command by command in the runbook, while the architecture
-settles. `infra/event/` holds an unapplied Pulumi proposal for new events (BAC-224), tested with
+our own, `geekykey-b035a`, on GeeksHacking's billing account. The showcase rollback
+revision uses Firebase in that project. For GeeksHacking events, see [Portal sign-in](portal-sign-in.md).
+The runbook records the manual setup for the showcase. `infra/event/` holds an unapplied Pulumi proposal for new events (BAC-224), tested with
 mocks only ([docs/architecture.md](architecture.md#pulumi-and-resource-boundaries)).
 
 ## Who can do what
@@ -63,9 +63,9 @@ Production's logs are in Cloud Logging. They hold no keys or cookies, but they d
 request's full address, so a secret never goes in a URL.
 
 **The warm instance.** With no instance running, the first request waits 1.3 to 2.0 seconds for
-one to start. During the team's tests, and from the morning of setup on Mon 16 Nov to the end of
-the showcase on Tue 17 Nov, one instance is kept running. Adam switches it on and off with the
-commands in `infra/README.md`, under "The warm instance". A deploy doesn't undo it.
+one to start. The team planned to keep one instance running during the November 2026
+showcase but [left it off](handover.md#what-costs-money). Adam can change the minimum
+instance count with the commands under "The warm instance" in the runbook.
 
 ## Rolling back
 
@@ -127,9 +127,7 @@ under Actions, then Deploy.
 ## Clearing an event's data
 
 `db:clear-test-data` gives a session a clean start. A pair connects only once and a name stays
-taken, so leftover data changes what the next session does. It runs on production on the evening
-of Thu 12 Nov, before the team's session on Fri 13 Nov, and on the evening of Mon 16 Nov, before
-the showcase.
+taken, so leftover data changes what the next session does. The November 2026 schedule applied only to the showcase.
 
 First, check that every station shows 0 saved taps on the station board. A tap saved before the
 clear and sent after it would be judged afresh. Then, from the Mac with the production login:
@@ -208,8 +206,8 @@ copy's, something wrote to that table after the restore, and the command names t
 with an error.
 
 On an event day Ethan reads the command before it runs (rule 8). To try it first, use staging's env
-file. With no options it restores into `geekykey_dev`. Checkpoint 8 needs one try on production
-before the showcase, while the data is still test data: back up, restore, compare the counts.
+file. With no options it restores into `geekykey_dev`. To rehearse recovery, back up the
+test data, restore it and compare the counts.
 
 ### How far the showcase's users got
 
@@ -217,8 +215,8 @@ before the showcase, while the data is still test data: back up, restore, compar
 each step, and the median time from one step to the next, for the report's C3 (BAC-198). It reads
 only the file and connects to no database. It prints counts and times, never a name or a user ID.
 
-On Tue 17 Nov, take a copy of production in the evening, before any clear and before anyone resets
-the groups, then run:
+Use a production copy from the evening of 17 November 2026, taken before anyone cleared
+the event or reset the groups.
 
 ```bash
 mise exec -- pnpm db:count-showcase-steps ~/.config/geekykey/copies/<file>.json \
@@ -288,13 +286,14 @@ Where each one is, never its value.
 | TiDB migration logins | Secret Manager (`event-service-migration-database-url` / staging equivalent, passed as `TIDB_MIGRATION_URL`), and `~/.config/geekykey/` on Adam's laptop | `db:logins` | Give it a new password and add a new version |
 | `SESSION_SECRET`, one per service | Secret Manager in `APP_SECRETS`, and a Worker secret | A random value nobody keeps | A new one signs everyone out of that service |
 | `EVENT_SERVICE_KEY`, `CLAIMS_STAND_IN_KEY` | Secret Manager in `APP_SECRETS`, and Worker secrets on the GeekyKey Service | Random values nobody keeps. Julian copied production's onto the Worker | Set a new one on both sides, outside an event. Taps fail with `503` until both match, and stations resend them |
+| `PORTAL_OIDC_CLIENT_SECRET` | GeekyKey Service Worker secret for Portal sign-in | See [Portal setup](portal-sign-in.md) | Rotate the Portal client secret and update the Worker |
 | Station keys | Each station's setup mode, or its gitignored `secrets.h`. The database keeps only a hash | An organizer, on the station board | Replace the key on the station board, and give the station the new one with the setup mode |
 | Wi-Fi details | Each station's setup mode, or its `secrets.h` | Whoever sets up the station | Change the password, and set the new one on each station |
 | Token write password | `firmware/token_writer/secrets.h` (gitignored), and Adam's copy outside the repo | Zi Tao | Without it, written tokens can never be rewritten |
 | Database copies | `~/.config/geekykey/copies` on Adam's laptop. Never GitHub, a workflow or a chat | `db:backup`, `db:restore` and `db:clear-test-data` | They hold user IDs, names and who tapped where |
 
-`CLAIMS_STAND_IN_KEY` is deleted on both sides after the switch to the Portal, and the Portal's
-client secret is added then. The spec's section 5.2 has the full list.
+Portal sign-in and token ownership have separate settings. Keep `CLAIMS_STAND_IN_KEY`
+while the claims stand-in handles ownership. See [the ownership cutover](../apps/geekykey-service/README.md#portal-ownership-bac-219).
 
 ## The team's rules
 
@@ -303,9 +302,8 @@ client secret is added then. The spec's section 5.2 has the full list.
    later.
 3. **Staging first** for a change to how the Event Service starts, its settings, its Google Cloud
    setup or how it reaches the database.
-4. **The freeze.** The last merge is on Sun 15 Nov. From then until the showcase ends on Tue 17 Nov,
-   nothing merges to `main` except a fix Adam approves and announces in the team chat, so nothing
-   deploys or migrates on setup day or the night before.
+4. **The November 2026 freeze.** From 15 November through the end of the showcase on
+   17 November, only fixes Adam approved and announced in the team chat could merge.
 5. **Rolling back** follows [Rolling back](#rolling-back): the revision first, then the revert.
 6. **The hand-off.** A change to `packages/handoff` works with the other service's previous
    version, because the two deploy separately.
