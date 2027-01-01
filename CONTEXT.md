@@ -63,7 +63,7 @@ viewer format version. Two events can use the same item ID independently.
 A **revision** tracks the owner's avatar and layout edits. Saving an older
 revision fails. Earning an item does not replace the layout.
 
-### Friendships and visits (ADR 0013)
+### Friendships and visits (proposed in ADR 0013, pending Adam's approval)
 
 **Our Space** is the personal room a user arranges with items from their
 collections. Saving it leaves the individual event memories unchanged.
@@ -82,7 +82,12 @@ room while the host is away, if the host allows it.
 
 The **guest view** shows approved artwork for what the host has on
 display. The **guest preview** lets the host check that same view.
-The **guestbook** records recent predefined reactions and watering.
+The **guestbook** keeps the last 12 predefined reactions and watering
+marks, including those left during offline visits.
+
+**Flowering basil** is the proposed reward for solving the greenhouse
+puzzle together. Each player can earn it once per account across all
+partners and visits. It carries no event points.
 
 **Removal** ends the friendship and visits. A **block** also prevents
 either person from contacting the other through GeekyKey. Lifting a

@@ -1,6 +1,7 @@
 # GeekyKey keeps friendships across events and checks access for each visit
 
-Agreed for future use. The [API agreement](../../apps/API-AGREEMENT.md)
+Proposed in BAC-244. Adam must approve the design before implementation.
+Approval does not authorise deployment. The [API agreement](../../apps/API-AGREEMENT.md)
 defines the owner contract in section 11.15. The companion draft in section
 11.16 covers social access. Keep hosted access off pending review.
 
@@ -12,12 +13,17 @@ nor whether either wants to share a room.
 ## How two people become friends
 
 GeekyKey can offer an introduction after a verified NFC meeting. Bind the
-meeting to both Portal users at the time it happened. A static card link or
-a lookup of today's cardholder cannot establish who met. Outside that flow,
+meeting to both Portal users at the time it happened. Keep NFC disabled
+until a reader can prove that binding and the Worker can verify freshness.
+A static card link or a lookup of today's cardholder cannot establish who met. Outside that flow,
 one user can share a single-use QR code or private link. It expires after
-five minutes. Only one person can redeem it, even if two scan it together.
+five minutes. Keep the secret in the URL fragment until the browser
+removes it and submits it in the request body. Store only its digest.
+Only one person can redeem it, even if two scan it together.
 
-Show each person who they are confirming and explain that the friendship
+The person who previews the offer sends the request. The code creator or
+NFC offerer accepts it within 24 hours. Show each person the other's
+chosen name before they agree. Explain that the friendship
 lasts across events. Both must explicitly agree. Scanning, tapping and
 crossed requests never complete a friendship on their own. Never import
 event connections, contact details or meeting histories. Either person can
@@ -44,7 +50,8 @@ people online. End the offline visit when the host returns or turns off offline
 access. Joining the host requires a fresh invitation or an accepted
 doorbell request.
 
-The guestbook records predefined reactions and watering a plant. These
+Online and offline guests can wave, leave a heart or water an eligible
+decoration on display once per reaction or decoration per visit. These
 actions leave a note without changing the layout or inventory. Keep only
 the latest 12 entries per room across both kinds. The host can clear them.
 There is no free text.
@@ -96,7 +103,7 @@ always wins.
 
 ## Storage and recovery
 
-This extends the exception to [ADR 0003](0003-event-service-on-cloud-run-geekykey-service-without-a-database.md)
+This proposal would extend the exception to [ADR 0003](0003-event-service-on-cloud-run-geekykey-service-without-a-database.md)
 beyond account memories. The GeekyKey Worker owns social permissions and
 records in D1 alongside the layout revisions it checks. Private R2 holds
 release assets. Separate Durable Objects coordinate temporary presence,
@@ -104,12 +111,21 @@ sockets and game state. They cannot grant access or issue rewards on
 their own. The [station relay](0009-the-geekykey-service-carries-station-messages-in-a-durable-object.md)
 and each Event Service's game rules stay unchanged.
 
-For a verified reward, persist the recipients and stable operation ID
-before discarding play state. Commit each award with its receipt. A retry
-returns the original result and conflicting reuse fails. This lets
-delivery finish after a disconnect without awarding twice.
+When the server verifies a greenhouse solution, both authenticated
+players must still have permission at commit. Revocation before commit
+means neither earns a reward. Later revocation leaves earned awards
+intact. Each account earns one flowering basil for this puzzle across
+all rounds and partners, with no event points. Commit the result and
+both award decisions together. Retry delivery by stable operation ID
+without duplicating awards or recreating deleted data.
 
-On restore, discard outstanding introductions and visits. Reapply removals,
+Expired introductions, requests and visits stop working immediately.
+Purge them within 24 hours. Keep blocks until the author lifts them or
+either account is deleted. Delete a guestbook when its owner deletes
+their account and remove the author's marks elsewhere. Expire social
+backups within 30 days. Section 11.15's collection policy stays open.
+
+On restore, discard outstanding introductions, requests and visits. Reapply removals,
 blocks, clears and deletions before reopening access. If the recovery
 history is incomplete, keep access closed. The [hosting spec](../../.scratch/db-hosting/spec.md)
 lists the checks for rollout.

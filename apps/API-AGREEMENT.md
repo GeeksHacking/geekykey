@@ -25,7 +25,7 @@ owner, registered stations and hand-off mean what [`CONTEXT.md`](../CONTEXT.md) 
 
 | Part | What it does | Code |
 |---|---|---|
-| GeekyKey Service | What stations and tokens talk to. It checks each station's key against the stations the Event Services have registered, finds each token's owner, and hands taps on. A Cloudflare Worker. Only future event memories may use a database (11.15) | `apps/geekykey-service` |
+| GeekyKey Service | What stations and tokens talk to. It checks each station's key against the stations the Event Services have registered, finds each token's owner, and hands taps on. A Cloudflare Worker. Section 11.15 covers future event memory storage. Section 11.16 proposes social storage | `apps/geekykey-service` |
 | Event Service | Runs one event's games, and registers that event's stations. Ours runs the capstone showcase on 17 November 2026, whose games are the passport, connections, team duels and the relay, with participant groups. A server on Google Cloud Run | `apps/event-service` |
 | GeekyKey screens | The token page and My tokens | `apps/geekykey-web` |
 | Event screens | The dashboard, passport, activity and organizer screens, including the station board, and the map on the big screen at our booth | `apps/event-web` |
@@ -3609,8 +3609,9 @@ Use section 2's error body. These meanings apply only to the proposed requests.
 
 ### 11.16 Friendships and visits to Our Space (ADR 0013, draft)
 
-These GeekyKey routes are proposed. None is live. The Worker keeps friendships,
-permissions, guestbook entries and reward records in D1 and artwork in private
+BAC-244 proposes these rules pending Adam's approval before implementation.
+Keep hosted routes closed. Design approval does not authorise deployment.
+The Worker keeps friendships, permissions, guestbook entries and reward records in D1 and artwork in private
 R2. Durable Objects coordinate temporary presence, visits and play. Losing an
 object cannot restore permission, lose a committed reward or change a layout.
 
@@ -3680,6 +3681,9 @@ bindings at the time of use. A UID, static URL, current claim alone or old
 meeting cannot qualify. Give each participant a separate handle for the same
 encounter. List the caller's encounters as `available`, `offered` by the caller
 or `received` from the other person. Only `received` allows preview and request.
+The reader must attest to both participants at encounter time. Reject replay
+and mismatched bindings. The proof format and freshness window still need
+review. Never derive an offer from an event connection.
 Bind the first offer to the pair for five minutes. An identical offer retry
 returns the original result. A competing offer conflicts with `409 pair_exists`.
 Only one request can consume the encounter. Keep NFC disabled until a reader can
@@ -3690,8 +3694,10 @@ consume the evidence and create one pending request per unordered pair. Reject
 an existing friendship or pending request with `409 pair_exists`. The code
 creator or NFC offerer must accept the incoming request within 24 hours. Crossing
 requests never count as acceptance. Give each new friendship a fresh ID. A block
-prevents contact both ways. Each person sees only their own blocks. Unblocking
-restores nothing. Require a fresh introduction after removal.
+prevents contact both ways until lifted or either account is deleted.
+Keep the friendship until removal, blocking or either account's deletion.
+Each person sees only their own blocks. Unblocking restores nothing.
+Require a fresh introduction after removal.
 
 #### Visit settings and guest preview
 
@@ -3729,7 +3735,7 @@ opted-in host can share an approved event title for a displayed asset. Otherwise
 Build Scene on the server. Never send owner responses, item references, account
 or event IDs, other inventory, private URLs or R2 keys. Visitors cannot read or
 write the owner's section 11.15 resources. Rebuild Scene after each owner save
-or visibility change and push the replacement to active guests. A save keeps the
+or visibility change and push the replacement to online visits. A save keeps the
 visit open. Clearing the space ends its visits. If ownership or artwork
 permissions cannot be checked, withhold the scene.
 
@@ -3751,8 +3757,8 @@ open visit per friendship. A visit never grants entry in reverse.
 By default an online host must invite a guest or accept their doorbell.
 Invitations and doorbells start `pending` for ten minutes. Send no scene until
 acceptance. A doorbell and either form of acceptance require a connected host.
-An offline visit starts `active` only when the host has opted in and GeekyKey
-confirms absence. Unknown presence denies entry. End offline visits on opt-out
+An offline visit starts `active` only when the guest has an account socket,
+the host has opted in and GeekyKey confirms absence. Unknown presence denies entry. End offline visits on opt-out
 or host return. Notify the guest through the account socket immediately and
 reject further reads before admitting the host online. Never convert them into
 shared sessions. All active visits expire after 30 minutes at most. Reconnecting
@@ -3762,15 +3768,23 @@ never extends the deadline.
 
 | Request | Success |
 |---|---|
-| `POST /visits/{id}/guestbook` | The guest sends `{operation_id, kind}` during an active visit. Return `201` with Entry. |
+| `POST /visits/{id}/guestbook` | The guest sends `{operation_id, kind}` during an active visit. For water, also send `slot` and `asset` from Scene. Return `201` with Entry. |
 | `GET /guestbook` | Only the owner gets `200` with `{entries: [Entry]}`, newest first. |
 | `DELETE /guestbook` | The owner clears all entries. Return `204`. |
 
-Entry is `{id, name, kind, created_at}`. GeekyKey supplies the friend's name and
-time. Keep only the latest 12 entries per host in commit order. Accept only
-`wave`, `thanks` or `water`. No free text. An offline guest can leave one of
-these signs but otherwise has read-only access. Water records a gesture and
-changes no layout, inventory, game or reward.
+Entry is `{id, name, kind, asset, created_at}`. GeekyKey supplies the friend's
+name and time. Online and offline guests can send `wave` or `heart` once each
+per visit. Both return a null asset. For `water`, verify that the current
+`left` or `right` slot displays the named guest asset and that its artwork
+allows watering. Reject substitutes. Allow one watering per displayed
+decoration per visit. Return its guest asset. Reject a stale target or a
+second mark with a new operation ID with `409 mark_unavailable`. Accept no
+free text. Marks change no layout, inventory, game or reward. Offline visits
+otherwise stay read-only.
+
+Keep the latest 12 entries per host in commit order until the host clears
+them or deletes their account. Remove a deleted author's entries everywhere.
+Never refill the list from older entries.
 
 #### Presence and multiplayer events
 
@@ -3780,12 +3794,12 @@ The Worker binds each socket to the verified session and assigns the visit role.
 Allow one socket per seat. A connected account or visit socket marks the user
 online. Track all devices and treat a lost connection as uncertain during
 reconnect grace. Offline visits use HTTP for the room and never open a
-multiplayer socket. Refresh their scene before the lease ends and clear it on
-failure or expiry.
+multiplayer socket. End them if the guest loses the account socket. Refresh
+their scene before the lease ends and clear it on failure or expiry.
 
 The account socket takes no commands. It sends `{type: "changed", resource}`
 where resource is `requests`, `friends`, `visits` or `guestbook`. Notify only
-the affected accounts. A doorbell wakes the host's visits list this way. Refetch
+the affected accounts. Send a visits notification when a friend rings or an offline scene changes. Refetch
 the named list and refresh all lists on reconnect. Never send the other person's
 block status or a decline reason.
 
@@ -3850,14 +3864,16 @@ access immediately. Never extend a lease on failure.
 - After a lost create response, refresh the relevant list. Replace a lost code
   or preview. Retrying acceptance with the same ID as the original recipient
   returns the current Friend or active Visit without extending any deadline.
-  Keep the request ID on the friendship for this check. Repeated deletes of
+  Keep only the accepted request ID on the friendship for this check. Repeated deletes of
   missing IDs return `404`. After an uncertain guestbook clear, refresh before
   clearing again so a retry cannot silently erase newer entries.
 - Generate a fresh UUID `operation_id` for each guestbook entry or command.
   For the life of the visit, deduplicate by visit, seat and operation ID across
   reconnects. After rechecking access, return the original acknowledgement or
   `200` with the same Entry on identical retry. Never replay a gesture or
-  restore a cleared entry. Reject changed contents under the same ID.
+  restore a cleared entry. If the entry has gone, return `404 not_found`
+  instead of retaining its contents for retries. Reject changed contents
+  under the same ID.
 - Only the server can verify a completion. Where a reward applies, commit the
   result and pending awards in D1 before reporting success. Record immutable
   recipients, evidence and one stable operation ID per round, recipient and
@@ -3865,6 +3881,27 @@ access immediately. Never extend a lease on failure.
   the same receipt. Hold conflicting contents for reconciliation. Retry
   transient failures with backoff after disconnect or visit cleanup. Never
   recreate deleted data. Event awards still follow section 11.15.
+
+For the greenhouse puzzle, the server verifies the solution and checks both
+authenticated players' permissions in the same transaction that commits the
+result and both award decisions. Revocation before commit means neither earns
+anything. Later revocation does not undo an earned award. Respect deletions
+even on retry or restore. Award each account one flowering basil ever for this
+puzzle, without event points. Enforce uniqueness by account and puzzle across
+rounds and partners. If only one player already earned it, award the other.
+The round operation ID alone cannot prevent repeat copies across rounds.
+
+Adam still needs to decide how an account without an event collection can
+hold and display basil. Section 11.15 accepts only collection items. Keep
+reward delivery disabled until the owner contract covers this case.
+
+#### Retention and recovery
+
+Expired introductions, requests and visits become unusable immediately.
+Purge their records within 24 hours of expiry. Keep award receipts separate
+from visit records. Agree retention for receipts and deletion records before
+rollout. Expire social backups within 30 days. This proposal leaves collection
+backup expiry in section 11.15 open.
 
 On restore discard outstanding introductions, requests and visits. Reapply
 removals, blocks, clears and deletions before allowing access. Keep access
@@ -3884,6 +3921,7 @@ conflicts. Never reveal whether another account blocked the caller.
 | 409 | `pair_exists`, `visit_exists` or `seat_taken` | A visible request, friendship, visit or socket already occupies this place. Refresh before retrying. |
 | 409 | `space_unavailable` or `stale_revision` | The owner needs a valid layout or a fresh settings read or preview. |
 | 409 | `visit_unavailable` | Presence, activity or settings prevent this visit. |
+| 409 | `mark_unavailable` | The target changed, cannot be watered or the guest already left this mark during the visit. |
 | 409 | `operation_conflict` | The operation ID already names different contents. |
 | 426 | `upgrade_required` | Socket request without a WebSocket upgrade |
 | 429 | `rate_limited` | Honour section 2's `Retry-After: 60`. |
@@ -4433,3 +4471,4 @@ Closed on 2026-10-10:
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
 | 2026-12-23 | Draft for BAC-223. Sections 9.2 and 9.23 cover organizer settings. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |
 | 2026-12-28 | BAC-231, proposed for future events. Section 11.15 scopes GeekyKey storage, grants, receipts, owner access and errors. Includes the proposed optional 11.2 evidence reference. Activation policy remains open. |
+| 2027-01-02 | BAC-244 proposes friendships, visits, greenhouse rewards and social retention in section 11.16. Adam has yet to approve the design. |
