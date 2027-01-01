@@ -33,11 +33,15 @@ apps/event-web/
     routes/                 # file routes. Thin: map a URL to a feature, no logic.
       __root.tsx            # <Outlet />, toaster, not-found view
       login.tsx
+      what-stays.tsx
       _app.tsx              # pathless layout: session gate + participant shell
       _app/
         index.tsx           # participant dashboard
         passport.tsx
         activity.tsx
+        connections.tsx
+        connections_.$id.tsx
+        profile.tsx
       map.tsx               # the map on the big screen: session gate, no role gate (9.10 decides)
       admin/
         route.tsx           # session gate + organiser role gate + console shell
@@ -48,6 +52,7 @@ apps/event-web/
         fallback.tsx
         summary.tsx
     features/               # one folder per domain; the real UI lives here
+      booth/                # printable What stays page
       auth/                 # login screen, GeekyKey sign-in link, dev-login form, expired-link notice, RequireSession, RequireRole, 403 view, shell wiring
       passport/             # dashboard, stamp grid, stamp tile, station glyph, the name prompt and Change name,
                            # the answers game's questions and their summary (questions-prompt.tsx,

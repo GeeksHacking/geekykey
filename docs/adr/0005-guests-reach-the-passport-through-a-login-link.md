@@ -1,5 +1,8 @@
 # Guests at the showcase reach the passport through a login link
 
+> This decision records guest sign-in at the 2026 showcase. For GeeksHacking events,
+> see [ADR 0010](0010-geekykey-signs-portal-users-in-to-events.md).
+
 At the capstone showcase, someone can log in on the GeekyKey screens as a guest: one tap, no
 account, through Firebase's anonymous sign-in. The event buttons on the token page and My tokens
 then open a login link, which logs the user in on the Event screens as the same user. Every user

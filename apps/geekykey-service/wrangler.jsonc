@@ -140,12 +140,10 @@
     ],
     // Who owns each token, until the switch to the Portal's tag APIs.
     "CLAIMS_STAND_IN_URL": "https://event-api.geekshacking.com/claims-stand-in/v1",
-    // User IDs who may release someone else's token and load token kinds:
-    // with the lists for the day at checkpoint 8.
+    // Legacy Firebase IDs grant no Portal access. Verify each list separately
+    // before replacing these entries (BAC-228, docs/portal-sign-in.md).
     "GEEKYKEY_ADMINS": ["qxcUTVjDfgaK7FL1R3UAJmPW9Up2"],
-    // User IDs who may also read how many tokens each kind has, and not load
-    // any. Keep it the same as ORGANIZERS in infra/production/settings.env:
-    // Adam, Joshua and Ethan.
+    // Viewers can read token counts. Event organizer access is independent.
     "TOKEN_KIND_VIEWERS": [
       "qxcUTVjDfgaK7FL1R3UAJmPW9Up2",
       "wUKbD58Hj3QvLE0N06zAiATPDVB2",

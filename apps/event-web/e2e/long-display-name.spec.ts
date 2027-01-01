@@ -13,7 +13,7 @@ import { expect, test, type Page } from "@playwright/test";
 const LONG_NAME = "Ong Shu Hui Rachel Student";
 /** 29 characters with nowhere to wrap, which the agreement's 30-character limit allows. */
 const UNBROKEN_NAME = "MaximilianaWolfeschlegelstein";
-/** The ticket's three widths, plus the phone width CLAUDE.md's definition of done asks for. */
+/** The ticket's three widths, plus the phone width CODING_STANDARDS.md's definition of done asks for. */
 const PARTICIPANT_WIDTHS = [360, 768, 820, 1280];
 const CONSOLE_WIDTHS = [360, 768, 1023, 1280];
 const THEMES = ["light", "dark"] as const;
@@ -54,8 +54,7 @@ async function signInAsParticipant(page: Page) {
 }
 
 /**
- * The mock's session key, which CLAUDE.md documents. The dev-login form would need a Radix
- * Select, and CLAUDE.md notes that it ignores a synthetic click.
+ * Seed the mock session because the Radix login select ignores synthetic clicks.
  */
 async function signInAsOrganiser(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("gk-mock-session", "dev-organizer-1"));

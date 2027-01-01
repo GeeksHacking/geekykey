@@ -11,9 +11,12 @@ these are the first screens a phone opens when it taps a token.
 | `/admin/token-kinds` | Token kinds, for a GeekyKey admin: paste the token writer's log, check it, and load it |
 | `/login` | Sign in with GeeksHacking Portal |
 
+In development with mock data, `/` also shows Our Space for editing a collection across
+event fixtures. Production builds omit this editor.
+
 The stack matches the Event screens: React 19, Vite, TanStack Router and Query, Tailwind 4 and
-shadcn/ui. The two apps share no component package. A few files are copies of the Event screens'
-and change together with them; [CLAUDE.md](CLAUDE.md) lists them, with this app's other rules.
+shadcn/ui. The two apps share no component package. Keep matching copies of form controls, form errors,
+test location helpers and global styles in sync with the Event screens.
 It follows the shared conventions in [the Event screens' coding standards](../event-web/CODING_STANDARDS.md).
 
 ## Running it

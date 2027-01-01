@@ -1,6 +1,6 @@
 # Can a Worker check a Firebase login within the free plan?
 
-Research for BAC-20, 10 Oct 2026. Measured from a throwaway Worker, `geekykey-firebase-check`, on Adam's free Cloudflare account, deleted afterwards. Its code, the sign-in page and the scripts are in [`assets/firebase-check/`](../assets/firebase-check/), on the branch `adam/bac-20-firebase-login-check` until it merges. The Worker imports the real check, `verifyFirebaseIdToken` in `apps/backend/src/lib/firebase-id-token.ts`, so what was measured is the code the services will run.
+Research for BAC-20, 10 Oct 2026. Measured from a throwaway Worker, `geekykey-firebase-check`, on Adam's free Cloudflare account, deleted afterwards. The experiment used the backend's `verifyFirebaseIdToken` check. Commit `04c2cf4` removed the test files from `assets/firebase-check/`.
 
 ## Answer
 

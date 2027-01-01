@@ -77,7 +77,7 @@ works in the web console, so his steps say where each one is there too.
 | [10. A budget alert](#10-a-budget-alert) | Julian, still to confirm | Not yet |
 | [11. The secret values](#11-the-secret-values) | Adam | 9 Oct 2026. `app-secrets`: 14 Oct 2026 |
 | [12. The GeekyKey Service's build on Cloudflare](#12-the-geekykey-services-build-on-cloudflare) | Julian, in the Cloudflare dashboard (BAC-44) | 19 Oct 2026 |
-| [13. The screens' builds on Cloudflare](#13-the-screens-builds-on-cloudflare) | Julian, in the Cloudflare dashboard (BAC-56) | Not yet |
+| [13. The screens' builds on Cloudflare](#13-the-screens-builds-on-cloudflare) | Julian, in the Cloudflare dashboard (BAC-56) | 21 Oct 2026 |
 | [14. Firebase login at the showcase](#14-firebase-login-at-the-showcase) | Adam, in the Firebase console (BAC-58) | Each setting has its date in the step's own table |
 
 When you run a step, put the date in the table, or for step 14 in that step's own table.
@@ -192,7 +192,8 @@ What's inside each `app-secrets`:
 
 The Event Service checks each key. The GeekyKey Service sends them from a Worker, which
 keeps its own copy of production's two as Workers secrets, named
-`EVENT_SERVICE_KEY_SHOWCASE` and `CLAIMS_STAND_IN_KEY` there. The optional Worker-only
+`EVENT_SERVICE_KEY_SHOWCASE` and `CLAIMS_STAND_IN_KEY` there. Production also needs
+`PORTAL_OIDC_CLIENT_SECRET` for Portal sign-in. The optional Worker-only
 `TOKEN_WRITER_KEY_HASH` authenticates token writer uploads (section 12); it is not part of
 the Event Service's four secrets.
 
@@ -484,9 +485,17 @@ sends one passed through to the service. So:
   redirect to `https://`, so every request would go round in circles.
 - Cloudflare's "Always Use HTTPS" stays off, as Google's docs ask when Cloudflare is in
   front of a mapping. Cloud Run sends `http://` on to `https://` itself.
-- Google's certificate expires on 9 Jan 2027, and Google renews it before then. In
-  mid-December, check under Cloud Run → Domain mappings that it did. If it didn't,
-  switch the record to DNS only until it has.
+- Check the origin certificate before expiry. On 1 Jan 2027 the Google origin served a
+  renewed certificate valid through 6 Mar 2027. The public hostname goes through Cloudflare.
+  To check Google's certificate directly, use the target from the domain mapping and send
+  the event hostname as the server name. If renewal stalls, check Cloud Run's domain
+  mapping and switch the record to DNS only until Google renews it.
+
+```bash
+openssl s_client -connect ghs.googlehosted.com:443 -servername event-api.geekshacking.com \
+  -verify_hostname event-api.geekshacking.com -verify_return_error </dev/null |
+  openssl x509 -noout -subject -issuer -dates
+```
 
 To see whether the proxy is on, from any laptop:
 
@@ -655,6 +664,7 @@ Variables and Secrets. Julian adds each as the Secret type, not as text:
 | `EVENT_SERVICE_KEY_SHOWCASE` | The `EVENT_SERVICE_KEY` in production's `app-secrets`, at the version `infra/production/deploy.env` pins. Julian copies it across himself, so it never passes through a chat |
 | `CLAIMS_STAND_IN_KEY` | The `CLAIMS_STAND_IN_KEY` in the same version |
 | `SESSION_SECRET` | A new random value of at least 32 characters, from a password generator, which nobody keeps |
+| `PORTAL_OIDC_CLIENT_SECRET` | The production Portal Web client secret. See [Portal setup](../docs/portal-sign-in.md#configure-geekykey-and-the-events). |
 | `TOKEN_WRITER_KEY_HASH` | Optional. SHA-256 of the token writer key, as 64 lower-case hex characters. Uploads answer 401 until a valid hash is set; deploying without it still works |
 
 They go under Variables and Secrets only. The Builds page has its own Variables and secrets

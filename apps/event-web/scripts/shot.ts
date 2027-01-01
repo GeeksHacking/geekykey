@@ -1,5 +1,5 @@
 /**
- * Screenshots of one route at the widths and themes in CLAUDE.md's "Definition of done":
+ * Screenshots of one route at the widths and themes in CODING_STANDARDS.md's "Definition of done":
  * 360 and 1280 px, light and dark. Run from apps/event-web:
  *
  *   pnpm shot /admin/stations --as organiser
@@ -9,7 +9,7 @@
  *
  * `--click` presses the first button with that name before each shot, and waits for what it
  * opened to finish animating in. Those files end in `-clicked`, so they sit beside the plain ones.
- * A Radix menu or select ignores it: see "gotchas" in CLAUDE.md.
+ * A Radix menu or select ignores it.
  *
  * It uses the dev server on :5173 if one is running, and starts the mock one if not. A server
  * you started with `pnpm dev:live` is used as it is, so the shots show live data. The files go

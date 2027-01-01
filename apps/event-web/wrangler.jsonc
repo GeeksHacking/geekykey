@@ -26,11 +26,8 @@
     "directory": "./dist",
     // A path with no file, such as /passport, gets index.html, and the router takes over.
     "not_found_handling": "single-page-application",
-    // These paths go to the Worker even where a file would match, or where none does.
-    // Without this, a page load under them would get index.html, such as opening the
-    // organisers' CSV export, or the Portal's login redirect after the showcase. Under
-    // Under /assets/* are the build's hashed files, which the Worker serves to be kept for a
-    // year, and answers 404 where there is no file (worker/hashed-files.ts, FRO-162).
+    // Route the organisers' CSV export and login redirects to the Worker before the SPA fallback.
+    // The Worker caches hashed assets for a year and returns 404 for missing files.
     "run_worker_first": ["/api/*", "/auth/*", "/assets/*"],
     // How the Worker reads a hashed file.
     "binding": "ASSETS",

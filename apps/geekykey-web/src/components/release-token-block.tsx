@@ -2,8 +2,7 @@ import { type ReleaseControls, ReleaseButton } from "@/components/release-button
 import { ReleaseError } from "@/components/release-error";
 
 /*
-  Lives in components/ so two features can host it (apps/event-web/CLAUDE.md: shared
-  feature components go here, never feature to feature): the token page's owner view
+  Lives in components/ so two features can host it: the token page's owner view
   and My tokens' rows both hand in the same releasing controls.
 */
 
