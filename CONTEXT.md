@@ -63,6 +63,31 @@ viewer format version. Two events can use the same item ID independently.
 A **revision** tracks the owner's avatar and layout edits. Saving an older
 revision fails. Earning an item does not replace the layout.
 
+### Friendships and visits (ADR 0013)
+
+**Our Space** is the personal room a user arranges with items from their
+collections. Saving it leaves the individual event memories unchanged.
+
+An **introduction** lets two signed-in users decide whether to stay in
+touch after a verified NFC meeting or through a single-use QR code or
+private link. A **friendship** starts when both agree in GeekyKey. It
+lasts across events. An event **connection** stays with its event.
+
+A **room visit** lets one friend see another's guest view of Our Space.
+The **host** owns the room. The **visiting friend** uses a Portal login.
+The showcase guest login grants no access. An **invitation** comes from
+the host. A **doorbell request** comes from a friend who wants to join
+the online host. An **offline visit** lets a friend explore the saved
+room while the host is away, if the host allows it.
+
+The **guest view** shows approved artwork for what the host has on
+display. The **guest preview** lets the host check that same view.
+The **guestbook** records recent predefined reactions and watering.
+
+**Removal** ends the friendship and visits. A **block** also prevents
+either person from contacting the other through GeekyKey. Lifting a
+block leaves them unconnected.
+
 ### Users, tokens and stations
 
 **User**:

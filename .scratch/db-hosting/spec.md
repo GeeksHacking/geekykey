@@ -128,6 +128,54 @@ before removing the stand-in. Block activation on ambiguous ownership.
   receipts and deletion records, and when unreferenced releases may expire.
   Set maximum data loss and restore time before retirement.
 
+## Friendships and visits to Our Space
+
+[ADR 0013](../../docs/adr/0013-social-visits.md) extends the storage exception
+for future social access. The companion draft in the [API agreement](../../apps/API-AGREEMENT.md)
+section 11.16 defines the wire contract. Keep this work disabled pending
+review. Section 11.15 still governs private owner access.
+
+The GeekyKey Worker keeps introductions, friendships, blocks, visit
+permissions, guestbook entries and reward receipts in D1. Keep release
+artwork in private R2. Use separate Durable Objects for temporary visits
+and shared play. A restart must never turn a saved seat into permission.
+Use the verified issuer and environment binding described above for
+every signed-in participant, including on socket upgrades and reconnects.
+
+### Checks before enabling visits
+
+- Replay event connections and reassign a card. Neither creates friends.
+  Test a verified NFC introduction and a single-use QR code or private
+  link. Race two claims and reject redemption at five minutes. Require
+  both users' consent. Retire both events and verify the pair can still
+  sign in, invite each other and remove the friendship.
+- Start with an invite-only room. Check that a pending or declined
+  doorbell reveals nothing. Admit the friend when the online host accepts.
+  Allow offline visits only by opt-in. Check that the saved room stays
+  read-only and that the visit ends when the host returns.
+- Compare the guest preview with what the visiting friend receives.
+  Save a change during a visit and verify it appears live. Check that
+  only approved artwork for displayed items reaches the guest. Hide
+  origins by default. Try to read the inventory, fetch private assets
+  and edit the room as the friend. All three attempts must fail.
+- Mix watering and predefined reactions. After 13 entries only the latest
+  12 remain. Clear the guestbook as host and verify it stays empty after
+  a restart.
+- Race removal and blocking against joining, reconnecting and claiming a
+  reward. Invalidate access immediately and notify sockets in both
+  directions. Drop a notification and delay an alarm. The lease must
+  expire within 30 seconds of the last successful check. Recheck sensitive
+  actions against durable state even during a lease. Fail closed on
+  verification errors. The 30-second disconnect grace cannot override
+  revocation or extend a deadline.
+- Retry a verified reward after a lost response and visit cleanup. Expect
+  one award per intended recipient and the original receipts. Reject
+  changed recipients or contents under the same operation ID.
+- Restore a backup from before a removal, block, guestbook clear and
+  account deletion. Apply subsequent changes from independent records.
+  Verify that no ended visit, cleared entry or revoked permission returns.
+  Keep social access off if the history cannot be verified.
+
 ## Contents
 
 1. [In short](#1-in-short)
