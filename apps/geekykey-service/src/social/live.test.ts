@@ -489,3 +489,21 @@ test("a block racing an initial join prevents any further admission", async () =
   else expect(response.status).toBe(404);
   expect((await socket("h")).status).toBe(404);
 });
+
+test("guestbook updates notify only the owner and carry no entry data", async () => {
+  const { socket, post, request, account, path, accept } = await fixture("room");
+  await accept();
+  await account.next("changed");
+  const guest = client(await socket("g", "/socket"));
+  const entry = await post("g", path + "/guestbook", {
+    operation_id: crypto.randomUUID(),
+    kind: "heart",
+  });
+  const notice = { type: "changed", resource: "guestbook" };
+  expect(await account.next("changed")).toEqual(notice);
+  expect(await (await request("h", "/guestbook")).json()).toEqual({ entries: [entry] });
+  expect((await request("h", "/guestbook", "DELETE")).status).toBe(204);
+  expect(await account.next("changed")).toEqual(notice);
+  expect(await (await request("h", "/guestbook")).json()).toEqual({ entries: [] });
+  expect(guest.messages).toEqual([]);
+});
