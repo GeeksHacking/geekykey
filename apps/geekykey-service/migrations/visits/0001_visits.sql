@@ -70,6 +70,12 @@ END;
 CREATE TRIGGER visit_accepted AFTER UPDATE OF state ON visits BEGIN
  INSERT INTO visit_changes(id,host,guest,reason) VALUES(NEW.id,NEW.host,NEW.guest,NULL);
 END;
+-- Preserve the deadline before the session cascade removes its evidence.
+CREATE TRIGGER visit_session_expiry BEFORE DELETE ON visit_sessions
+WHEN OLD.expires<=CAST(unixepoch('subsec')*1000 AS INTEGER) BEGIN
+ UPDATE visits SET expires=min(expires,OLD.expires)
+ WHERE host_session=OLD.id OR guest_session=OLD.id;
+END;
 CREATE TRIGGER visit_ended AFTER DELETE ON visits BEGIN
  INSERT INTO visit_changes(id,host,guest,reason) VALUES(OLD.id,OLD.host,OLD.guest,
   CASE WHEN OLD.expires<=CAST(unixepoch('subsec')*1000 AS INTEGER) THEN 'expired' ELSE 'unavailable' END);

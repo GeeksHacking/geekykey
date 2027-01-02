@@ -263,7 +263,7 @@ test("simultaneous invitations and blocks leave no surviving visit", async () =>
 test.each(["logout", "deletion", "removal", "clear", "expiry"])(
   "%s ends an active visit",
   async (reason) => {
-    const { call, connect, invite, live, user, sid, friend } = await fixture();
+    const { call, connect, invite, live, user, sid, friend, changes } = await fixture();
     await connect("h");
     const url = path((await call("h", "/visits", "POST", await invite(), 201)).id);
     await call("g", url + "/accept", "POST");
@@ -276,8 +276,11 @@ test.each(["logout", "deletion", "removal", "clear", "expiry"])(
           .prepare("UPDATE memory_spaces SET space='null' WHERE environment=?")
           .bind(user("h").environment),
       );
-    if (reason === "expiry")
+    if (reason === "expiry") {
       await db.prepare("UPDATE visit_sessions SET expires=0 WHERE id=?").bind(sid("h")).run();
+      await live.purge();
+      expect(changes.at(-1)?.reason).toBe("expired");
+    }
     await call("g", url + "/scene", "GET", undefined, 404);
     expect((await call("g", "/visits")).visits).toEqual([]);
   },
@@ -357,4 +360,43 @@ test("host return racing offline admission always leaves the room closed", async
   const [response] = await Promise.all([send("g", "/visits", "POST", offline), connect("h")]);
   expect([201, 409]).toContain(response.status);
   expect((await call("g", "/visits")).visits).toEqual([]);
+});
+
+test("failed delivery cannot starve the next page of revocations", async () => {
+  const host = crypto.randomUUID();
+  await db.batch(
+    Array.from({ length: 51 }, (_, i) =>
+      db
+        .prepare("INSERT INTO visit_changes(id,host,guest,reason) VALUES(?,?,?, 'ended')")
+        .bind(String(i), host, "guest"),
+    ),
+  );
+  const sent: string[] = [];
+  await presence(db, async (change) => {
+    if (change.host !== host) return;
+    if (change.id === "0") throw new Error("offline");
+    sent.push(change.id);
+  }).flush();
+  expect(sent).toContain("50");
+  const retry: string[] = [];
+  await presence(db, async (change) => {
+    if (change.host === host) retry.push(change.id);
+  }).flush();
+  expect(retry).toEqual(["0"]);
+});
+
+test("a failed offline revocation keeps the returning host unavailable until retry", async () => {
+  const { call, live, user, connect, offline, settings, sid, key } = await fixture();
+  await settings();
+  await connect("g");
+  await live.absent(user("h"));
+  const v = await call("g", "/visits", "POST", offline, 201);
+  const returning = presence(db, async (change) => {
+    if (change.id === v.id) throw new Error("delivery failed");
+  });
+  expect(await returning.connect(sid("h"), "first-" + sid("h"), "account")).toBe(false);
+  expect(
+    await db.prepare("SELECT id FROM visit_online WHERE account=?").bind(key("h")).first(),
+  ).toBeNull();
+  expect(await live.connect(sid("h"), sid("h"), "account")).toBe(true);
 });

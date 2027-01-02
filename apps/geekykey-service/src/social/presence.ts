@@ -35,16 +35,24 @@ export function socketNotifications(sockets: {
 // never grants. Re-read D1 before replacing any scene.
 export function presence(db: D1Database, notify: Notify) {
   async function flush() {
+    // Skip failed deliveries for this pass. Never acknowledge another
+    // coordinator's pending changes or let a bad recipient starve later pages.
+    let cursor = 0;
     for (;;) {
       const { results } = await db
-        .prepare("SELECT * FROM visit_changes ORDER BY seq LIMIT 50")
+        .prepare("SELECT * FROM visit_changes WHERE seq>? ORDER BY seq LIMIT 50")
+        .bind(cursor)
         .all<Change>();
       if (!results.length) return;
-      await Promise.all(results.map(notify));
-      await db
-        .prepare("DELETE FROM visit_changes WHERE seq<=?")
-        .bind(results[results.length - 1].seq)
-        .run();
+      const outcomes = await Promise.allSettled(results.map(async (change) => notify(change)));
+      const delivered = results.filter((_, i) => outcomes[i].status === "fulfilled");
+      if (delivered.length)
+        await db
+          .prepare("DELETE FROM visit_changes WHERE seq IN (SELECT value FROM json_each(?))")
+          .bind(JSON.stringify(delivered.map((row) => row.seq)))
+          .run();
+      if (results.length < 50) return;
+      cursor = results[results.length - 1].seq;
     }
   }
   async function commit(...statements: D1PreparedStatement[]) {
@@ -66,8 +74,8 @@ export function presence(db: D1Database, notify: Notify) {
     logout: (id: string) => commit(db.prepare("DELETE FROM visit_sessions WHERE id=?").bind(id)),
     purge: () =>
       commit(
-        expiredDevices,
         db.prepare(`DELETE FROM visit_sessions WHERE expires<=${now}`),
+        expiredDevices,
         db.prepare(`DELETE FROM visits WHERE expires<=${now}`),
       ),
     // The account coordinator confirms all devices absent. Missing or stale
@@ -95,6 +103,7 @@ export function presence(db: D1Database, notify: Notify) {
       return !!(await db
         .prepare(`UPDATE visit_devices SET ready=1
         WHERE id=? AND session=? AND until_ms>${now}
+        AND NOT EXISTS(SELECT 1 FROM visit_changes c JOIN visit_sessions s ON s.account=c.host WHERE s.id=?2 AND c.reason IS NOT NULL)
         AND EXISTS(SELECT 1 FROM visit_sessions WHERE id=session AND expires>${now})
         RETURNING id`)
         .bind(id, session)
