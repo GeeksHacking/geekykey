@@ -76,10 +76,6 @@ export function liveRoutes(
   app.onError((_, c) =>
     c.json({ error: "social_unavailable" }, 503, { "Cache-Control": "private, no-store" }),
   );
-  app.use(base + "/*", async (c, next) => {
-    await next();
-    if (c.req.method !== "GET") await flush();
-  });
   for (const path of ["/socket", "/visits/:id/socket"]) {
     app.get(base + path, async (c) => {
       c.header("Cache-Control", "private, no-store");
@@ -128,6 +124,6 @@ export function liveRoutes(
       }
     });
   }
-  app.route("/", visitRoutes(db, { ...policy, notify }));
+  app.route("/", visitRoutes(db, { ...policy, notify, flushChanges: flush }));
   return app;
 }

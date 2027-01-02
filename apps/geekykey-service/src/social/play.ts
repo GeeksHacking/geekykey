@@ -4,7 +4,7 @@ import type { Activity } from "./visits.ts";
 export const roles = ["host", "guest"] as const;
 export type Role = (typeof roles)[number];
 const steps = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
-const operation_id = z.uuid();
+const operation_id = z.uuid().toLowerCase();
 const round = z.string().min(1);
 const command = z.discriminatedUnion("type", [
   z.strictObject({

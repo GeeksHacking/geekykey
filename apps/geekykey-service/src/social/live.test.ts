@@ -257,9 +257,10 @@ test("disconnect pauses play, preserves the board and never replays a wave after
   const back = client(await socket("g"));
   expect((await h.next("snapshot")).board).toEqual(host.board);
   await back.next("snapshot");
-  back.send(wave);
+  const retry = { ...wave, operation_id: wave.operation_id.toUpperCase() };
+  back.send(retry);
   expect(await back.next("ack")).toEqual(ack);
-  back.send({ ...wave, type: "walk", direction: "east" });
+  back.send({ ...retry, type: "walk", direction: "east" });
   expect((await back.next("error")).error).toBe("operation_conflict");
   expect(h.messages).toEqual([]);
 });
