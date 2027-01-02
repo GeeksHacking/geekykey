@@ -34,10 +34,25 @@ function wire<T extends { created?: number; expires?: number }>({ expires, ...fi
     : { ...fields, expires_at: new Date(expires).toISOString() };
 }
 
-async function cursor(key: CryptoKey, account: string, route: string, time: number, id: string) {
+export async function cursor(
+  key: CryptoKey,
+  account: string,
+  route: string,
+  time: number,
+  id: string,
+) {
   const bytes = new TextEncoder().encode(JSON.stringify([account, route, time, id]));
   const mac = await crypto.subtle.sign("HMAC", key, bytes);
   return time + "." + id + "." + encode(new Uint8Array(mac));
+}
+
+export async function pageStart(key: CryptoKey, account: string, route: string, token?: string) {
+  if (token === undefined) return { time: 0, id: "" };
+  const [stamp, id] = token.split(".");
+  const time = Number(stamp);
+  if (!Number.isSafeInteger(time) || !id || token !== (await cursor(key, account, route, time, id)))
+    return null;
+  return { time, id };
 }
 
 // Standalone until a trusted session policy and hosted access are approved.
@@ -83,22 +98,12 @@ export function socialRoutes(db: D1Database, policy?: SocialPolicy) {
   if (!policy) return app;
   for (const kind of ["introductions", "requests", "friends", "blocks"] as const) {
     app.get("/" + kind, async (c) => {
-      const token = c.req.query("cursor");
-      let time = 0,
-        key = "";
-      if (token !== undefined) {
-        const [stamp, handle] = token.split(".");
-        time = Number(stamp);
-        key = handle;
-        if (
-          !Number.isSafeInteger(time) ||
-          !key ||
-          token !== (await cursor(policy.cursorKey, c.var.account, kind, time, key))
-        )
-          return invalid(c);
-      }
+      const start = await pageStart(policy.cursorKey, c.var.account, kind, c.req.query("cursor"));
+      if (!start) return invalid(c);
       const rows =
-        kind === "introductions" && !policy.reader ? [] : await c.var.store.list(kind, time, key);
+        kind === "introductions" && !policy.reader
+          ? []
+          : await c.var.store.list(kind, start.time, start.id);
       const last = rows[49];
       const next_cursor =
         rows.length > 50
