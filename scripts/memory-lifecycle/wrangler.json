@@ -1,0 +1,15 @@
+{
+  "name": "local-lifecycle",
+  "compatibility_date": "2026-01-01",
+  "d1_databases": [
+    { "binding": "source", "database_name": "source", "database_id": "source" },
+    { "binding": "restored", "database_name": "restored", "database_id": "restored" },
+    { "binding": "deleted", "database_name": "deleted", "database_id": "deleted" },
+    { "binding": "erased", "database_name": "erased", "database_id": "erased" }
+  ],
+  "r2_buckets": [
+    { "binding": "archive", "bucket_name": "archive" },
+    { "binding": "staging", "bucket_name": "staging" },
+    { "binding": "backups", "bucket_name": "backups" }
+  ]
+}
