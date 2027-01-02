@@ -2,10 +2,10 @@ import { memoryRoutes, type MemoryPolicy } from "./routes.ts";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test } from "vitest";
-import { accounts } from "./accounts.ts";
+import { guestRoom, left, space } from "../../test-support/guest-room.ts";
 import { saveSpace } from "./space.ts";
 import { roomRoutes } from "./room-routes.ts";
-import { roomFeed, liveRoom, type GuestArtwork } from "./guest.ts";
+import { roomFeed, liveRoom } from "./guest.ts";
 
 const { TEST_MEMORIES_DB: db, TEST_MEMORY_MIGRATIONS: migrations } = env as typeof env & {
   TEST_MEMORIES_DB: D1Database;
@@ -15,12 +15,6 @@ beforeAll(async () => {
   await applyD1Migrations(db, migrations);
 });
 
-const left = { event_id: "away", release_id: "v1", item_id: "leaf" };
-const space = {
-  theme_event_id: "home",
-  avatar: { ...left, event_id: "home" },
-  layout: { left, right: null },
-};
 const hidden = {
   theme: { asset: "garden", origin: null },
   avatar: { asset: "default", origin: null },
@@ -28,52 +22,7 @@ const hidden = {
   right: null,
 };
 
-async function fixture() {
-  const environment = crypto.randomUUID();
-  const owner = { environment, issuer: "https://portal.test", subject: "private-owner" };
-  for (const event_id of ["home", "away"]) {
-    const release = {
-      version: 1,
-      viewer_version: 1,
-      event_id,
-      release_id: "v1",
-      assets: [{ asset_id: "private-model", sha256: "a".repeat(64), bytes: 10 }],
-      items: ["leaf", "secret"].map((item_id) => ({ item_id, asset_id: "private-model" })),
-    };
-    await db
-      .prepare("INSERT INTO memory_releases VALUES (?,?,?,?)")
-      .bind(environment, event_id, "v1", JSON.stringify(release))
-      .run();
-    await accounts(db).commit(
-      owner,
-      {
-        version: 1,
-        event_id,
-        release_id: "v1",
-        operation_id: crypto.randomUUID(),
-        evidence_ref: crypto.randomUUID(),
-        grant: { type: "activate", item_ids: ["leaf", "secret"] },
-      },
-      "Private title",
-    );
-  }
-  const art: GuestArtwork = {
-    revision: 1,
-    compatible: (_, source, item, kind) =>
-      item === "leaf" && (source.event_id === "home" ? kind === "avatar" : kind === "decoration"),
-    approved: (source, item) =>
-      item === null
-        ? { asset: "garden", origin: "Spring" }
-        : source.event_id === "away"
-          ? { asset: "plant", origin: "Autumn", url: "private/r2" }
-          : null,
-  };
-  expect(await saveSpace(db, owner, { revision: 0, space }, art.compatible)).toEqual({
-    revision: 1,
-  });
-  return { owner, art };
-}
-
+const fixture = () => guestRoom(db);
 test("the committed mixed room exposes only approved displayed artwork", async () => {
   const { owner, art } = await fixture();
   expect(await liveRoom(db, owner, art)).toEqual(hidden);
