@@ -67,7 +67,7 @@ export function coordination(db: D1Database, { accounts, games }: Channels) {
 // Only compose with a trusted Portal verifier and an approved artwork catalogue.
 export function liveRoutes(
   db: D1Database,
-  policy: Omit<VisitPolicy, "notify">,
+  policy: Omit<VisitPolicy, "notify" | "guestbookChanged" | "flushChanges">,
   channels: Channels,
 ) {
   const app = new Hono();

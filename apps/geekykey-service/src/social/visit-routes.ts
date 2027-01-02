@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { jsonBody } from "../lib/validate.ts";
@@ -9,6 +9,7 @@ import { rateLimited } from "../rate-limit.ts";
 import { accountKey, bound } from "./store.ts";
 import { socialRoutes, cursor, pageStart, type SocialPolicy } from "./routes.ts";
 import { presence, now, type Notify } from "./presence.ts";
+import { guestbook, mark, type GuestbookNotify } from "./guestbook.ts";
 import { visits, wireVisit } from "./visits.ts";
 
 export interface VisitPolicy extends SocialPolicy {
@@ -16,6 +17,7 @@ export interface VisitPolicy extends SocialPolicy {
   art: GuestArtwork;
   notify: Notify;
   flushChanges?(): Promise<void>;
+  guestbookChanged?: GuestbookNotify;
   changed(owner: Account): Promise<void>;
 }
 const base = "/api/v1/me/social";
@@ -29,7 +31,14 @@ const accept = z.strictObject({ preview_id: z.uuid() });
 
 // Local composition only. No production session, artwork or socket bindings.
 export function visitRoutes(db: D1Database, policy: VisitPolicy) {
-  const app = new Hono<{ Variables: { actor: string; visits: ReturnType<typeof visits> } }>();
+  type Context = {
+    Variables: {
+      actor: string;
+      book: ReturnType<typeof guestbook>;
+      visits: ReturnType<typeof visits>;
+    };
+  };
+  const app = new Hono<Context>();
   const live = presence(db, policy.notify);
   const verified: VisitPolicy = {
     ...policy,
@@ -63,7 +72,8 @@ export function visitRoutes(db: D1Database, policy: VisitPolicy) {
   app.route("/", socialRoutes(db, verified));
   app.route(base, roomRoutes(db, { ...verified, now: Date.now }));
   const path = base + "/visits";
-  app.use(path + "/*", async (c, next) => {
+  const book = base + "/guestbook";
+  const authorize: MiddlewareHandler<Context> = async (c, next) => {
     c.header("Cache-Control", "private, no-store");
     const origin = c.req.header("Origin");
     const read = c.req.method === "GET";
@@ -84,8 +94,23 @@ export function visitRoutes(db: D1Database, policy: VisitPolicy) {
     if (c.req.method !== "POST" && c.req.raw.body !== null) return c.json(invalid, 400);
     const actor = accountKey(user);
     c.set("actor", actor);
+    c.set("book", guestbook(db, actor, user.sessionId, policy.art, policy.guestbookChanged));
     c.set("visits", visits(db, actor, user.sessionId, policy.art));
     return next();
+  };
+  app.use(path + "/*", authorize);
+  app.use(book, authorize);
+  app.get(book, async (c) => c.json({ entries: await c.var.book.list() }));
+  app.delete(book, async (c) => {
+    await c.var.book.clear();
+    return c.body(null, 204);
+  });
+  app.post(path + "/:id/guestbook", jsonBody(mark), async (c) => {
+    const result = await c.var.book.add(c.req.param("id") ?? "", c.req.valid("json"));
+    if (!result) return c.json(missing, 404);
+    return typeof result === "string"
+      ? c.json({ error: result }, 409)
+      : c.json(result.entry, result.status);
   });
   app.get(path, async (c) => {
     const start = await pageStart(policy.cursorKey, c.var.actor, "visits", c.req.query("cursor"));
