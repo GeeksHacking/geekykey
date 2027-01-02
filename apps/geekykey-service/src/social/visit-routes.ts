@@ -15,6 +15,7 @@ export interface VisitPolicy extends SocialPolicy {
   session(request: Request): Promise<(Account & { sessionId: string }) | "ineligible" | null>;
   art: GuestArtwork;
   notify: Notify;
+  flushChanges?(): Promise<void>;
   changed(owner: Account): Promise<void>;
 }
 const base = "/api/v1/me/social";
@@ -56,7 +57,8 @@ export function visitRoutes(db: D1Database, policy: VisitPolicy) {
   );
   app.use(base + "/*", async (c, next) => {
     await next();
-    if (c.req.method !== "GET" && (c.res.ok || c.res.status === 503)) await live.flush();
+    if (c.req.method !== "GET" && (c.res.ok || c.res.status === 503))
+      await (policy.flushChanges ?? live.flush)();
   });
   app.route("/", socialRoutes(db, verified));
   app.route(base, roomRoutes(db, { ...verified, now: Date.now }));

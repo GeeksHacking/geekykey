@@ -14,14 +14,20 @@ const { vars } = unstable_readConfig({ config: "./wrangler.jsonc" });
 export default defineConfig({
   plugins: [
     cloudflareTest({
+      main: "./test-support/live-worker.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        d1Databases: ["TEST_MEMORIES_DB", "TEST_RESTORE_DB"],
+        durableObjects: {
+          accounts: { className: "TestAccounts", useSQLite: true },
+          games: { className: "TestGames", useSQLite: true },
+        },
+        d1Databases: ["TEST_LIVE_DB", "TEST_MEMORIES_DB", "TEST_RESTORE_DB"],
         r2Buckets: ["TEST_RELEASE_STAGING", "TEST_RELEASE_ARCHIVE", "TEST_PRIVATE_BACKUPS"],
         bindings: {
           ...vars,
           TEST_MEMORY_MIGRATIONS: await readD1Migrations("./migrations/memories"),
           TEST_SOCIAL_MIGRATIONS: await readD1Migrations("./migrations/social"),
+          TEST_LIVE_MIGRATIONS: await readD1Migrations("./migrations/live"),
           TEST_VISIT_MIGRATIONS: await readD1Migrations("./migrations/visits"),
           // The secrets the Worker can't start without, as stand-ins, since CI
           // has no .dev.vars. They're the ones the fakes check. Wrangler still
