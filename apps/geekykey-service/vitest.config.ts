@@ -21,6 +21,7 @@ export default defineConfig({
         bindings: {
           ...vars,
           TEST_MEMORY_MIGRATIONS: await readD1Migrations("./migrations/memories"),
+          TEST_SOCIAL_MIGRATIONS: await readD1Migrations("./migrations/social"),
           // The secrets the Worker can't start without, as stand-ins, since CI
           // has no .dev.vars. They're the ones the fakes check. Wrangler still
           // warns that they're missing, which is harmless.
