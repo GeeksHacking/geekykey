@@ -130,13 +130,12 @@ before removing the stand-in. Block activation on ambiguous ownership.
 
 ## Friendships and visits to Our Space (BAC-244)
 
-**Provisional.** Adam must approve this design before implementation.
+Adam approved the BAC-244 design for implementation on 2 January 2027.
 Design approval does not authorise deployment.
 
 [ADR 0013](../../docs/adr/0013-social-visits.md) would extend the storage exception
 for future social access. The companion draft in the [API agreement](../../apps/API-AGREEMENT.md)
-section 11.16 defines the wire contract. Keep this work disabled pending
-review. Section 11.15 still governs private owner access.
+section 11.16 defines the wire contract. Keep hosted routes disabled until deployment approval. Section 11.15 still governs private owner access.
 
 The GeekyKey Worker keeps introductions, friendships, blocks, visit
 permissions, guestbook entries and reward receipts in D1. Keep release
@@ -145,7 +144,13 @@ and shared play. A restart must never turn a saved seat into permission.
 Use the verified issuer and environment binding described above for
 every signed-in participant, including on socket upgrades and reconnects.
 
-### Proposed retention and recovery
+### Retention and recovery
+
+Verify NFC encounters on the server within five minutes and require mutual
+consent. Keep reusable game rewards in a permanent GeekyKey collection
+available without event attendance. Keep operational receipts for 30 days
+and reject older retries. Purge deletion records only once all affected
+backups and retries expire.
 
 Reject expired introductions, requests and visits immediately. Purge them
 within 24 hours. Keep friendships until removal, blocking or either account's

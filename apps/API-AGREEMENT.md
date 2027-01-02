@@ -3609,7 +3609,7 @@ Use section 2's error body. These meanings apply only to the proposed requests.
 
 ### 11.16 Friendships and visits to Our Space (ADR 0013, draft)
 
-BAC-244 proposes these rules pending Adam's approval before implementation.
+Adam approved the BAC-244 design for implementation on 2 January 2027.
 Keep hosted routes closed. Design approval does not authorise deployment.
 The Worker keeps friendships, permissions, guestbook entries and reward records in D1 and artwork in private
 R2. Durable Objects coordinate temporary presence, visits and play. Losing an
@@ -3682,8 +3682,8 @@ meeting cannot qualify. Give each participant a separate handle for the same
 encounter. List the caller's encounters as `available`, `offered` by the caller
 or `received` from the other person. Only `received` allows preview and request.
 The reader must attest to both participants at encounter time. Reject replay
-and mismatched bindings. The proof format and freshness window still need
-review. Never derive an offer from an event connection.
+and mismatched bindings. The server must verify the encounter before five minutes have elapsed
+since it occurred. Keep NFC disabled until the proof format is verified. Never derive an offer from an event connection.
 Bind the first offer to the pair for five minutes. An identical offer retry
 returns the original result. A competing offer conflicts with `409 pair_exists`.
 Only one request can consume the encounter. Keep NFC disabled until a reader can
@@ -3891,16 +3891,17 @@ puzzle, without event points. Enforce uniqueness by account and puzzle across
 rounds and partners. If only one player already earned it, award the other.
 The round operation ID alone cannot prevent repeat copies across rounds.
 
-Adam still needs to decide how an account without an event collection can
-hold and display basil. Section 11.15 accepts only collection items. Keep
-reward delivery disabled until the owner contract covers this case.
+Store basil in a permanent GeekyKey collection. Players can display it
+without attending an event. Reuse the inventory and layout checks without
+creating event attendance. Keep delivery disabled until section 11.15
+supports this source. Keep the ownership record separate from retry receipts.
 
 #### Retention and recovery
 
 Expired introductions, requests and visits become unusable immediately.
 Purge their records within 24 hours of expiry. Keep award receipts separate
-from visit records. Agree retention for receipts and deletion records before
-rollout. Expire social backups within 30 days. This proposal leaves collection
+from visit records. Keep operational receipts for 30 days. Reject older retries.
+Keep deletion records until all affected backups and retries expire, then purge them. Expire social backups within 30 days. This proposal leaves collection
 backup expiry in section 11.15 open.
 
 On restore discard outstanding introductions, requests and visits. Reapply
@@ -4471,4 +4472,4 @@ Closed on 2026-10-10:
 | 2026-12-10 | Version 0.15 draft. GeekyKey handles Portal OIDC for GeeksHacking-run events. Each Event Service starts and redeems its own browser transaction and keeps its own session. The event chooser opens that route, and My tokens links directly to GeekyKey. Token page arrivals retain the owned token's kind when known and join groups after participant setup, including after allocation. Firebase sign-in and reverse login links belong to the historical showcase revision. |
 | 2026-12-23 | Draft for BAC-223. Sections 9.2 and 9.23 cover organizer settings. Section 8.1 adds optional `modules` and describes how disabled modules affect screens, station assignments and meeting responses. |
 | 2026-12-28 | BAC-231, proposed for future events. Section 11.15 scopes GeekyKey storage, grants, receipts, owner access and errors. Includes the proposed optional 11.2 evidence reference. Activation policy remains open. |
-| 2027-01-02 | BAC-244 proposes friendships, visits, greenhouse rewards and social retention in section 11.16. Adam has yet to approve the design. |
+| 2027-01-02 | Adam approved the BAC-244 design for friendships, visits, greenhouse rewards and social retention in section 11.16. |

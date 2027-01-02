@@ -1,6 +1,6 @@
 # GeekyKey keeps friendships across events and checks access for each visit
 
-Proposed in BAC-244. Adam must approve the design before implementation.
+Adam approved the BAC-244 design for implementation on 2 January 2027.
 Approval does not authorise deployment. The [API agreement](../../apps/API-AGREEMENT.md)
 defines the owner contract in section 11.15. The companion draft in section
 11.16 covers social access. Keep hosted access off pending review.
@@ -102,6 +102,12 @@ The grace period never extends a lease, session or visit, and revocation
 always wins.
 
 ## Storage and recovery
+
+Verify NFC encounters on the server within five minutes and require mutual
+consent. Keep reusable game rewards in a permanent GeekyKey collection
+available without event attendance. Keep operational receipts for 30 days
+and reject older retries. Purge deletion records only once all affected
+backups and retries expire.
 
 This proposal would extend the exception to [ADR 0003](0003-event-service-on-cloud-run-geekykey-service-without-a-database.md)
 beyond account memories. The GeekyKey Worker owns social permissions and
