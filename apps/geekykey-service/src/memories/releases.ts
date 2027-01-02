@@ -95,11 +95,18 @@ async function catalogueEntry(
     .bind(environment, eventId, releaseId)
     .first<{ manifest_json: string }>();
   if (!row) return null;
-  const manifest = releaseManifest.parse(JSON.parse(row.manifest_json));
+  return {
+    manifest: parsePublishedRelease(row.manifest_json, eventId, releaseId),
+    json: row.manifest_json,
+  };
+}
+
+export function parsePublishedRelease(json: string, eventId: string, releaseId: string) {
+  const manifest = releaseManifest.parse(JSON.parse(json));
   if (manifest.event_id !== eventId || manifest.release_id !== releaseId) {
     throw new Error("Catalogue scope mismatch");
   }
-  return { manifest, json: row.manifest_json };
+  return manifest;
 }
 
 export function releaseReader(db: D1Database, environment: string) {

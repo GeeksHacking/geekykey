@@ -20,6 +20,7 @@ beforeAll(async () => {
     "0001_release_catalogue.sql",
     "0002_accounts.sql",
     "0003_spaces.sql",
+    "0004_room_settings.sql",
   ]);
   await applyD1Migrations(db, migrations);
 });
