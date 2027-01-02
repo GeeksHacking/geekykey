@@ -38,6 +38,8 @@ interface Evidence extends Account {
 
 /** Trusted adapters only. None of these checks can use current card ownership. */
 export interface MemoryPolicy {
+  /** Invalidate only after the owner edit has committed. */
+  changed?(owner: Account): Promise<void>;
   compatible?: Compatible;
   authenticate(key: string): Promise<Delivery | null>;
   session(request: Request): Promise<Account | null>;
@@ -136,6 +138,7 @@ export function memoryRoutes(db: D1Database, environment: string, policy?: Memor
         { error: result },
         result === "forbidden" ? 403 : result === "not_found" ? 404 : 409,
       );
+    await policy.changed?.(c.var.account);
     return c.json(result);
   });
   app.get("/me/memories", async (c) => c.json({ memories: await store.list(c.var.account) }));
