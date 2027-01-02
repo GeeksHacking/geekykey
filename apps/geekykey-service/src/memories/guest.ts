@@ -10,7 +10,10 @@ type Display = { asset: string; origin: string | null };
 export interface GuestArtwork {
   revision: number;
   compatible: Compatible;
-  approved(release: ReleaseManifest, item: string | null): Display | null;
+  approved(
+    release: ReleaseManifest,
+    item: string | null,
+  ): (Display & { waterable?: boolean }) | null;
 }
 
 interface Row {
@@ -26,13 +29,10 @@ interface Row {
 }
 
 function display(
-  art: GuestArtwork,
-  release: ReleaseManifest,
-  item: string | null,
+  decision: ReturnType<GuestArtwork["approved"]>,
   origins: boolean,
   fallback: string,
 ): Display {
-  const decision = art.approved(release, item);
   if (decision === null) return { asset: fallback, origin: null };
   const { asset, origin } = decision;
   if (
@@ -89,6 +89,8 @@ export async function projectRoom(
     saved.theme_event_id,
     themeRow.release_id,
   );
+  // Private decoration identities follow the item across slot changes.
+  const waterable: Partial<Record<"left" | "right", string>> = {};
   function slot(position: number, item: typeof saved.avatar) {
     if (!item) return null;
     const row = results.find((row) => row.position === position);
@@ -105,20 +107,22 @@ export async function projectRoom(
       ) !== true
     )
       throw new Error("Invalid placement");
-    return display(
-      art,
-      release,
-      item.item_id,
-      origins,
-      position === positions.avatar ? "default" : "placeholder",
-    );
+    const decision = art.approved(release, item.item_id);
+    if (position !== positions.avatar && decision?.waterable === true)
+      waterable[position === positions.left ? "left" : "right"] = JSON.stringify([
+        item.event_id,
+        item.release_id,
+        item.item_id,
+      ]);
+    return display(decision, origins, position === positions.avatar ? "default" : "placeholder");
   }
   return {
     layout: revision,
     settings: settings_revision,
     artwork: art.revision,
+    waterable,
     scene: {
-      theme: display(art, theme, null, origins, "default"),
+      theme: display(art.approved(theme, null), origins, "default"),
       avatar: slot(positions.avatar, saved.avatar) ?? { asset: "default", origin: null },
       left: slot(positions.left, saved.layout.left),
       right: slot(positions.right, saved.layout.right),
