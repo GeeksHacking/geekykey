@@ -128,6 +128,80 @@ before removing the stand-in. Block activation on ambiguous ownership.
   receipts and deletion records, and when unreferenced releases may expire.
   Set maximum data loss and restore time before retirement.
 
+## Friendships and visits to Our Space (BAC-244)
+
+Adam approved the BAC-244 design for implementation on 2 January 2027.
+Design approval does not authorise deployment.
+
+[ADR 0013](../../docs/adr/0013-social-visits.md) would extend the storage exception
+for future social access. The companion draft in the [API agreement](../../apps/API-AGREEMENT.md)
+section 11.16 defines the wire contract. Keep hosted routes disabled until deployment approval. Section 11.15 still governs private owner access.
+
+The GeekyKey Worker keeps introductions, friendships, blocks, visit
+permissions, guestbook entries and reward receipts in D1. Keep release
+artwork in private R2. Use separate Durable Objects for temporary visits
+and shared play. A restart must never turn a saved seat into permission.
+Use the verified issuer and environment binding described above for
+every signed-in participant, including on socket upgrades and reconnects.
+
+### Retention and recovery
+
+Verify NFC encounters on the server within five minutes and require mutual
+consent. Keep reusable game rewards in a permanent GeekyKey collection
+available without event attendance. Keep operational receipts for 30 days
+and reject older retries. Purge deletion records only once all affected
+backups and retries expire.
+
+Reject expired introductions, requests and visits immediately. Purge them
+within 24 hours. Keep friendships until removal, blocking or either account's
+deletion. Keep blocks until lifted or either account's deletion. Keep the
+latest 12 guestbook marks until the owner clears them or deletes the account.
+Remove a deleted author's marks from every room. Expire social backups
+within 30 days and replay deletions before reopening access. If backups also
+contain collections, resolve the shared expiry policy with Julian before
+rollout. BAC-231's collection policy remains open.
+
+### Checks before enabling visits
+
+- Replay event connections and reassign a card. Neither creates friends.
+  Test a verified NFC introduction and a single-use QR code or private
+  link. Race two claims and reject redemption at five minutes. Require
+  both users' consent. Retire both events and verify the pair can still
+  sign in, invite each other and remove the friendship.
+- Start with an invite-only room. Check that a pending or declined
+  doorbell reveals nothing. Admit the friend when the online host accepts.
+  Allow offline visits only by opt-in. Check that the saved room stays
+  read-only and that the visit ends when the host returns.
+- Compare the guest preview with what the visiting friend receives.
+  Save a change during a visit and verify it appears live. Check that
+  only approved artwork for displayed items reaches the guest. Hide
+  origins by default. Try to read the inventory, fetch private assets
+  and edit the room as the friend. All three attempts must fail.
+- Try waving, leaving a heart and watering a displayed plant offline.
+  Reject repeated reactions and watering the same decoration twice in a
+  visit. Mix marks across visits. After 13 entries only the latest
+  12 remain. Clear the guestbook as host and verify it stays empty after
+  a restart.
+- Race removal and blocking against joining, reconnecting and claiming a
+  reward. Invalidate access immediately and notify sockets in both
+  directions. Drop a notification and delay an alarm. The lease must
+  expire within 30 seconds of the last successful check. Recheck sensitive
+  actions against durable state even during a lease. Fail closed on
+  verification errors. The 30-second disconnect grace cannot override
+  revocation or extend a deadline.
+- Verify a greenhouse solution on the server. Revoke access before commit
+  and expect no awards. Revoke it after commit and keep both authenticated
+  players' awards. Retry after a lost response and visit cleanup. Repeat
+  with a new partner and race two wins. Expect one flowering basil per
+  account for this puzzle, no event points and stable receipts on retry.
+  Reject changed recipients or contents under the same operation ID.
+- Check expiry at the deadline, purge within 24 hours and backup expiry
+  within 30 days. Delete a guest's account and check every host's book.
+- Restore a backup from before a removal, block, guestbook clear and
+  account deletion. Apply subsequent changes from independent records.
+  Verify that no ended visit, cleared entry or revoked permission returns.
+  Keep social access off if the history cannot be verified.
+
 ## Contents
 
 1. [In short](#1-in-short)
@@ -150,7 +224,7 @@ before removing the stand-in. Block activation on ambiguous ownership.
 
 - **Three kinds of service.** The Portal, Qing Guan's, knows who every GeeksHacking user is. At the showcase, people log in through Firebase instead, with Google or with GeeksHacking's login (ADR 0004). The GeekyKey Service is what stations and tokens talk to: it checks each station's key against the stations the Event Services have registered, finds each token's owner, and hands taps on. An Event Service runs one event's games and registers that event's stations. We build the GeekyKey Service, and one Event Service for the capstone showcase, whose first game is the passport. The grad tea, which the same Event Service was to run first as a pilot of the showcase's games (27 Oct, later), was scrapped on 3 Nov. Adam copies the Event Service's data and then clears it before the showcase (27 Oct).
 - **Two platforms.** The GeekyKey Service and both sets of screens are Cloudflare Workers in GeeksHacking's account, which Julian sets up, and the team has no access to it (1 Oct 2026). The Event Service is a Node server on Google Cloud Run, which GitHub Actions deploys on every merge to `main`, in a Google Cloud project of our own on GeeksHacking's billing account (8 Oct), which turned out to be our existing Firebase project, `geekykey-b035a` (9 Oct). Its resources are set up by hand for now, from written commands.
-- **One TiDB database,** reached only from Cloud Run through an ordinary `mysql2` connection pool. At the showcase the GeekyKey Service keeps registered stations in memory and has no database. The future collections exception appears above.
+- **One TiDB database,** reached only from Cloud Run through an ordinary `mysql2` connection pool. At the showcase the GeekyKey Service keeps registered stations in memory and has no database. The future collections exception and proposed social storage rules appear above.
 - **Claims stay on our side through the showcase,** in a claims stand-in on our Cloud Run server, behind one module, `Claims`, and the GeekyKey Service moves to the Portal's tag APIs after it (Julian agreed on 8 Oct). The showcase's claims are deleted with its data rather than copied, since its users are Firebase users (ADR 0004). The stand-in isn't part of the Event Service, so token IDs never reach one.
 - **Four addresses,** chosen by Julian on 1 Oct 2026. Stations call `https://key-api.geekshacking.com`. People open `https://key.geekshacking.com` for the token page and My tokens, and `https://event.geekshacking.com` for the passport and the organizers' screens. `https://event-api.geekshacking.com` is the Event Service's own, called by the GeekyKey Service and by the Event screens' Worker.
 - **Staging** is one copy of the Event Service, `event-service-staging`, beside it on Cloud Run, against its own database.
