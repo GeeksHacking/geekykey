@@ -51,37 +51,36 @@ export function socialRoutes(db: D1Database, policy?: SocialPolicy) {
       : c.json({ error: "social_unavailable" }, 503),
   );
   app.notFound(missing);
-  app.use(async (c, next) => {
-    c.header("Cache-Control", "private, no-store");
-    c.header("Referrer-Policy", "no-referrer");
-    return next();
-  });
-  if (!policy?.origin || !policy.issuer || !policy.environment)
-    return app.use(async (c) => c.json({ error: "social_unavailable" }, 503));
-  app.use(async (c, next) => {
-    const origin = c.req.header("Origin");
-    const read = c.req.method === "GET";
-    if (
-      origin !== policy.origin &&
-      !(origin === undefined && read && c.req.header("Sec-Fetch-Site") === "same-origin")
-    )
-      return c.json({ error: "forbidden" }, 403);
-    const user = await policy.session(c.req.raw);
-    if (!user) return c.json({ error: "unauthenticated" }, 401);
-    if (user === "ineligible" || !bound(policy, user)) return c.json({ error: "forbidden" }, 403);
-    if ((await policy.userLimit.limit({ key: user.subject })).success !== true)
-      return rateLimited(c, { user_id: user.subject });
-    const account = accountKey(user);
-    const store = friendships(db, account);
-    if (!(await store.active())) return c.json({ error: "forbidden" }, 403);
-    const keys = [...new URL(c.req.url).searchParams.keys()];
-    if (keys.length && (!read || keys.length !== 1 || keys[0] !== "cursor")) return invalid(c);
-    if ((c.req.method !== "POST" || c.req.path.endsWith("/accept")) && c.req.raw.body !== null)
-      return invalid(c);
-    c.set("store", store);
-    c.set("account", account);
-    return next();
-  });
+  for (const path of ["/introductions/*", "/requests/*", "/friends/*", "/blocks/*"])
+    app.use(path, async (c, next) => {
+      c.header("Cache-Control", "private, no-store");
+      c.header("Referrer-Policy", "no-referrer");
+      if (!policy?.origin || !policy.issuer || !policy.environment)
+        return c.json({ error: "social_unavailable" }, 503);
+      const origin = c.req.header("Origin");
+      const read = c.req.method === "GET";
+      if (
+        origin !== policy.origin &&
+        !(origin === undefined && read && c.req.header("Sec-Fetch-Site") === "same-origin")
+      )
+        return c.json({ error: "forbidden" }, 403);
+      const user = await policy.session(c.req.raw);
+      if (!user) return c.json({ error: "unauthenticated" }, 401);
+      if (user === "ineligible" || !bound(policy, user)) return c.json({ error: "forbidden" }, 403);
+      if ((await policy.userLimit.limit({ key: user.subject })).success !== true)
+        return rateLimited(c, { user_id: user.subject });
+      const account = accountKey(user);
+      const store = friendships(db, account);
+      if (!(await store.active())) return c.json({ error: "forbidden" }, 403);
+      const keys = [...new URL(c.req.url).searchParams.keys()];
+      if (keys.length && (!read || keys.length !== 1 || keys[0] !== "cursor")) return invalid(c);
+      if ((c.req.method !== "POST" || c.req.path.endsWith("/accept")) && c.req.raw.body !== null)
+        return invalid(c);
+      c.set("store", store);
+      c.set("account", account);
+      return next();
+    });
+  if (!policy) return app;
   for (const kind of ["introductions", "requests", "friends", "blocks"] as const) {
     app.get("/" + kind, async (c) => {
       const token = c.req.query("cursor");
