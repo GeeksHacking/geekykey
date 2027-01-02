@@ -80,12 +80,21 @@ test("the committed mixed room exposes only approved displayed artwork", async (
 });
 
 const origin = "https://key.test";
-function client({ owner, art }: Awaited<ReturnType<typeof fixture>>, now = () => Date.now()) {
+function client(
+  { owner, art }: Awaited<ReturnType<typeof fixture>>,
+  now = () => Date.now(),
+  allowed = true,
+) {
   const app = roomRoutes(db, {
     environment: owner.environment,
     issuer: owner.issuer,
     origin,
     art,
+    userLimit: {
+      async limit() {
+        return { success: allowed };
+      },
+    },
     async session(request) {
       return request.headers.has("cookie") ? owner : null;
     },
@@ -265,6 +274,9 @@ test("hosted routes stay closed and local routes require a scoped session and br
   expect((await call("/previews", { show_origins: true }, readHeaders)).status).toBe(403);
   expect((await call("/previews", { show_origins: true, owner: "other" })).status).toBe(400);
   expect((await call("/settings?owner=other")).status).toBe(400);
+  const limited = await client(room, Date.now, false)("/settings");
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("Retry-After")).toBe("60");
   room.owner.issuer = "https://other.test";
   expect((await call("/settings")).status).toBe(403);
 });
@@ -299,4 +311,24 @@ test("the owner can switch sharing off even when artwork verification fails", as
   expect(
     (await call("/settings", { revision: 1, offline_visits: false, show_origins: false })).status,
   ).toBe(200);
+});
+
+test("a privacy change clears the guest view even if the layout regresses", async () => {
+  const room = await fixture();
+  const call = client(room);
+  const preview = await (await call("/previews", { show_origins: true })).json<{ id: string }>();
+  expect((await call("/settings", { ...sharing, preview_id: preview.id })).status).toBe(200);
+  await saveSpace(db, room.owner, { revision: 1, space }, room.art.compatible);
+  const frames: unknown[] = [];
+  const feed = roomFeed(db, room.owner, room.art, (scene) => frames.push(scene));
+  await feed.refresh();
+  await db
+    .prepare("UPDATE memory_spaces SET revision=1 WHERE environment=?")
+    .bind(room.owner.environment)
+    .run();
+  expect(
+    (await call("/settings", { revision: 1, offline_visits: false, show_origins: false })).status,
+  ).toBe(200);
+  await feed.refresh();
+  expect(frames).toEqual([visible, null]);
 });

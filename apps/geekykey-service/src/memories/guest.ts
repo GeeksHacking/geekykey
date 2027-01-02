@@ -70,7 +70,8 @@ export async function projectRoom(
     WHERE s.environment=? AND s.issuer=? AND s.subject=?`)
     .bind(owner.environment, owner.issuer, owner.subject)
     .all<Row>();
-  const themeRow = results.find((row) => row.position === 0);
+  const positions = { theme: 0, avatar: 1, left: 2, right: 3 };
+  const themeRow = results.find((row) => row.position === positions.theme);
   if (!themeRow) return null;
   const { revision, space, settings_revision, show_origins } = themeRow;
   const saved = spaceEdit.parse({ revision, space: JSON.parse(space) }).space;
@@ -96,11 +97,21 @@ export async function projectRoom(
     const release = parsePublishedRelease(row.manifest_json, item.event_id, item.release_id);
     if (
       !release.items.some((i) => i.item_id === item.item_id) ||
-      art.compatible(theme, release, item.item_id, position === 1 ? "avatar" : "decoration") !==
-        true
+      art.compatible(
+        theme,
+        release,
+        item.item_id,
+        position === positions.avatar ? "avatar" : "decoration",
+      ) !== true
     )
       throw new Error("Invalid placement");
-    return display(art, release, item.item_id, origins, position === 1 ? "default" : "placeholder");
+    return display(
+      art,
+      release,
+      item.item_id,
+      origins,
+      position === positions.avatar ? "default" : "placeholder",
+    );
   }
   return {
     layout: revision,
@@ -108,9 +119,9 @@ export async function projectRoom(
     artwork: art.revision,
     scene: {
       theme: display(art, theme, null, origins, "default"),
-      avatar: slot(1, saved.avatar) ?? { asset: "default", origin: null },
-      left: slot(2, saved.layout.left),
-      right: slot(3, saved.layout.right),
+      avatar: slot(positions.avatar, saved.avatar) ?? { asset: "default", origin: null },
+      left: slot(positions.left, saved.layout.left),
+      right: slot(positions.right, saved.layout.right),
     },
   };
 }
@@ -155,14 +166,17 @@ export function roomFeed(
         return;
       }
       const { layout, settings, artwork, scene } = room;
-      if (
-        last &&
-        (layout < last.layout ||
-          settings < last.settings ||
-          artwork < last.artwork ||
-          (layout === last.layout && settings === last.settings && artwork === last.artwork))
-      )
-        return;
+      if (last) {
+        const older = layout < last.layout || settings < last.settings || artwork < last.artwork;
+        const newer = layout > last.layout || settings > last.settings || artwork > last.artwork;
+        if (!newer) return;
+        // A stale layout cannot safely carry a newer privacy or artwork decision.
+        if (older) {
+          closed = true;
+          replace(null);
+          return;
+        }
+      }
       last = { layout, settings, artwork };
       replace(scene);
     },

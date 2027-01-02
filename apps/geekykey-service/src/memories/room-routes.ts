@@ -1,3 +1,4 @@
+import { rateLimited } from "../rate-limit.ts";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -11,7 +12,8 @@ interface RoomPolicy {
   origin: string;
   art: GuestArtwork;
   // Only a current Portal session with an unambiguous binding qualifies.
-  session(request: Request): Promise<Account | null>;
+  userLimit: RateLimit;
+  session(request: Request): Promise<Account | "ineligible" | null>;
   now(): number;
   changed(owner: Account): Promise<void>;
 }
@@ -48,32 +50,37 @@ export function roomRoutes(db: D1Database, policy: RoomPolicy) {
       );
     return c.json({ error: "social_unavailable" }, 503);
   });
-  app.use(
-    async (c, next) => {
-      c.header("Cache-Control", "private, no-store");
-      const origin = c.req.header("Origin");
-      if (
-        !policy.origin ||
-        (origin === undefined
-          ? c.req.method !== "GET" || c.req.header("Sec-Fetch-Site") !== "same-origin"
-          : origin !== policy.origin)
-      )
-        return c.json({ error: "forbidden" }, 403);
-      const owner = await policy.session(c.req.raw);
-      if (!owner) return c.json({ error: "unauthenticated" }, 401);
-      if (
-        !owner.subject ||
-        !owner.environment ||
-        !owner.issuer ||
-        owner.environment !== policy.environment ||
-        owner.issuer !== policy.issuer
-      )
-        return c.json({ error: "forbidden" }, 403);
-      c.set("owner", owner);
-      return next();
-    },
-    queryParams(z.strictObject({})),
-  );
+  for (const path of ["/settings", "/previews"])
+    app.use(
+      path,
+      async (c, next) => {
+        c.header("Cache-Control", "private, no-store");
+        const origin = c.req.header("Origin");
+        if (
+          !policy.origin ||
+          (origin === undefined
+            ? c.req.method !== "GET" || c.req.header("Sec-Fetch-Site") !== "same-origin"
+            : origin !== policy.origin)
+        )
+          return c.json({ error: "forbidden" }, 403);
+        const owner = await policy.session(c.req.raw);
+        if (!owner) return c.json({ error: "unauthenticated" }, 401);
+        if (
+          owner === "ineligible" ||
+          !owner.subject?.trim() ||
+          !owner.environment ||
+          !owner.issuer ||
+          owner.environment !== policy.environment ||
+          owner.issuer !== policy.issuer
+        )
+          return c.json({ error: "forbidden" }, 403);
+        if (!(await policy.userLimit.limit({ key: owner.subject })).success)
+          return rateLimited(c, { user_id: owner.subject });
+        c.set("owner", owner);
+        return next();
+      },
+      queryParams(z.strictObject({})),
+    );
   app.get("/settings", async (c) => c.json(await current(db, c.var.owner)));
   app.post("/previews", jsonBody(choice), async (c) => {
     const { show_origins } = c.req.valid("json");
