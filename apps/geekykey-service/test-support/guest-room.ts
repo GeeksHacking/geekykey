@@ -37,7 +37,15 @@ export async function guestRoom(db: D1Database) {
       "Private title",
     );
   }
-  const art: GuestArtwork = {
+  const art = guestArt();
+  expect(await saveSpace(db, owner, { revision: 0, space }, art.compatible)).toEqual({
+    revision: 1,
+  });
+  return { owner, art };
+}
+
+export function guestArt(): GuestArtwork {
+  return {
     revision: 1,
     compatible: (_, source, item, kind) =>
       item === "leaf" && (source.event_id === "home" ? kind === "avatar" : kind === "decoration"),
@@ -48,8 +56,4 @@ export async function guestRoom(db: D1Database) {
           ? { asset: "plant", origin: "Autumn", url: "private/r2" }
           : null,
   };
-  expect(await saveSpace(db, owner, { revision: 0, space }, art.compatible)).toEqual({
-    revision: 1,
-  });
-  return { owner, art };
 }
